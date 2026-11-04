@@ -2,6 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mountRekordbox} from '../public/rekordbox-ui.js';
 import {domFixture,xml,setFiles} from './helpers/dom.mjs';
+import {parseRekordboxXml,materializeLibrary} from '../public/rekordbox-xml.js';
+
+test('Export download contains the selected XML collection and reports omitted local references',async t=>{
+  const {$,dom}=await domFixture(t,'<section class="library"></section>');
+  const model=await materializeLibrary(parseRekordboxXml(xml)),tracks=[...model.tracks,{id:'local',title:'Local audio'}];
+  const downloads=[];dom.window.HTMLAnchorElement.prototype.click=function(){downloads.push({href:this.href,name:this.download});};
+  const create=URL.createObjectURL,revoke=URL.revokeObjectURL,blobs=[],revoked=[];
+  URL.createObjectURL=blob=>{blobs.push(blob);return `blob:test-${blobs.length}`;};URL.revokeObjectURL=url=>revoked.push(url);
+  t.after(()=>{URL.createObjectURL=create;URL.revokeObjectURL=revoke;});
+  mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>[{name:'Set',trackIds:[tracks[0].id,'local']}],importLibrary:async()=>'',linkAudio:async()=>''});
+  $('#rb-export').click();assert.equal(downloads[0].name,'vector-rekordbox.xml');
+  const result=parseRekordboxXml(await blobs[0].text());assert.equal(result.tracks.length,1);assert.equal(result.playlists[0].indexes.length,1);
+  assert.match($('#rb-export-status').textContent,/1 library tracks and 1 playlist references/);
+  $('#rb-export').click();assert.deepEqual(revoked,['blob:test-1']);
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));assert.deepEqual(revoked,['blob:test-1','blob:test-2']);
+  tracks[0].duration=-1;$('#rb-export').click();assert.match($('#rb-export-status').textContent,/Invalid export/);assert.equal(downloads.length,2);
+});
 test('XML preview is safe text, validates before import and sends complete materialized data',async t=>{
   const {$}=await domFixture(t,'<section class="library"></section>');let received;
   mountRekordbox({getTracks:()=>[],importLibrary:async value=>{received=value;return 'Saved';},linkAudio:async()=>{}});

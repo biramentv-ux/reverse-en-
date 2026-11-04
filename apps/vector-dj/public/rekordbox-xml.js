@@ -72,3 +72,51 @@ export async function materializeLibrary(parsed) {
   }));
   return {tracks, playlists: parsed.playlists.map(p => ({name: p.name, trackIds: p.indexes.map(i => tracks[i].id)})), warnings: parsed.warnings};
 }
+
+const xmlEscape = value => String(value).replace(/[&<>"'\t\r\n]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;','\t':'&#9;','\r':'&#13;','\n':'&#10;'}[c]));
+function element(name, attributes, content = null) {
+  for(const value of Object.values(attributes))if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(String(value)))throw new Error('Metadata contains characters not allowed in XML.');
+  const text=Object.entries(attributes).map(([key,value])=>{
+    if(!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key))throw new Error('Invalid XML attribute name.');
+    return ` ${key}="${xmlEscape(value)}"`;
+  }).join('');
+  return content===null?`<${name}${text}/>`:`<${name}${text}>${content}</${name}>`;
+}
+export function exportRekordboxXml(tracks, playlists = []) {
+  if(!Array.isArray(tracks)||tracks.length>5000||!Array.isArray(playlists)||playlists.length>100)throw new Error('Export supports 5000 tracks and 100 playlists.');
+  const ids=new Map(),locations=new Set();
+  const collection=tracks.map((track,index)=>{
+    if(!track.id||ids.has(track.id)||!track.location||locations.has(track.location))throw new Error('Export requires unique track IDs and file locations.');
+    let location;try{location=new URL(track.location);}catch{throw new Error('Invalid export file location.');}
+    if(location.protocol!=='file:'||location.pathname.endsWith('/'))throw new Error('Export requires file URIs.');
+    if(!Number.isFinite(track.duration)||track.duration<0||track.bpm!==null&&(!Number.isFinite(track.bpm)||track.bpm<0))throw new Error('Invalid export duration or BPM.');
+    ids.set(track.id,String(index+1));locations.add(track.location);
+    const attrs={...track.rekordbox?.attributes,TrackID:String(index+1),Name:track.title,Artist:track.artist||'',Location:track.location,TotalTime:String(Math.floor(track.duration)),AverageBpm:String(track.bpm||0)};
+    const sourceTempos=track.rekordbox?.tempos||[];
+    const tempos=sourceTempos.map(t=>({...t}));
+    if(tempos.length===1&&tempos[0].Metro==='4/4') {
+      const originalBpm=Number(String(tempos[0].Bpm||'0').replace(',','.'));
+      // Dynamic or unapplied grids retain their original source values.
+      if(originalBpm===Number(track.rekordbox?.attributes?.AverageBpm?.replace(',','.')))Object.assign(tempos[0],{Bpm:String(track.bpm||originalBpm),Inizio:String(track.gridAnchor||0)});
+    } else if(!tempos.length&&track.bpm)tempos.push({Inizio:String(track.gridAnchor||0),Bpm:String(track.bpm),Metro:'4/4',Battito:'1'});
+    const sourceMarks=track.rekordbox?.marks||[];
+    const marks=sourceMarks.filter(mark=>!(mark.Type==='0'&&Number.isInteger(Number(mark.Num))&&Number(mark.Num)>=0&&Number(mark.Num)<8)).map(mark=>({...mark}));
+    for(let slot=0;slot<8;slot++){
+      const position=track.cues?.[slot];if(position===null||position===undefined)continue;
+      if(!Number.isFinite(position)||position<0||position>track.duration)throw new Error('A hot cue is outside the track.');
+      const source=sourceMarks.find(mark=>mark.Type==='0'&&Number(mark.Num)===slot);
+      marks.push({...source,Name:source?.Name||'',Type:'0',Start:String(position),Num:String(slot)});
+    }
+    return element('TRACK',attrs,tempos.map(t=>element('TEMPO',t)).join('')+marks.map(mark=>element('POSITION_MARK',mark)).join(''));
+  }).join('');
+  const names=new Set();
+  const nodes=playlists.map(playlist=>{
+    if(typeof playlist.name!=='string'||!playlist.name.trim()||names.has(playlist.name)||!Array.isArray(playlist.trackIds))throw new Error('Export playlists require unique non-empty names and ordered track IDs.');
+    names.add(playlist.name);
+    const references=playlist.trackIds.map(id=>{if(!ids.has(id))throw new Error(`Playlist ${playlist.name} contains a track without an exportable file location.`);return element('TRACK',{Key:ids.get(id)});}).join('');
+    return element('NODE',{Type:'1',Name:playlist.name,KeyType:'0',Entries:String(playlist.trackIds.length)},references);
+  }).join('');
+  const result='<?xml version="1.0" encoding="UTF-8"?>\n'+element('DJ_PLAYLISTS',{Version:'1.0.0'},element('PRODUCT',{Name:'VECTOR DJ',Version:'0.1.0',Company:'Independent'})+element('COLLECTION',{Entries:String(tracks.length)},collection)+element('PLAYLISTS',{},element('NODE',{Type:'0',Name:'ROOT',Count:String(playlists.length)},nodes)))+'\n';
+  if(new TextEncoder().encode(result).length>XML_LIMIT)throw new Error('Export XML exceeds 10 MB.');
+  return result;
+}

@@ -63,5 +63,5 @@ export function mountCrates({getTracks,getView,setView,onChange,notify,onError})
       }
     }));onChange();
   }
-  return {current,render,rowControls,importPlaylists,ordered:crate=>crateTracks(crate,getTracks())};
+  return {current,render,rowControls,importPlaylists,snapshot:()=>store.snapshot(),ordered:crate=>crateTracks(crate,getTracks())};
 }

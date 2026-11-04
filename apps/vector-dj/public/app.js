@@ -300,7 +300,7 @@ $('#record').onclick=action(async()=>{
     const blob=new Blob(chunks,{type:mime});
     if(recordingUrl) URL.revokeObjectURL(recordingUrl);
     recordingUrl=URL.createObjectURL(blob);$('#recording-preview').src=recordingUrl;$('#recording-download').href=recordingUrl;
-    $('#recording-download').download=`orbit-mix-${new Date().toISOString().replace(/[:.]/g,'-')}.${mime.includes('ogg')?'ogg':'webm'}`;
+    $('#recording-download').download=`vector-mix-${new Date().toISOString().replace(/[:.]/g,'-')}.${mime.includes('ogg')?'ogg':'webm'}`;
     $('#recording-size').textContent=`${time((performance.now()-recordStarted)/1000)} · ${(blob.size/1024/1024).toFixed(2)} MB · ${mime.includes('ogg')?'OGG':'WebM'} / Opus`;
     $('#record').classList.remove('active');$('#record-label').textContent='Record mix';$('#recording-dialog').showModal();
   };
@@ -338,7 +338,7 @@ catch { notify('Local storage is unavailable. Your library will last for this se
 for(const demo of demos) if(!tracks.some(t=>t.id===demo.id))tracks.push({...demo,cues:Array(8).fill(null),favorite:false});
 tracks.forEach(track=>{track.cues=Array.from({length:8},(_,i)=>track.cues?.[i]??null);});
 crateUI=mountCrates({getTracks:()=>tracks,getView:()=>view,setView:value=>{view=value;sort='default';},onChange:renderLibrary,notify,onError:fail});
-rekordboxUI=mountRekordbox({getTracks:()=>tracks,importLibrary:async library=>{
+rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapshot().crates,importLibrary:async library=>{
   if (importing) throw new Error('Wait for the current audio import.');
   if (!db) throw new Error('Persistent storage is unavailable; XML import was not applied.');
   importing=true;

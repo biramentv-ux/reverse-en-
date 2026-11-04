@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountMidi} from '../public/midi-ui.js';
+import {midiTargets} from '../public/midi-targets.js';
+import {renderMixerLayout} from '../public/mixer-layout.js';
+import {domFixture,tick} from './helpers/dom.mjs';
+test('MIDI Learn captures a synthetic input without moving the control, then applies and removes the mapping',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const secure=Object.getOwnPropertyDescriptor(globalThis,'isSecureContext');Object.defineProperty(globalThis,'isSecureContext',{value:true,configurable:true});
+  t.after(()=>{if(secure)Object.defineProperty(globalThis,'isSecureContext',secure);else delete globalThis.isSecureContext;});
+  const input={id:'controller',name:'Test controller',manufacturer:'Synthetic',state:'connected',open:async()=>{},close:async()=>{}},errors=[];
+  navigator.requestMIDIAccess=async options=>{assert.equal(options.sysex,false);return {inputs:new Map([[input.id,input]])};};
+  navigator.permissions={query:async()=>({state:'granted'})};
+  mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e)});
+  await $('#midi-connect').onclick();assert.equal($('#midi-indicator').textContent,'ON');assert.equal($('#midi-learn').disabled,false);
+  $('#midi-target').value='mix.master';$('#midi-target').onchange();$('#midi-pickup').checked=false;
+  await $('#midi-learn').onclick();input.onmidimessage({data:new Uint8Array([0xb0,7,10])});assert.equal($('#master').value,'0.75');assert.match($('#midi-feedback').textContent,/Mapped Master/);assert.equal($('#midi-mappings').rows.length,1);
+  input.onmidimessage({data:new Uint8Array([0xb0,7,127])});assert.equal($('#master').value,'1');assert.equal(JSON.parse(localStorage.getItem('vector-midi-mapping')).mappings.length,1);
+  $('#midi-mappings button').click();assert.equal($('#midi-mappings').rows.length,0);
+  $('#midi-mode').value='relative-offset';$('#midi-mode').onchange();$('#midi-step').value='20';await $('#midi-learn').onclick();assert.match($('#midi-feedback').textContent,/between 0.1% and 10%/);
+  await $('#midi-disconnect').onclick();assert.equal(input.onmidimessage,null);assert.equal($('#midi-indicator').textContent,'OFF');assert.equal(errors.length,1);
+});
+test('MIDI targets normalize real mixer controls and tolerate removed or unavailable controls',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const targets=new Map(midiTargets(document).map(target=>[target.id,target]));
+  const master=targets.get('mix.master');let inputs=0;$('#master').oninput=()=>inputs++;
+  assert.equal(master.exists(),true);assert.equal(master.available(),true);master.set(.2);assert.equal(master.get(),.2);assert.equal(inputs,1);
+  $('#master').disabled=true;assert.equal(master.available(),false);$('#master').remove();assert.equal(master.exists(),false);assert.equal(master.available(),false);master.set(.5);
+  const pad=targets.get('sampler.pad1');let presses=0;$('.sample-pad').onclick=()=>presses++;pad.run();assert.equal(presses,1);$('.sample-pad').disabled=true;assert.equal(pad.available(),false);document.querySelectorAll('.sample-pad').forEach(pad=>pad.remove());pad.run();assert.equal(pad.exists(),false);
+  assert.equal(targets.get('deck.d.play').exists(),false);
+});
+test('MIDI panel reports unsupported hosts and handles corrupt saved and pasted mappings',async t=>{
+  const {$}=await domFixture(t),errors=[],notices=[];
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'isSecureContext');Object.defineProperty(globalThis,'isSecureContext',{value:false,writable:true,configurable:true});
+  t.after(()=>{if(descriptor)Object.defineProperty(globalThis,'isSecureContext',descriptor);else delete globalThis.isSecureContext;});
+  localStorage.setItem('vector-midi-mapping','broken');
+  mountMidi({beforeConnect:async()=>{},notify:m=>notices.push(m),onError:e=>errors.push(e)});
+  assert.match(notices[0],/could not be loaded/);$('#midi-button').click();await tick();assert.equal($('#midi-dialog').open,true);assert.match($('#midi-permission').textContent,/secure page/);
+  globalThis.isSecureContext=true;$('#midi-button').click();await tick();assert.match($('#midi-permission').textContent,/unavailable/);assert.equal($('#midi-connect').disabled,true);
+  $('#midi-json').value='invalid';await $('#midi-import').onclick();assert.equal(errors.length,1);assert.ok($('#midi-feedback').textContent.length);
+  $('#midi-retarget').checked=true;await $('#midi-import').onclick();assert.match($('#midi-feedback').textContent,/Select a connected/);
+  $('#midi-cancel-learn').onclick();assert.equal($('#midi-feedback').textContent,'Learning canceled.');
+  $('#midi-target').onchange();$('#midi-mode').onchange();await $('#midi-learn').onclick();
+  await $('#midi-disconnect').onclick();assert.match($('#midi-feedback').textContent,/mapping is kept/);$('#close-midi').click();assert.equal($('#midi-dialog').open,false);
+});

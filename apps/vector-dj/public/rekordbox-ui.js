@@ -1,21 +1,22 @@
-import {parseRekordboxXml, materializeLibrary, XML_LIMIT} from './rekordbox-xml.js';
+import {parseRekordboxXml, materializeLibrary, exportRekordboxXml, XML_LIMIT} from './rekordbox-xml.js';
 
-export function mountRekordbox({getTracks, importLibrary, linkAudio}) {
+export function mountRekordbox({getTracks, importLibrary, linkAudio, getPlaylists = () => []}) {
   const panel = document.createElement('section');
   panel.className = 'rekordbox-panel';
   panel.innerHTML = `<div><p class="eyebrow">LIBRARY EXCHANGE</p><h2>Bring your prepared sets.</h2><p>Import a Rekordbox XML collection, then link your audio files. Files stay on this device.</p></div>
     <div class="rb-actions"><label class="import-button">Choose XML<input id="rb-file" type="file" accept=".xml,application/xml,text/xml"></label><button id="rb-toggle">Paste XML</button></div>
     <div id="rb-paste" hidden><label for="rb-text">Rekordbox XML</label><textarea id="rb-text" spellcheck="false" placeholder="Paste your DJ_PLAYLISTS export"></textarea><button id="rb-preview">Preview XML</button></div>
-    <div id="rb-summary" role="status">No XML selected.</div><ul id="rb-warnings"></ul><button id="rb-import" class="import-button" disabled>Import collection & playlists</button>
+    <div id="rb-summary" role="status">No XML selected.</div><ul id="rb-warnings"></ul><div class="rb-actions"><button id="rb-import" class="import-button" disabled>Import collection & playlists</button><button id="rb-export" disabled>Export XML tracks</button></div><p id="rb-export-status" role="status"></p>
     <div class="rb-link"><label for="rb-track">Audio to link</label><select id="rb-track"><option value="">No missing audio</option></select><label class="import-button">Choose matching audio<input id="rb-audio" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff,.m4a"></label><p id="rb-location">XML contains locations, not audio. Select the matching song explicitly.</p><p id="rb-link-status" role="status"></p></div>`;
   document.querySelector('.library').before(panel);
   const $ = s => panel.querySelector(s);
-  let pending = null, busy = false;
+  let pending = null, busy = false, exportUrl = null;
   const message = text => { $('#rb-summary').textContent = text; };
   function refresh() {
     const chosen = $('#rb-track').value;
     $('#rb-track').replaceChildren();
     const missing = getTracks().filter(t => t.rekordbox && !t.blob);
+    $('#rb-export').disabled = busy || !getTracks().some(t => t.location);
     if (!missing.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'No missing audio'; $('#rb-track').append(o); }
     for (const t of missing) { const o = document.createElement('option'); o.value = t.id; o.textContent = `${t.title} — ${t.artist}`; $('#rb-track').append(o); }
     if (missing.some(t => t.id === chosen)) $('#rb-track').value = chosen;
@@ -54,6 +55,20 @@ export function mountRekordbox({getTracks, importLibrary, linkAudio}) {
     finally { setBusy(false); }
   };
   $('#rb-track').onchange = refresh;
+  $('#rb-export').onclick = () => {
+    if(busy)return;
+    try {
+      const all=getTracks(),tracks=all.filter(t=>t.location),ids=new Set(tracks.map(t=>t.id));
+      const crates=getPlaylists(),playlists=crates.map(p=>({...p,trackIds:p.trackIds.filter(id=>ids.has(id))}));
+      const omitted=crates.reduce((n,p)=>n+p.trackIds.filter(id=>!ids.has(id)).length,0);
+      const text=exportRekordboxXml(tracks,playlists);
+      if(exportUrl)URL.revokeObjectURL(exportUrl);
+      exportUrl=URL.createObjectURL(new Blob([text],{type:'application/xml'}));
+      const anchor=document.createElement('a');anchor.href=exportUrl;anchor.download='vector-rekordbox.xml';anchor.click();
+      $('#rb-export-status').textContent=`Exported ${tracks.length} XML tracks and ${playlists.length} playlists. ${all.length-tracks.length} library tracks and ${omitted} playlist references without file locations were omitted. Audio is not included.`;
+    } catch(e) { $('#rb-export-status').textContent=e.message; }
+  };
+  window.addEventListener('pagehide',()=>{if(exportUrl)URL.revokeObjectURL(exportUrl);});
   $('#rb-audio').onchange = async event => {
     const file = event.target.files[0], id = $('#rb-track').value;
     if (!file || !id || busy) return;

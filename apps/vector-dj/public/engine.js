@@ -5,6 +5,12 @@ import {DeckEffects} from './effects.js';
 import {Sampler} from './sampler.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
+function levelValue(value) {
+  const n=Number(value);
+  if(!Number.isFinite(n)||n<0||n>1)throw new Error('Audio level must be between 0 and 1.');
+  return n;
+}
+
 export class AudioEngine {
   constructor() { this.ctx = null; this.decks = []; this.assignments=[...DEFAULT_ASSIGNMENTS];this.masterLevel = 0.75; this.fade = 0.5; this.outputMode = 'stereo'; this.cueLevel = 0.6; }
   async init() {
@@ -47,10 +53,10 @@ export class AudioEngine {
     this.stereoGate.gain.setTargetAtTime(mode === 'stereo' ? 1 : 0, this.ctx.currentTime, 0.015);
     this.splitGate.gain.setTargetAtTime(mode === 'split' ? 1 : 0, this.ctx.currentTime, 0.015);
   }
-  setCueLevel(value) { this.cueLevel = Number(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
+  setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
   setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
   setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
-  setMaster(value) { this.masterLevel = Number(value); if (this.master) this.master.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.015); }
+  setMaster(value) { this.masterLevel = levelValue(value); if (this.master) this.master.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.015); }
   syncTo(index, followerGrid, masterGrid,masterIndex=index===0?1:0) {
     if(index===masterIndex)throw new Error('Choose a different sync leader for this deck.');
     const follower = this.decks[index], master = this.decks[masterIndex];

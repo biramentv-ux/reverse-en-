@@ -5,6 +5,18 @@ import {MidiConnection} from '../public/midi-connection.js';
 const device={id:'controller-1',name:'Test controller'};
 function rig(){let value=.5,actions=0,available=true;const targets=[{id:'play',kind:'button',available:()=>available,run:()=>actions++},{id:'volume',kind:'continuous',available:()=>available,get:()=>value,set:v=>value=Math.round(v*100)/100}];return {router:new MidiRouter(targets),get value(){return value;},get actions(){return actions;},external:v=>value=v,available:v=>available=v};}
 const map=(target='volume',extra={})=>({deviceId:device.id,deviceName:device.name,type:'cc',channel:0,number:20,target,mode:target==='play'?'button':'absolute',...extra});
+test('Invalid relative messages and mapping settings cannot mutate a control',()=>{
+  for(const raw of [-1,128,.5,NaN])assert.throws(()=>relativeDelta(raw,'relative-offset'),/Invalid relative/);
+  assert.throws(()=>relativeDelta(64,'unsupported'),/supported relative/);
+  assert.equal(parseMidi([0xa0,60,64]),null);assert.equal(parseMidi(null),null);
+  const r=rig();assert.throws(()=>r.router.learn('missing'),/valid MIDI target/);
+  r.router.setMappings([map()]);const before=r.router.exportText();
+  for(const bad of [null,map('volume',{deviceId:''}),map('volume',{channel:16}),map('volume',{number:128}),map('volume',{step:NaN}),map('volume',{type:'note'}),map('play',{type:'pitchbend',number:0})]){
+    assert.throws(()=>r.router.setMappings([bad]));assert.equal(r.router.exportText(),before);assert.equal(r.value,.5);
+  }
+  r.external(NaN);assert.equal(r.router.handle(device,[0xb0,20,100]).kind,'unavailable');
+  assert.equal(r.router.handle(null,[0xb0,20,100]).kind,'ignored');
+});
 test('MIDI parser recognizes note release forms, channels and 14-bit pitch bend',()=>{
   assert.equal(parseMidi([0x9f,60,100]).channel,15);assert.equal(parseMidi([0x90,60,0]).pressed,false);assert.equal(parseMidi([0x80,60,64]).pressed,false);
   assert.equal(parseMidi([0xe0,127,127]).value,1);assert.equal(parseMidi([0xe0,0,64]).raw,8192);assert.equal(parseMidi([0xb2,21,127]).value,1);

@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {domFixture,tick} from './helpers/dom.mjs';
+test('Crate UI selects library tracks, reorders membership and restores a backup without losing songs',async t=>{
+  const {$,document,dom}=await domFixture(t);await import(`../public/app.js?crates=${crypto.randomUUID()}`);
+  const catalog=()=>JSON.parse(localStorage.getItem('vector-crates-v1'));
+  $('#crate-new').click();$('#crate-name').value='Set';await $('#crate-form').onsubmit({preventDefault(){}});const id=catalog().crates[0].id;
+  $('[data-view="all"]').click();$('#crate-select-visible').checked=true;$('#crate-select-visible').onchange({target:$('#crate-select-visible')});assert.match($('#crate-selection-count').textContent,/3 selected/);
+  await $('#crate-add').onclick();assert.equal(catalog().crates[0].trackIds.length,3);
+  $('#crate-view').value=`crate:${id}`;$('#crate-view').onchange({target:$('#crate-view')});
+  const before=catalog().crates[0].trackIds;document.querySelector('#tracks [data-crate-move="1"]:not([disabled])').click();await tick();assert.deepEqual(catalog().crates[0].trackIds,[before[1],before[0],before[2]]);
+  document.querySelector('#tracks .track-select').click();assert.match($('#crate-selection-count').textContent,/1 selected/);await $('#crate-remove').onclick();assert.equal(catalog().crates[0].trackIds.length,2);
+  $('#crate-manage').click();$('#crate-name').value='Renamed';await $('#crate-form').onsubmit({preventDefault(){}});assert.equal($('#view-title').textContent,'Renamed');
+  const backup=localStorage.getItem('vector-crates-v1');$('#crate-backup').click();assert.equal($('#crate-backup-dialog').open,true);
+  $('#crate-json').value='invalid';await $('#crate-import').onclick();assert.ok($('#crate-backup-feedback').textContent.length);
+  $('#crate-json').value=backup;await $('#crate-import').onclick();assert.match($('#crate-backup-feedback').textContent,/Crates imported/);$('#crate-backup-close').click();
+  $('#search').value='no match';$('#search').oninput();assert.equal(document.querySelectorAll('#tracks tr').length,0);$('#crate-order').click();assert.equal($('#search').value,'');assert.equal(document.querySelectorAll('#tracks tr').length,2);
+  dom.window.dispatchEvent(new dom.window.StorageEvent('storage',{key:'vector-crates-v1'}));await tick();
+  $('[data-view="all"]').click();assert.equal(document.querySelectorAll('#tracks tr').length,3);
+  $('#crate-select-visible').checked=true;$('#crate-select-visible').onchange({target:$('#crate-select-visible')});$('#crate-clear-selection').click();assert.match($('#crate-selection-count').textContent,/0 selected/);
+});

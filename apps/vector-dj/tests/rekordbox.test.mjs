@@ -6,6 +6,20 @@ class StrictParser extends DOMParser { constructor(){super({onError:level=>{thro
 const parse = text => parseRekordboxXml(text, StrictParser);
 const xml = (tracks, playlists = '') => `<?xml version="1.0"?><DJ_PLAYLISTS Version="1.0.0"><COLLECTION>${tracks}</COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT">${playlists}</NODE></PLAYLISTS></DJ_PLAYLISTS>`;
 const track = (extra = '', inner = '') => `<TRACK TrackID="7" Name="Нощ &amp; ден" Artist="Artist" Location="file://localhost/C:/Music/test.wav" TotalTime="32" AverageBpm="120" ${extra}>${inner}</TRACK>`;
+test('Sparse XML uses file name fallback, accepts location-only references and comma decimals',()=>{
+  const source='<TRACK Location="file://localhost/C:/Music/Blue%20hour.wav" AverageBpm="124,5"><POSITION_MARK Type="0" Num="7" Start="2,5"/></TRACK>';
+  const parsed=parse(xml(source,'<NODE Type="1" KeyType="1"><TRACK Key="file://localhost/C:/Music/Blue%20hour.wav"/></NODE>'));
+  assert.equal(parsed.tracks[0].title,'Blue hour.wav');assert.equal(parsed.tracks[0].duration,0);assert.equal(parsed.tracks[0].bpm,124.5);assert.equal(parsed.tracks[0].cues[7],2.5);assert.equal(parsed.playlists[0].name,'Untitled');assert.deepEqual(parsed.playlists[0].indexes,[0]);
+});
+test('Collection and playlist bounds and unsupported node types reject the full input',()=>{
+  assert.throws(()=>parse(null),/10 MB/);
+  assert.throws(()=>parse(xml(Array.from({length:5001},(_,i)=>`<TRACK TrackID="${i}" Location="file:///song${i}.wav"/>`).join(''))),/5000 XML tracks/);
+  assert.throws(()=>parse(xml('',Array(101).fill('<NODE Type="1" Name="Set"/>').join(''))),/100 XML playlists/);
+  assert.throws(()=>parse(xml(track(),'<NODE Type="9"/>')),/Unknown playlist/);
+  assert.throws(()=>parse(xml(track(),'<NODE Type="1" KeyType="2"/>')),/KeyType/);
+  assert.throws(()=>parse(xml('<TRACK Location="bad"/>')),/invalid Location/);
+  assert.throws(()=>parse(xml('<TRACK Location="file:///folder/"/>')),/file URI/);
+});
 test('XML preserves Unicode and entities, beat anchor, hot cues and source metadata', () => {
   const result=parse(xml(track('Tonality="Am"','<TEMPO Inizio="0.25" Bpm="120" Metro="4/4" Battito="1"/><POSITION_MARK Type="0" Num="0" Start="1.5"/><POSITION_MARK Type="4" Num="-1" Start="4" End="8"/>')));
   assert.equal(result.tracks[0].title,'Нощ & ден');assert.equal(result.tracks[0].gridAnchor,.25);
