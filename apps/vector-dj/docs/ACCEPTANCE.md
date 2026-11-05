@@ -15,7 +15,8 @@
 | Windows пакет | Portable web/Node | Самостоятелен инсталатор, чиста Windows машина |
 | Audio devices | Browser stereo/split | Отделен master/cue, ASIO/native backend и латентност |
 | USB/CDJ, DVS, stems, streaming, cloud | Нереализирани | Отделен дизайн, интеграция и реална проверка за всяка функция |
-| XML export / native Rekordbox DB | Нереализирани | Документиран round trip и съвместимост |
+| XML export | Реализиран и автоматизиран import/edit/export/re-import | Импорт в истински rekordbox с реални файлове |
+| Native Rekordbox DB | Нереализирана | Отделен обхват и съвместимост |
 
 Пълен обхват за конкретната версия на Rekordbox, поддържаните контролери и Windows устройства предстои да се фиксира. Процент на завършеност не се изчислява от броя преминали тестове.
 
@@ -25,3 +26,8 @@
 - https://cdn.rekordbox.com/files/20260409151936/rekordbox7.214_manual_EN.pdf
 
 Browser UI автоматизацията върна „Local browser use is disabled in Work settings“. Няма нов визуален/audio browser PASS за този билд; настройки и разрешения не са променяни.
+
+## Проверка 2026-11-05
+
+105/105 Node теста PASS. Това включва jsdom UI, IndexedDB, XML round trip, transport и worklet harness; не е browser/hardware PASS. Добавено самостоятелно Windows x64 пакетиране с отделни desktop данни и SHA-256 manifest. Чиста Windows машина, продължителен запис, физически контролер и реален rekordbox round trip остават непроверени.
+

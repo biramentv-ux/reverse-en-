@@ -13,12 +13,15 @@
     "build": "node scripts/build.mjs",
     "test:coverage": "c8 node --test tests/*.test.mjs",
     "coverage:check": "c8 check-coverage --100 --per-file",
-    "compare:bytes": "node scripts/compare-artifacts.mjs"
+    "compare:bytes": "node scripts/compare-artifacts.mjs",
+    "desktop": "electron .",
+    "pack:win": "node scripts/package-windows.mjs"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12",
     "c8": "12.0.0",
     "fake-indexeddb": "6.2.7",
     "jsdom": "26.1.0"
-  }
+  },
+  "main": "desktop/main.cjs"
 }

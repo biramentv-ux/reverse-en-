@@ -28,3 +28,12 @@ npm.cmd run build
 Build създава нова папка в `dist/`, с SHA-256 manifest и файловете за стартиране. Това е portable web/Node пакет, не самостоятелен Windows EXE. Runtime не изисква npm install. Запази LICENSE/NOTICE под public/vendor за включения SoundTouchJS процесор.
 
 Аудио проверките са на `/qa.html`, MIDI — `/midi-qa.html`. Историческите browser проверки на ORBIT не са доказателство за този fork. Текущите ограничения и приемателни критерии са в [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+
+## Windows EXE (2026-11-05)
+
+Изпълни npm.cmd run pack:win за самостоятелен Windows x64 пакет с включен Electron runtime. Пакетирането изпълнява тестовете преди създаване на нова папка dist/windows-*. Стартиране: VECTOR DJ Studio.exe в създадената папка. Запази цялата папка. Не е нужен отделен Node.js. Пакетът не е подписан и не е инсталатор.
+
+Desktop използва порт 4319 и отделно хранилище VECTOR DJ Studio. Browser версията на 4318 има отделна библиотека; няма автоматична миграция. Точният последен път и SHA-256 списък са в output/latest-windows-build.json.
+
+XML export: Export XML изнася песни с file location и плейлистите им. Песни без location се пропускат с отчет. Аудиото не е включено. Импортът в истински rekordbox още изисква проверка.
+
