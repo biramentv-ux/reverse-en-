@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {domFixture,xml,setFiles} from './helpers/dom.mjs';
 import {SchedulingContext} from './helpers/audio-context.mjs';
+test('Linking audio does not overwrite a track changed by another session',async t=>{
+  const {$}=await domFixture(t),descriptor=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
+  globalThis.AudioContext=class extends SchedulingContext{async decodeAudioData(){return this.createBuffer(1,480000,48000);}};
+  t.after(()=>{if(descriptor)Object.defineProperty(globalThis,'AudioContext',descriptor);else delete globalThis.AudioContext;});
+  await import(`../public/app.js?linkConflict=${crypto.randomUUID()}`);$('#rb-text').value=xml;$('#rb-preview').click();await $('#rb-import').onclick();
+  await new Promise((resolve,reject)=>{const r=indexedDB.open('vector-dj',1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('tracks','readwrite'),store=tx.objectStore('tracks'),q=store.getAll();q.onsuccess=()=>store.put({...q.result[0],title:'Other session edit',revision:'other'});tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};});
+  setFiles($('#rb-audio'),[new File([new Uint8Array([1])],'track.wav')]);await $('#rb-audio').onchange({target:$('#rb-audio')});assert.match($('#rb-link-status').textContent,/another session/);
+  const records=await new Promise((resolve,reject)=>{const r=indexedDB.open('vector-dj',1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('tracks'),q=tx.objectStore('tracks').getAll();tx.oncomplete=()=>{db.close();resolve(q.result);};};});assert.equal(records[0].title,'Other session edit');assert.equal(records[0].blob,null);
+});
 test('XML audio linking rejects duration mismatch, saves a matching file and makes the track playable',async t=>{
   const {$,document}=await domFixture(t),descriptor=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');let duration=30;
   globalThis.AudioContext=class extends SchedulingContext{async decodeAudioData(){return this.createBuffer(1,duration*48000,48000);}};

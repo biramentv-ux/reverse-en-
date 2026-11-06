@@ -1,4 +1,5 @@
 // Independently implemented from the public Pioneer XML playlist specification.
+import {sourceHotLoops} from './hot-loops.js';
 export const XML_LIMIT = 10 * 1024 * 1024;
 const children = (node, name) => Array.from(node.childNodes || []).filter(n => n.nodeType === 1 && (!name || n.nodeName === name));
 const attr = (node, name, fallback = '') => node.hasAttribute(name) ? node.getAttribute(name) : fallback;
@@ -28,17 +29,19 @@ export function parseRekordboxXml(text, Parser = globalThis.DOMParser) {
     if ((sourceId && ids.has(sourceId)) || locations.has(location)) throw new Error('Duplicate TrackID or Location in XML.');
     const duration = numeric(node, 'TotalTime'), bpm = numeric(node, 'AverageBpm');
     const tempos = children(node, 'TEMPO').map(attributes), marks = children(node, 'POSITION_MARK').map(attributes);
-    const cues = Array(8).fill(null);
+    const cues = Array(8).fill(null), hotLoops=Array(8).fill(null), managedHotLoops=Array(8).fill(false);
     for (const mark of children(node, 'POSITION_MARK')) {
       const slot = Number(attr(mark, 'Num', '-1')), position = numeric(mark, 'Start');
       if (attr(mark, 'Type') === '0' && Number.isInteger(slot) && slot >= 0 && slot < 8 && (!duration || position <= duration)) cues[slot] = position;
-      else warnings.push(`Track ${index + 1}: a memory cue, loop or unsupported mark was retained as metadata only.`);
+      else if(attr(mark,'Type')!=='4'||slot<0||slot>=8) warnings.push(`Track ${index + 1}: a memory cue, loop or unsupported mark was retained as metadata only.`);
     }
+    sourceHotLoops(marks,duration).forEach((loop,slot)=>{if(loop){cues[slot]=loop.start;hotLoops[slot]=loop;managedHotLoops[slot]=true;}});
+    if(marks.some(m=>m.Type==='4'&&/^[0-7]$/.test(m.Num)&&!managedHotLoops[Number(m.Num)]))warnings.push(`Track ${index + 1}: a conflicting or invalid hot loop was retained as metadata only.`);
     let gridAnchor = 0;
     if (tempos.length === 1 && tempos[0].Metro === '4/4' && numeric(children(node, 'TEMPO')[0], 'Bpm') === bpm) gridAnchor = numeric(children(node, 'TEMPO')[0], 'Inizio');
-    else if (tempos.length) warnings.push(`Track ${index + 1}: variable or non-4/4 grid is retained but not applied.`);
+    else if (tempos.length) warnings.push(`Track ${index + 1}: source tempo markers retained; variable 4/4 support is partial, and unsupported grids are not applied.`);
     if (bpm && (bpm < 40 || bpm > 300)) warnings.push(`Track ${index + 1}: BPM outside the engine range; set it manually.`);
-    const track = { sourceId, location, title: attr(node, 'Name') || decodeURIComponent(uri.pathname.split('/').pop()), artist: attr(node, 'Artist'), bpm: bpm >= 40 && bpm <= 300 ? bpm : null, duration, cues, gridAnchor, rekordbox: {attributes: attributes(node), tempos, marks} };
+    const track = { sourceId, location, title: attr(node, 'Name') || decodeURIComponent(uri.pathname.split('/').pop()), artist: attr(node, 'Artist'), bpm: bpm >= 40 && bpm <= 300 ? bpm : null, duration, cues, hotLoops, managedHotLoops, gridAnchor, rekordbox: {attributes: attributes(node), tempos, marks} };
     if (sourceId) ids.set(sourceId, index);
     locations.set(location, index);
     return track;
@@ -58,7 +61,7 @@ export function parseRekordboxXml(text, Parser = globalThis.DOMParser) {
         if (!lookup.has(key)) throw new Error(`Playlist ${name} references a missing track: ${key}`);
         return lookup.get(key);
       });
-      playlists.push({name: [...path, name].join(' / '), indexes: [...new Set(indexes)]});
+      playlists.push({name: [...path, name].join(' / '), indexes});
     } else throw new Error('Unknown playlist node type.');
   }
   for (const container of children(doc.documentElement, 'PLAYLISTS')) for (const node of children(container, 'NODE')) visit(node, [], 0);
@@ -90,22 +93,31 @@ export function exportRekordboxXml(tracks, playlists = []) {
     let location;try{location=new URL(track.location);}catch{throw new Error('Invalid export file location.');}
     if(location.protocol!=='file:'||location.pathname.endsWith('/'))throw new Error('Export requires file URIs.');
     if(!Number.isFinite(track.duration)||track.duration<0||track.bpm!==null&&(!Number.isFinite(track.bpm)||track.bpm<0))throw new Error('Invalid export duration or BPM.');
+    if(track.cues?.slice(8).some(point=>point!=null)||track.hotLoops?.slice(8).some(loop=>loop!=null))throw new Error(`Track ${track.title||index+1} has hot cues 9–16. XML export of these slots is not verified; no file was exported.`);
     ids.set(track.id,String(index+1));locations.add(track.location);
     const attrs={...track.rekordbox?.attributes,TrackID:String(index+1),Name:track.title,Artist:track.artist||'',Location:track.location,TotalTime:String(Math.floor(track.duration)),AverageBpm:String(track.bpm||0)};
+    if(typeof track.musicalKey==='string'){if(track.musicalKey.length>32||/[\x00-\x1f\x7f]/.test(track.musicalKey))throw new Error('Invalid musical key.');attrs.Tonality=track.musicalKey;}
     const sourceTempos=track.rekordbox?.tempos||[];
     const tempos=sourceTempos.map(t=>({...t}));
-    if(tempos.length===1&&tempos[0].Metro==='4/4') {
+    if(track.gridOverride) {
+      if(!Number.isFinite(track.bpm)||track.bpm<=0||!Number.isFinite(track.gridAnchor)||track.gridAnchor<0||track.gridAnchor>track.duration)throw new Error('An edited beatgrid needs a valid BPM and anchor for export.');
+      const beat=track.gridBeat??1;if(!Number.isInteger(beat)||beat<1||beat>4)throw new Error('An edited beatgrid needs a valid beat number.');
+      tempos.splice(0,tempos.length,{Inizio:String(track.gridAnchor),Bpm:String(track.bpm),Metro:'4/4',Battito:String(beat)});
+    } else if(tempos.length===1&&tempos[0].Metro==='4/4') {
       const originalBpm=Number(String(tempos[0].Bpm||'0').replace(',','.'));
       // Dynamic or unapplied grids retain their original source values.
       if(originalBpm===Number(track.rekordbox?.attributes?.AverageBpm?.replace(',','.')))Object.assign(tempos[0],{Bpm:String(track.bpm||originalBpm),Inizio:String(track.gridAnchor||0)});
     } else if(!tempos.length&&track.bpm)tempos.push({Inizio:String(track.gridAnchor||0),Bpm:String(track.bpm),Metro:'4/4',Battito:'1'});
     const sourceMarks=track.rekordbox?.marks||[];
-    const marks=sourceMarks.filter(mark=>!(mark.Type==='0'&&Number.isInteger(Number(mark.Num))&&Number(mark.Num)>=0&&Number(mark.Num)<8)).map(mark=>({...mark}));
+    const marks=sourceMarks.filter(mark=>!(mark.Type==='0'&&Number.isInteger(Number(mark.Num))&&Number(mark.Num)>=0&&Number(mark.Num)<8)&&!(mark.Type==='4'&&/^[0-7]$/.test(mark.Num)&&track.managedHotLoops?.[Number(mark.Num)]===true)).map(mark=>({...mark}));
     for(let slot=0;slot<8;slot++){
       const position=track.cues?.[slot];if(position===null||position===undefined)continue;
       if(!Number.isFinite(position)||position<0||position>track.duration)throw new Error('A hot cue is outside the track.');
-      const source=sourceMarks.find(mark=>mark.Type==='0'&&Number(mark.Num)===slot);
-      marks.push({...source,Name:source?.Name||'',Type:'0',Start:String(position),Num:String(slot)});
+      const loop=track.hotLoops?.[slot];
+      if(marks.some(mark=>mark.Type==='4'&&String(mark.Num)===String(slot)))throw new Error(`Hot cue ${slot+1} conflicts with a retained XML loop; resolve the source metadata before export.`);
+      if(loop&&(!Number.isFinite(loop.start)||!Number.isFinite(loop.end)||loop.start!==position||loop.start<0||loop.end<=loop.start||loop.end>track.duration))throw new Error('A hot loop is outside the track.');
+      const source=sourceMarks.find(mark=>mark.Type===(loop?'4':'0')&&Number(mark.Num)===slot);
+      marks.push({...source,Name:source?.Name||'',Type:loop?'4':'0',Start:String(position),...(loop?{End:String(loop.end)}:{}),Num:String(slot)});
     }
     return element('TRACK',attrs,tempos.map(t=>element('TEMPO',t)).join('')+marks.map(mark=>element('POSITION_MARK',mark)).join(''));
   }).join('');

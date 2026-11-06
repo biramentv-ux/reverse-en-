@@ -26,7 +26,7 @@ test('MIDI targets normalize real mixer controls and tolerate removed or unavail
   const master=targets.get('mix.master');let inputs=0;$('#master').oninput=()=>inputs++;
   assert.equal(master.exists(),true);assert.equal(master.available(),true);master.set(.2);assert.equal(master.get(),.2);assert.equal(inputs,1);
   $('#master').disabled=true;assert.equal(master.available(),false);$('#master').remove();assert.equal(master.exists(),false);assert.equal(master.available(),false);master.set(.5);
-  const pad=targets.get('sampler.pad1');let presses=0;$('.sample-pad').onclick=()=>presses++;pad.run();assert.equal(presses,1);$('.sample-pad').disabled=true;assert.equal(pad.available(),false);document.querySelectorAll('.sample-pad').forEach(pad=>pad.remove());pad.run();assert.equal(pad.exists(),false);
+  const pad=targets.get('sampler.pad1');let source;$('.sample-pad').addEventListener('sampler-trigger',e=>{source=e.detail;});pad.run('source');assert.equal(source,'source');$('.sample-pad').disabled=true;assert.equal(pad.available(),false);document.querySelectorAll('.sample-pad').forEach(pad=>pad.remove());pad.run();assert.equal(pad.exists(),false);
   assert.equal(targets.get('deck.d.play').exists(),false);
 });
 test('MIDI panel reports unsupported hosts and handles corrupt saved and pasted mappings',async t=>{

@@ -10,6 +10,8 @@ test('Tap tempo and beat sync connect the UI to the engine with two loaded decks
   await document.querySelector('#tracks [data-deck="0"]').onclick();await document.querySelectorAll('#tracks tr')[1].querySelector('[data-deck="1"]').onclick();
   for(now of [0,500,1000])await $('#deck-a .tap').onclick();assert.equal($('#deck-a .bpm-input').value,'120');
   await $('#deck-a .play').onclick();await $('#deck-b .sync').onclick();assert.match($('#toast').textContent,/Deck B beats aligned to A/);assert.ok(Number($('#deck-b .tempo').value)<0);
+  await $('#deck-b .tempo-follow').onclick();assert.match($('#toast').textContent,/follows deck A tempo/);
+  await $('#deck-b .tempo-follow').onclick();assert.match($('#toast').textContent,/tempo follow off/);
   await $('#deck-a .play').onclick();await $('#deck-b .play').onclick();
 });
 test('Deck UI loads real demo samples and controls transport, cues, loops, tempo and effects',async t=>{
@@ -33,4 +35,12 @@ test('Deck UI loads real demo samples and controls transport, cues, loops, tempo
   $('#deck-a .bpm-input').value='125';await $('#deck-a .bpm-input').onchange({target:$('#deck-a .bpm-input')});assert.equal($('#deck-a .bpm-input').value,'125');
   await $('#deck-a .sync').onclick();assert.match($('#toast').textContent,/different sync leader/);
   $('#deck-a .cue-button').click();assert.equal(context.sources.at(-1).stopped>=context.currentTime,true);
+});
+
+test('FOLLOW controls independently toggle several decks using the same leader',async t=>{
+  const {$,document}=await domFixture(t),previous=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');globalThis.AudioContext=SchedulingContext;t.after(()=>{if(previous)Object.defineProperty(globalThis,'AudioContext',previous);else delete globalThis.AudioContext;});
+  await import(`../public/app.js?multiFollow=${crypto.randomUUID()}`);const rows=document.querySelectorAll('#tracks tr');
+  await rows[0].querySelector('[data-deck="0"]').onclick();await rows[1].querySelector('[data-deck="1"]').onclick();await rows[2].querySelector('[data-deck="2"]').onclick();await rows[0].querySelector('[data-deck="3"]').onclick();
+  await $('#deck-a .play').onclick();for(const id of ['b','c','d']){await $(`#deck-${id} .sync`).onclick();await $(`#deck-${id} .tempo-follow`).onclick();assert.match($('#toast').textContent,/follows deck A tempo/);}
+  await $('#deck-b .tempo-follow').onclick();assert.match($('#toast').textContent,/Deck B tempo follow off/);await $('#deck-c .tempo-follow').onclick();assert.match($('#toast').textContent,/Deck C tempo follow off/);await $('#deck-d .tempo-follow').onclick();assert.match($('#toast').textContent,/Deck D tempo follow off/);
 });

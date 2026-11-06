@@ -29,6 +29,7 @@ export class MidiRouter{
   setMappings(mappings){
     if(!Array.isArray(mappings)||mappings.length>128)throw new Error('A MIDI mapping can contain at most 128 controls.');
     const cleaned=mappings.map(m=>this.sanitize(m)),keys=new Set();for(const mapping of cleaned){const key=sourceKey(mapping);if(keys.has(key))throw new Error('Two mappings use the same physical MIDI control.');keys.add(key);}
+    for(const mapping of this.mappings)if(this.states.get(sourceKey(mapping))?.down)this.targets.get(mapping.target)?.release?.(sourceKey(mapping));
     this.mappings=cleaned;this.states.clear();this.learning=null;this.onMappings(this.mappings);return this.mappings;
   }
   importText(text,retarget=null){
@@ -41,7 +42,7 @@ export class MidiRouter{
   learn(targetId,options={}){const target=this.targets.get(targetId);if(!target)throw new Error('Choose a valid MIDI target.');this.learning={targetId,options};return target;}
   cancelLearn(){this.learning=null;}
   remove(index){this.setMappings(this.mappings.filter((_,i)=>i!==index));}
-  resetInput(deviceId){for(const m of this.mappings)if(m.deviceId===deviceId)this.states.delete(sourceKey(m));this.learning=null;}
+  resetInput(deviceId){for(const m of this.mappings)if(m.deviceId===deviceId){if(this.states.get(sourceKey(m))?.down)this.targets.get(m.target)?.release?.(sourceKey(m));this.states.delete(sourceKey(m));}this.learning=null;}
   finish(result){this.onResult(result);return result;}
   handle(device,data){
     const message=parseMidi(data);if(!message||!device?.id)return {kind:'ignored'};
@@ -60,9 +61,9 @@ export class MidiRouter{
     const target=this.targets.get(mapping.target),state=this.states.get(key)||{};this.states.set(key,state);
     if(mapping.mode==='button'){
       const down=!!message.pressed,previous=state.down;state.down=down;
-      if(!down)return {kind:'release'};if(previous)return {kind:'held'};
+      if(!down){if(previous)target.release?.(key);return {kind:'release'};}if(previous)return {kind:'held'};
       if(target.available&&!target.available())return this.finish({kind:'unavailable',target:target.id});
-      target.run();return this.finish({kind:'applied',target:target.id});
+      target.run(key);return this.finish({kind:'applied',target:target.id});
     }
     if(target.available&&!target.available()){this.states.delete(key);return this.finish({kind:'unavailable',target:target.id});}
     const actual=clamp(Number(target.get()));if(!Number.isFinite(actual))return this.finish({kind:'unavailable',target:target.id});

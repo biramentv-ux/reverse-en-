@@ -1,7 +1,8 @@
 import { positionAt } from './dsp.js';
-import { beatLoop, syncPlan } from './beatgrid.js';
+import { beatLoop, syncPlan, trackGrid } from './beatgrid.js';
+import { planTempoFollow } from './sync-schedule.js';
 import {registerPitch,paddedPitchBuffer,pitchNode,pitchLatency,PITCH_PREROLL,PITCH_PREFIX} from './pitch.js';
-import {DeckEffects} from './effects.js';
+import {DeckEffects,echoSeconds} from './effects.js';
 import {Sampler} from './sampler.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
@@ -12,7 +13,7 @@ function levelValue(value) {
 }
 
 export class AudioEngine {
-  constructor() { this.ctx = null; this.decks = []; this.assignments=[...DEFAULT_ASSIGNMENTS];this.masterLevel = 0.75; this.fade = 0.5; this.outputMode = 'stereo'; this.cueLevel = 0.6; }
+  constructor() { this.ctx = null; this.decks = []; this.assignments=[...DEFAULT_ASSIGNMENTS];this.masterLevel = 0.75; this.fade = 0.5; this.outputMode = 'stereo'; this.cueLevel = 0.6; this.cueMix=0; this.cuePlayer=null;this.masterSinkId='';this.outputSwitching=false; this.tempoFollows = new Map(); }
   async init() {
     if (!this.ctx) this.buildGraph(new AudioContext({ latencyHint: 'interactive',sampleRate:48000 }));
     await this.ctx.resume();
@@ -33,7 +34,9 @@ export class AudioEngine {
       this.stereoGate = c.createGain(); this.stereoGate.gain.value = 1;
       this.splitGate = c.createGain(); this.splitGate.gain.value = 0;
       this.cueBus = c.createGain(); this.cueVolume = c.createGain(); this.cueVolume.gain.value = this.cueLevel;
-      this.cueBus.connect(this.cueVolume);
+      this.cuePflMix=c.createGain();this.cuePflMix.gain.value=1-this.cueMix;this.cueMasterMix=c.createGain();this.cueMasterMix.gain.value=this.cueMix;
+      this.cueBus.connect(this.cuePflMix);this.cuePflMix.connect(this.cueVolume);this.meter.connect(this.cueMasterMix);this.cueMasterMix.connect(this.cueVolume);
+      this.cueStream=c.createMediaStreamDestination?.()||null;if(this.cueStream)this.cueVolume.connect(this.cueStream);
       // Explicit mono downmix avoids dropping one channel of stereo tracks.
       this.monoMaster = c.createGain(); this.monoMaster.channelCount = 1; this.monoMaster.channelCountMode = 'explicit';
       this.monoCue = c.createGain(); this.monoCue.channelCount = 1; this.monoCue.channelCountMode = 'explicit';
@@ -47,16 +50,76 @@ export class AudioEngine {
       this.setOutputMode(this.outputMode);
   }
   setOutputMode(mode) {
-    if (!['stereo', 'split'].includes(mode)) throw new Error('Unknown audio output mode');
+    if (!['stereo', 'split', 'dual'].includes(mode)) throw new Error('Unknown audio output mode');
+    if(this.cuePlayer&&mode!=='dual')throw new Error('Stop separate outputs before changing routing.');
     this.outputMode = mode;
     if (!this.ctx) return;
-    this.stereoGate.gain.setTargetAtTime(mode === 'stereo' ? 1 : 0, this.ctx.currentTime, 0.015);
+    this.stereoGate.gain.setTargetAtTime(mode !== 'split' ? 1 : 0, this.ctx.currentTime, 0.015);
     this.splitGate.gain.setTargetAtTime(mode === 'split' ? 1 : 0, this.ctx.currentTime, 0.015);
   }
+  async startSeparateOutputs(masterId,cueId,makePlayer=()=>document.createElement('audio')) {
+    if(!this.ctx||typeof this.ctx.setSinkId!=='function'||!this.cueStream?.stream)throw new Error('Separate audio outputs are unavailable in this environment.');
+    if(this.outputSwitching||this.cuePlayer)throw new Error('Stop the current separate output before changing devices.');
+    if(typeof masterId!=='string'||typeof cueId!=='string'||!masterId||!cueId||masterId===cueId||['default','communications'].includes(masterId)||['default','communications'].includes(cueId))throw new Error('Choose two different specific audio devices.');
+    this.outputSwitching=true;let player,masterChanged=false;const previousMode=this.outputMode,previousSink=this.masterSinkId;
+    try{
+      player=makePlayer();if(typeof player.setSinkId!=='function')throw new Error('Separate headphone output is unavailable.');
+      player.volume=0;player.srcObject=this.cueStream.stream;await player.setSinkId(cueId);await player.play();
+      if(previousMode==='split'){this.splitGate.gain.cancelScheduledValues(this.ctx.currentTime);this.splitGate.gain.setValueAtTime(0,this.ctx.currentTime);}
+      await this.ctx.setSinkId(masterId);masterChanged=true;this.setOutputMode('dual');player.volume=1;this.masterSinkId=masterId;this.cuePlayer=player;
+    }catch(error){
+      if(player){try{player.volume=0;player.pause();player.srcObject=null;}catch{}}this.cuePlayer=null;
+      if(masterChanged){try{await this.ctx.setSinkId(previousSink);this.masterSinkId=previousSink;}catch{this.masterSinkId=masterId;error=new Error('Headphone output stopped, but the master could not return to its previous device.');}}
+      try{this.setOutputMode(previousMode);}catch{this.outputMode=previousMode;}throw error;
+    }finally{this.outputSwitching=false;}
+  }
+  async stopSeparateOutputs() {
+    if(this.outputSwitching)throw new Error('Audio output change is still in progress.');
+    const player=this.cuePlayer;if(!player)return false;this.outputSwitching=true;
+    try{player.volume=0;player.pause();player.srcObject=null;this.cuePlayer=null;this.setOutputMode('stereo');
+      try{await this.ctx.setSinkId('');this.masterSinkId='';}catch{throw new Error('Headphone output stopped, but the master could not return to the default device.');}
+      return true;
+    }finally{this.outputSwitching=false;}
+  }
+  setCueMix(value) {this.cueMix=levelValue(value);if(this.ctx){this.cuePflMix.gain.setTargetAtTime(1-this.cueMix,this.ctx.currentTime,.015);this.cueMasterMix.gain.setTargetAtTime(this.cueMix,this.ctx.currentTime,.015);}}
   setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
   setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
   setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
   setMaster(value) { this.masterLevel = levelValue(value); if (this.master) this.master.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.015); }
+  // Follow only while both transports remain unchanged. This deliberately
+  // rejects unsupported transitions before changing either deck.
+  startTempoFollow(index, followerGrid, leaderGrid, leaderIndex=index===0?1:0) {
+    if (index===leaderIndex) throw new Error('Choose a different sync leader.');
+    const follower=this.decks[index],leader=this.decks[leaderIndex];
+    if (!follower?.buffer || !leader?.buffer || !follower.playing || !leader.playing)
+      throw new Error('Play both loaded decks before following tempo.');
+    if (follower.loop || leader.loop || follower.keyLocked || leader.keyLocked || leader.scheduledRates.length)
+      throw new Error('Tempo follow requires decks without loops, key lock, or scheduled leader changes.');
+    const now=this.ctx.currentTime, start=Math.max(now+.025,leader.started,follower.started);
+    const lp=leader.positionAtTime(start),fp=follower.positionAtTime(start),leaderRate=leader.rateAtTime(start);
+    const horizon=Math.max((leader.buffer.duration-lp)/leaderRate,(follower.buffer.duration-fp)/.84)+1;
+    if(horizon>3600)throw new Error('Tempo follow supports tracks up to one hour.');
+    const plan=planTempoFollow({leader:{...leaderGrid,duration:leader.buffer.duration},follower:{...followerGrid,duration:follower.buffer.duration},leaderPosition:lp,followerPosition:fp,leaderRate,startTime:start,horizon});
+    if(plan.stopped!=='end-of-track'||plan.events.length>32)throw new Error('This beatgrid cannot be followed continuously.');
+    if(this.tempoFollows.has(follower))throw new Error('This deck is already following a leader.');
+    if(this.tempoFollows.has(leader)||[...this.tempoFollows.values()].some(link=>link.leader===follower))
+      throw new Error('A tempo follower cannot also be a leader.');
+    follower.scheduleRateChanges(plan.events);
+    this.tempoFollows.set(follower,{leader,follower});
+    return plan;
+  }
+  stopTempoFollow(follower=null) {
+    const links=follower?[this.tempoFollows.get(follower)].filter(Boolean):[...this.tempoFollows.values()];
+    for(const link of links)this.tempoFollows.delete(link.follower);
+    for(const link of links)if(link.follower.playing && link.follower.source)
+      link.follower.setRate(link.follower.rateAtTime(this.ctx.currentTime));
+    return links.length>0;
+  }
+  transportChanged(deck) {
+    const links=[...this.tempoFollows.values()].filter(link=>deck===link.leader || deck===link.follower);
+    for(const link of links)this.stopTempoFollow(link.follower);
+    for(const link of links)this.onTempoFollowStopped?.(link,deck);
+  }
   syncTo(index, followerGrid, masterGrid,masterIndex=index===0?1:0) {
     if(index===masterIndex)throw new Error('Choose a different sync leader for this deck.');
     const follower = this.decks[index], master = this.decks[masterIndex];
@@ -64,9 +127,14 @@ export class AudioEngine {
     if (!master.playing) throw new Error('Play the other deck first. Beat sync starts or aligns this deck to it.');
     const when = Math.max(this.ctx.currentTime + .025 + (follower.keyLocked?PITCH_PREROLL:0),master.started+.025);
     if (!master.loop && master.positionAtTime(when) >= master.buffer.duration - .001) throw new Error('The other deck is ending.');
-    const plan = syncPlan({followerPosition:follower.positionAtTime(when),followerBpm:followerGrid.bpm,
-      followerAnchor:followerGrid.gridAnchor || 0,duration:follower.buffer.duration,loop:follower.loop,
-      masterPosition:master.positionAtTime(when),masterBpm:masterGrid.bpm,masterAnchor:masterGrid.gridAnchor || 0,masterRate:master.rateAtTime(when)});
+    const followerPosition=follower.positionAtTime(when),masterPosition=master.positionAtTime(when);
+    const followerSegment=trackGrid(followerGrid,followerPosition),masterSegment=trackGrid(masterGrid,masterPosition);
+    let segment=null;if(followerSegment.dynamic){const markers=followerGrid.rekordbox.tempos.map(m=>Number(String(m.Inizio).replace(',','.'))),next=markers.find(t=>t>followerPosition);segment={start:followerSegment.anchor===markers[0]?0:followerSegment.anchor,end:next??follower.buffer.duration};}
+    const plan = syncPlan({followerPosition,followerBpm:followerSegment.bpm,
+      followerAnchor:followerSegment.anchor,duration:follower.buffer.duration,loop:follower.loop,segment,
+      masterPosition,masterBpm:masterSegment.bpm,masterAnchor:masterSegment.anchor,masterRate:master.rateAtTime(when)});
+    const targetSegment=trackGrid(followerGrid,plan.position);
+    if(followerSegment.dynamic&&(targetSegment.anchor!==followerSegment.anchor||targetSegment.bpm!==followerSegment.bpm))throw new Error('Sync crosses a tempo marker. Seek nearer to the target beat and try again.');
     if (plan.rate < .84 - 1e-9 || plan.rate > 1.16 + 1e-9) throw new Error('Tempo difference exceeds the ±16% range.');
     follower.pause(when); follower.offset = plan.position; follower.rate = plan.rate; follower.play(when);
     return {...plan, when};
@@ -75,9 +143,9 @@ export class AudioEngine {
 export class Deck {
   constructor(engine) {
     this.engine = engine; this.ctx = engine.ctx; this.buffer = null; this.source = null;
-    this.playing = false; this.offset = 0; this.started = 0; this.rate = 1; this.loop = null;
+    this.playing = false; this.offset = 0; this.started = 0; this.rate = 1; this.loop = null; this.lastLoop = null; this.endedSource = null;
     this.keyLocked=false;this.pitchBuffer=null;this.voice=null;this.voices=new Set();
-    this.bpm=120;
+    this.bpm=120;this.scheduledRates=[];this.nudge=null;
     this.timeline=[{at:0,offset:0,rate:1,loop:null,playing:false}];
     const c = this.ctx;
     this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 250;
@@ -97,8 +165,9 @@ export class Deck {
   rateAtTime(when){return this.stateAt(when).rate;}
   positionAtTime(when) { const state=this.stateAt(when);return this.buffer ? positionAt(state.offset,state.playing?when-state.at:0,state.rate,this.buffer.duration,state.loop) : 0; }
   position() { return this.positionAtTime(this.ctx.currentTime); }
-  load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer; this.offset = 0; this.rate = 1; this.loop = null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
-  setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.fx.setTiming(bpm*this.rate);}
+  load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer; this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
+  setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();}
+  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);}
   async setKeyLock(enabled){
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(enabled)await registerPitch(this.ctx);
@@ -119,6 +188,7 @@ export class Deck {
   }
   play(when = this.ctx.currentTime) {
     if (!this.buffer || this.playing) return;
+    this.endedSource = null;
     if (this.offset >= this.buffer.duration - 0.001) this.offset = 0;
     const s = this.ctx.createBufferSource(), gain = this.ctx.createGain();
     const latency=this.keyLocked?pitchLatency(this.rate):0,preroll=this.keyLocked?PITCH_PREROLL:0;
@@ -134,13 +204,16 @@ export class Deck {
     this.source = s; this.sourceGain = gain; this.started = when; this.playing = true;
     const voice={source:s,gain,processor,when};this.voice=voice;this.voices.add(voice);this.recordState(when,this.offset,true);
     if(processor)processor.onprocessorerror=()=>{if(this.voice===voice&&this.ctx.state!=='closed'){this.pause();this.keyLocked=false;this.pitchBuffer=null;this.engine.onError?.(new Error('Key lock stopped because the audio processor failed. This deck is paused; reload or play with key lock off.'));}};
-    s.onended = () => {s.disconnect();gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.recordState(this.ctx.currentTime,this.offset,false);}};
+    s.onended = () => {s.disconnect();gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate);this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);}};
     s.start(when-preroll,Math.max(0,prefix+this.offset-(preroll-latency)*this.rate));
     if(processor)this.scheduleEnd(voice,when);
   }
   pause(when = this.ctx.currentTime) {
+    this.endedSource = null;
+    if(this.nudge)this.endNudge();
+    this.engine.transportChanged(this);
     when = Math.max(when, this.ctx.currentTime);
-    this.offset = this.positionAtTime(when); this.playing = false;
+    this.offset = this.positionAtTime(when);this.rate=this.rateAtTime(when); this.playing = false;this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate,this.fx.beats,when);
     this.recordState(when,this.offset,false);
     for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(voice.gain.gain.value,Math.max(this.ctx.currentTime,when-.008));voice.gain.gain.linearRampToValueAtTime(0,when+.008);voice.source.stop(when+.025);}
     this.source=null;this.voice=null;
@@ -155,22 +228,54 @@ export class Deck {
   }
   setRate(rate) {
     if(!Number.isFinite(rate)||rate<.84-1e-9||rate>1.16+1e-9)throw new Error('Tempo is outside the supported ±16% range.');
+    this.nudge=null;
+    this.engine.transportChanged(this);
     if(this.playing&&this.keyLocked&&this.voice?.when>this.ctx.currentTime){const when=this.voice.when,position=this.position();this.pause();this.offset=position;this.rate=rate;this.recordState(this.ctx.currentTime,position,false);this.play(when);return;}
-    const rawWhen=this.ctx.currentTime,when=this.playing&&this.keyLocked?Math.max(this.started,rawWhen+pitchLatency(rate)):Math.max(this.started,rawWhen);
+    this.scheduledRates=[];const rawWhen=this.ctx.currentTime,when=this.playing&&this.keyLocked?Math.max(this.started,rawWhen+pitchLatency(rate)):Math.max(this.started,rawWhen);
     const position=this.positionAtTime(when);this.rate=rate;this.offset=position;this.started=when;
     this.recordState(when,position,this.playing);
     this.fx.setTiming(this.bpm*rate,this.fx.beats,when);
     if (this.source) {this.source.playbackRate.cancelScheduledValues(rawWhen);this.source.playbackRate.setValueAtTime(rate,rawWhen);if(this.voice.processor){const param=this.voice.processor.parameters.get('playbackRate');param.cancelScheduledValues(rawWhen);param.setValueAtTime(rate,rawWhen);this.scheduleEnd(this.voice,when);}}
   }
+  beginNudge(direction,source) {
+    if(!this.playing||!this.source||this.ctx.currentTime<this.started||![1,-1].includes(direction)||typeof source!=='string'||!source||this.nudge)return false;
+    const baseRate=this.rateAtTime(this.ctx.currentTime),rate=Math.max(.84,Math.min(1.16,baseRate+direction*.03));if(Math.abs(rate-baseRate)<1e-9)return false;
+    this.setRate(rate);this.nudge={source,baseRate,direction};return true;
+  }
+  endNudge(source) {
+    const active=this.nudge;if(!active||(source!==undefined&&source!==active.source))return false;
+    this.nudge=null;this.setRate(active.baseRate);return true;
+  }
+  scheduleRateChanges(events){
+    if(!this.playing||!this.source||this.keyLocked||this.loop)throw new Error('Scheduled tempo changes require a playing deck without key lock or loop.');
+    if(!Array.isArray(events)||!events.length||events.length>32)throw new Error('Choose 1–32 scheduled tempo changes.');
+    let last=-Infinity;for(const event of events){if(!Number.isFinite(event?.time)||event.time<this.ctx.currentTime||event.time<this.started||event.time<=last||!Number.isFinite(event.rate)||event.rate<.84-1e-9||event.rate>1.16+1e-9)throw new Error('Invalid scheduled tempo change.');last=event.time;}
+    const first=events[0].time,base=this.stateAt(first);let at=first,pos=this.positionAtTime(first),rate=base.rate;const states=[];
+    for(const event of events){const followerBpm=event.followerBpm??this.bpm;echoSeconds(followerBpm*event.rate,this.fx.beats);pos=positionAt(pos,event.time-at,rate,this.buffer.duration,null);if(pos>=this.buffer.duration-1e-6)throw new Error('Scheduled tempo change is past the end of the track.');states.push({at:event.time,offset:pos,rate:event.rate,followerBpm});at=event.time;rate=event.rate;}
+    this.source.playbackRate.cancelScheduledValues(first);for(const state of states){this.source.playbackRate.setValueAtTime(state.rate,state.at);this.recordState(state.at,state.offset,true,state.rate,null);}
+    this.scheduledRates=[...this.scheduledRates.filter(event=>event.time<first),...states.map(state=>({time:state.at,rate:state.rate,followerBpm:state.followerBpm}))];this.refreshScheduledEcho();
+  }
   setLoop(beats, bpm, anchor = 0) {
     if (!this.buffer) return false;
     const region = beats ? beatLoop(this.position(), bpm, anchor, beats, this.buffer.duration) : null;
     if (beats && !region) return false;
+    return this.setLoopRegion(region);
+  }
+  setLoopRegion(region,{restart=false,wrap=false,position}={}) {
+    if(!this.buffer)return false;
+    if(region&&(!Number.isFinite(region.start)||!Number.isFinite(region.end)||region.start<0||region.end>this.buffer.duration||region.end-region.start<1/this.ctx.sampleRate))return false;
+    if(position!==undefined&&(!region||!Number.isFinite(position)||position<region.start||position>=region.end))return false;
     const playing = this.playing; this.pause();
-    this.loop = region;
-    if (region) this.offset = Math.max(region.start, Math.min(this.offset, region.end - 1e-6));
+    this.loop = region?{start:region.start,end:region.end}:null;
+    if(region)this.lastLoop={...this.loop};
+    if (region) this.offset = position!==undefined?position:restart?region.start:wrap?region.start+((this.offset-region.start)%(region.end-region.start)+(region.end-region.start))%(region.end-region.start):Math.max(region.start, Math.min(this.offset, region.end - 1e-6));
     this.recordState(this.ctx.currentTime,this.offset,false);
     if (playing) this.play();
     return true;
   }
+  resizeLoop(factor){
+    if(!this.loop||![.5,2].includes(factor))return false;
+    const {start,end}=this.loop;return this.setLoopRegion({start,end:start+(end-start)*factor},{wrap:true});
+  }
+  reloop(){return this.lastLoop?this.setLoopRegion(this.lastLoop,{restart:true}):false;}
 }

@@ -1,0 +1,12 @@
+const {app,BrowserWindow}=require('electron'),path=require('node:path'),fs=require('node:fs');
+const {createLocalServer}=require('../desktop/static-server.cjs');
+app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+let server;const timeout=setTimeout(()=>{server?.close();app.exit(2)},30000),wait=ms=>new Promise(r=>setTimeout(r,ms));
+app.whenReady().then(async()=>{
+ const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../output/latest-windows-build.json'),'utf8')),archive=path.join(path.dirname(manifest.executable),'resources','app.asar');server=createLocalServer(path.join(archive,'public'));await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const win=new BrowserWindow({show:true,width:1400,height:1000,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,partition:`cue-marker-${Date.now()}`}});await win.loadURL(`http://127.0.0.1:${server.address().port}/`);
+ for(let i=0;i<100;i++){if(await win.webContents.executeJavaScript("typeof document.querySelector('#tracks .load-button')?.onclick==='function'"))break;await wait(100);}
+ await win.webContents.executeJavaScript(`(async()=>{const $=s=>document.querySelector(s),seek=n=>{const input=$('#deck-a .seek');input.value=n;input.dispatchEvent(new Event('input',{bubbles:true}));};await $('#tracks .load-button').onclick();seek(3);$('#deck-a .cue-button').click();seek(6);$('#deck-a').scrollIntoView({block:'start'});})()`,true);await wait(400);
+ const result=await win.webContents.executeJavaScript(`(()=>{const count=selector=>{const c=document.querySelector(selector),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===255&&d[i+1]===173&&d[i+2]===77)n++;return n;};return {overview:count('#deck-a .waveform'),detail:count('#deck-a .detail-wave'),title:document.querySelector('#deck-a .cue-button').title};})()`);
+ const screenshot=await win.webContents.capturePage();fs.writeFileSync(path.join(__dirname,'../output/packaged-cue-marker.png'),screenshot.toPNG());fs.writeFileSync(path.join(__dirname,'../output/packaged-cue-marker.json'),JSON.stringify({package:manifest.executable,...result},null,2));clearTimeout(timeout);server.close();app.exit(result.overview>0&&result.detail>0&&result.title.includes('3.000')?0:1);
+}).catch(error=>{fs.writeFileSync(path.join(__dirname,'../output/packaged-cue-marker-error.txt'),String(error.stack||error));clearTimeout(timeout);server?.close();app.exit(1)});

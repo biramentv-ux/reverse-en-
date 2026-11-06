@@ -16,15 +16,16 @@ export class Sampler{
     const offset=Math.round(region.start*buffer.sampleRate),length=Math.max(1,Math.min(buffer.length-offset,Math.round(region.duration*buffer.sampleRate)));
     const sample=this.context.createBuffer(buffer.numberOfChannels,length,buffer.sampleRate);
     for(let ch=0;ch<buffer.numberOfChannels;ch++)sample.copyToChannel(buffer.getChannelData(ch).subarray(offset,offset+length),ch);
-    this.stop(index);slot.buffer=sample;slot.name=name;slot.region={start:offset/buffer.sampleRate,duration:length/buffer.sampleRate};return slot.region;
+    this.stop(index);slot.buffer=sample;slot.loopBuffer=null;slot.name=name;slot.region={start:offset/buffer.sampleRate,duration:length/buffer.sampleRate};return slot.region;
   }
-  clear(index){this.stop(index);const slot=this.slots[index];slot.buffer=null;slot.name='Empty pad';slot.region=null;}
-  trigger(index,when=this.context.currentTime){
+  clear(index){this.stop(index);const slot=this.slots[index];slot.buffer=null;slot.loopBuffer=null;slot.name='Empty pad';slot.region=null;}
+  trigger(index,when=this.context.currentTime,{loop=false}={}){
     const slot=this.slots[index];if(!slot?.buffer)throw new Error('Load a sample into this pad first.');this.stop(index);
-    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=slot.buffer;source.connect(gain);gain.connect(this.level);
-    when=Math.max(when,this.context.currentTime);const end=when+slot.buffer.duration,fade=Math.min(.006,slot.buffer.duration/4);
-    gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(1,when+fade);gain.gain.setValueAtTime(1,end-fade);gain.gain.linearRampToValueAtTime(0,end);
-    const voice={source,gain,when,end};slot.voice=voice;slot.voices.add(voice);
+    if(loop&&!slot.loopBuffer){const original=slot.buffer,copy=this.context.createBuffer(original.numberOfChannels,original.length,original.sampleRate),fade=Math.max(2,Math.min(Math.round(original.sampleRate*.005),Math.floor(original.length/2)));for(let ch=0;ch<original.numberOfChannels;ch++){copy.copyToChannel(original.getChannelData(ch),ch);const data=copy.getChannelData(ch);for(let i=0;i<fade;i++){const scale=i/(fade-1);data[i]*=scale;data[data.length-1-i]*=scale;}}slot.loopBuffer=copy;}
+    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=loop?slot.loopBuffer:slot.buffer;source.connect(gain);gain.connect(this.level);
+    when=Math.max(when,this.context.currentTime);const end=loop?Infinity:when+slot.buffer.duration,fade=Math.min(.006,slot.buffer.duration/4);
+    source.loop=!!loop;gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(1,when+fade);if(!loop){gain.gain.setValueAtTime(1,end-fade);gain.gain.linearRampToValueAtTime(0,end);}
+    const voice={source,gain,when,end,loop:!!loop};slot.voice=voice;slot.voices.add(voice);
     source.onended=()=>{source.disconnect();gain.disconnect();slot.voices.delete(voice);if(slot.voice===voice)slot.voice=null;};source.start(when);return voice;
   }
   stop(index){const slot=this.slots[index];if(!slot)return;const now=this.context.currentTime;for(const voice of slot.voices){voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setValueAtTime(voice.gain.gain.value,now);voice.gain.gain.linearRampToValueAtTime(0,now+.006);voice.source.stop(now+.008);}slot.voice=null;}

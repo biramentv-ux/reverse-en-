@@ -6,6 +6,22 @@ function pulse(c){const buffer=c.createBuffer(1,sr*.1,sr),data=buffer.getChannel
 function rms(data,from,to){let n=0,sum=0;for(let i=Math.floor(from*sr);i<Math.min(data.length,to*sr);i++){sum+=data[i]**2;n++;}return Math.sqrt(sum/n);}
 function magnitude(data,hz,from=.2,to=.5){let re=0,im=0,n=0;for(let i=Math.ceil(from*sr);i<Math.min(data.length,to*sr);i++){re+=data[i]*Math.cos(2*Math.PI*hz*i/sr);im+=data[i]*Math.sin(2*Math.PI*hz*i/sr);n++;}return 2*Math.hypot(re,im)/n;}
 export const performanceChecks=[
+  ['Sampler gate release fades and silences a held sample',async()=>{
+    const {c,e}=setup(2),buffer=tone(c,440,1.5);e.sampler.assign(0,buffer,{start:0,duration:1.5});e.sampler.trigger(0);
+    const released=c.suspend(.7).then(()=>{e.sampler.stop(0);return c.resume();});const out=await c.startRendering();await released;
+    const active=rms(out.getChannelData(0),.3,.6),after=rms(out.getChannelData(0),.9,1.2);assert(active>.02,'Gate was silent while held');assert(after<1e-6,'Gate continued after release');return {heldRms:active,afterReleaseRms:after};
+  }],
+  ['Sampler loop suppresses a discontinuity at the repeated boundary',async()=>{
+    const {c,e}=setup(.5),buffer=c.createBuffer(1,sr*.1,sr),data=buffer.getChannelData(0);data.fill(.5,0,data.length/2);data.fill(-.5,data.length/2);
+    e.stereoGate.gain.cancelScheduledValues(0);e.stereoGate.gain.value=0;e.sampler.assign(0,buffer,{start:0,duration:.1});const voice=e.sampler.trigger(0,0,{loop:true});voice.source.connect(c.destination);
+    const out=await c.startRendering(),samples=out.getChannelData(0);let jump=0;for(let i=Math.floor(.199*sr);i<Math.ceil(.201*sr);i++)jump=Math.max(jump,Math.abs(samples[i]-samples[i-1]));
+    assert(jump<.005,'Large discontinuity remains at loop boundary');return {maxBoundaryStep:jump,originalBoundaryStep:1,fadeMilliseconds:5};
+  }],
+  ['Sampler loop plays beyond sample end and stop silences it',async()=>{
+    const {c,e}=setup(2),buffer=tone(c,440,.1);e.sampler.assign(0,buffer,{start:0,duration:.1});e.sampler.trigger(0,0,{loop:true});
+    const stopped=c.suspend(.8).then(()=>{e.sampler.stop(0);return c.resume();});const out=await c.startRendering();await stopped;
+    const active=rms(out.getChannelData(0),.4,.7),after=rms(out.getChannelData(0),1.2,1.7);assert(active>.02,'Loop silent after original sample end');assert(after<1e-6,'Sampler continued after stop');return {loopRms:active,afterStopRms:after};
+  }],
   ['FX at zero is a sample-identical dry path',async()=>{
     const {c,e}=setup(),d=e.decks[0];e.stereoGate.gain.cancelScheduledValues(0);e.stereoGate.gain.value=0;d.load(tone(c));d.play();const probe=c.createChannelMerger(2);d.filter.connect(probe,0,0);d.fx.output.connect(probe,0,1);probe.connect(c.destination);
     const out=await c.startRendering(),left=out.getChannelData(0),right=out.getChannelData(1);let error=0;for(let i=0;i<left.length;i++)error=Math.max(error,Math.abs(left[i]-right[i]));assert(error<1e-9,'Zero FX changed the dry signal');return {maxSampleDifference:error};

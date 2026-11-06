@@ -10,7 +10,7 @@ export function validateCatalog(value){
     const id=cleanText(crate?.id,160,'crate ID'),name=crateName(crate?.name),key=name.toLocaleLowerCase();
     if(ids.has(id)||names.has(key))throw new Error('Crate IDs and names must be unique.');ids.add(id);names.add(key);
     if(!Array.isArray(crate.trackIds)||crate.trackIds.length>TRACK_LIMIT)throw new Error('A crate can contain at most 5000 tracks.');
-    const trackIds=crate.trackIds.map(id=>cleanText(id,1024,'track ID'));if(new Set(trackIds).size!==trackIds.length)throw new Error('A crate contains duplicate tracks.');
+    const trackIds=crate.trackIds.map(id=>cleanText(id,1024,'track ID'));
     return {id,name,trackIds};
   });
   return {format:'vector-crates',version:1,revision:Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:0,crates};
@@ -28,11 +28,19 @@ export class CrateStore{
   find(crates,id){const crate=crates.find(c=>c.id===id);if(!crate)throw new Error('This crate no longer exists.');return crate;}
   rename(id,name){return this.commit(crates=>{this.find(crates,id).name=crateName(name);});}
   remove(id){return this.commit(crates=>{const crate=this.find(crates,id);crates.splice(crates.indexOf(crate),1);});}
-  addTracks(id,trackIds){return this.commit(crates=>{const crate=this.find(crates,id);crate.trackIds=[...new Set([...crate.trackIds,...trackIds])];});}
+  addTracks(id,trackIds){return this.commit(crates=>{const crate=this.find(crates,id),known=new Set(crate.trackIds);for(const trackId of trackIds)if(!known.has(trackId)){crate.trackIds.push(trackId);known.add(trackId);}});}
   removeTracks(id,trackIds){const removed=new Set(trackIds);return this.commit(crates=>{const crate=this.find(crates,id);crate.trackIds=crate.trackIds.filter(id=>!removed.has(id));});}
   move(id,trackId,direction){
     if(![-1,1].includes(direction))throw new Error('Choose move up or down.');
     return this.commit(crates=>{const crate=this.find(crates,id),from=crate.trackIds.indexOf(trackId),to=from+direction;if(from<0)throw new Error('This track is not in the crate.');if(to>=0&&to<crate.trackIds.length)[crate.trackIds[from],crate.trackIds[to]]=[crate.trackIds[to],crate.trackIds[from]];});
+  }
+  moveAt(id,index,trackId,direction,revision){
+    if(![-1,1].includes(direction)||!Number.isInteger(index))throw new Error('Choose a valid row and direction.');
+    return this.commit(crates=>{if(this.data.revision!==revision)throw new Error('The crate changed in another session. Refresh and try again.');const crate=this.find(crates,id),to=index+direction;if(crate.trackIds[index]!==trackId)throw new Error('This crate row changed. Refresh and try again.');if(to>=0&&to<crate.trackIds.length)[crate.trackIds[index],crate.trackIds[to]]=[crate.trackIds[to],crate.trackIds[index]];});
+  }
+  editAt(id,index,trackId,operation,revision){
+    if(!Number.isInteger(index)||!['duplicate','remove'].includes(operation))throw new Error('Choose a valid crate row and action.');
+    return this.commit(crates=>{if(this.data.revision!==revision)throw new Error('The crate changed in another session. Refresh and try again.');const crate=this.find(crates,id);if(crate.trackIds[index]!==trackId)throw new Error('This crate row changed. Refresh and try again.');if(operation==='duplicate')crate.trackIds.splice(index+1,0,trackId);else crate.trackIds.splice(index,1);});
   }
   exportText(){return JSON.stringify(this.snapshot(),null,2);}
   importText(text){

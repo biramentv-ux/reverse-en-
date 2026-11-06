@@ -17,6 +17,31 @@ export function waveform(samples, bins = 600) {
   }
   return result;
 }
+// Combine channel peaks without mixing phase-cancelling stereo samples.
+export function waveformBuffer(buffer,bins=600) {
+  const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i)),length=buffer.length,result=[];
+  for(let i=0;i<bins;i++){const start=Math.floor(i*length/bins),end=Math.floor((i+1)*length/bins);let peak=0;for(const data of channels)for(let j=start;j<end;j++)peak=Math.max(peak,Math.abs(data[j]));result.push(peak);}
+  return result;
+}
+// Yield regularly during long files so deck rendering and user input can run.
+// Channel data stays in the decoded AudioBuffer: no extra audio-sized copy.
+export async function waveformBufferAsync(buffer,bins=600,{sampleBudget=262144,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}) {
+  if(!Number.isInteger(bins)||bins<=0||!Number.isInteger(sampleBudget)||sampleBudget<=0)throw new Error('Invalid waveform settings.');
+  const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i)),length=buffer.length,result=[];let budget=sampleBudget;
+  for(let i=0;i<bins;i++){
+    const start=Math.floor(i*length/bins),end=Math.floor((i+1)*length/bins);let peak=0;
+    for(const data of channels)for(let j=start;j<end;){const stop=Math.min(end,j+budget),count=stop-j;for(;j<stop;j++)peak=Math.max(peak,Math.abs(data[j]));budget-=count;if(budget===0){await yieldControl();budget=sampleBudget;}}
+    result.push(peak);
+  }
+  return result;
+}
+// Tempo analysis uses the loudest channel in the first minute. Averaging
+// channels would erase valid anti-phase stereo and miss right-only audio.
+export function analysisChannel(buffer) {
+  let selected=buffer.getChannelData(0),best=-1;const limit=Math.min(buffer.length,Math.floor(buffer.sampleRate*60));
+  for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);let energy=0;for(let i=0;i<limit;i++)energy+=data[i]*data[i];if(energy>best){best=energy;selected=data;}}
+  return selected;
+}
 // Onset-envelope autocorrelation. Estimate only: variable-tempo and quiet tracks need manual correction.
 export function estimateBpm(samples, sampleRate) {
   const hop = Math.max(1, Math.round(sampleRate / 200));
@@ -41,6 +66,29 @@ export function estimateBpm(samples, sampleRate) {
     if (score > bestScore) { bestScore = score; bestLag = lag; }
   }
   return bestLag ? Math.round(12000 / bestLag * 10) / 10 : null;
+}
+// Identical tempo estimate in bounded slices, allowing UI work during import.
+export async function analyzeBpmAsync(buffer,{sampleBudget=262144,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}) {
+  if(!Number.isInteger(sampleBudget)||sampleBudget<=0)throw new Error('Invalid analysis settings.');
+  const limit=Math.min(buffer.length,Math.floor(buffer.sampleRate*60));let selected=buffer.getChannelData(0),best=-1,budget=sampleBudget;
+  for(let channel=0;channel<buffer.numberOfChannels;channel++){
+    const data=buffer.getChannelData(channel);let energy=0;
+    for(let i=0;i<limit;){const stop=Math.min(limit,i+budget),count=stop-i;for(;i<stop;i++)energy+=data[i]*data[i];budget-=count;if(!budget){await yieldControl();budget=sampleBudget;}}
+    if(energy>best){best=energy;selected=data;}
+  }
+  const hop=Math.max(1,Math.round(buffer.sampleRate/200)),count=Math.min(Math.floor(selected.length/hop),12000);if(count<400)return null;
+  const env=new Float32Array(count);let previous=0,total=0;budget=sampleBudget;
+  for(let i=0;i<count;i++){
+    let energy=0;for(let j=0;j<hop;j++)energy+=selected[i*hop+j]**2;
+    energy=Math.sqrt(energy/hop);env[i]=Math.max(0,energy-previous);total+=env[i];previous=energy;
+    budget-=hop;if(budget<=0){await yieldControl();budget=sampleBudget;}
+  }
+  if(total<.001)return null;const mean=total/count;let bestScore=0,bestLag=0;budget=sampleBudget;
+  for(let lag=Math.floor(200*60/160);lag<=Math.ceil(200*60/80);lag++){
+    let score=0;for(let i=lag;i<count;i++)score+=(env[i]-mean)*(env[i-lag]-mean);score/=count-lag;
+    if(score>bestScore){bestScore=score;bestLag=lag;}budget-=count-lag;if(budget<=0){await yieldControl();budget=sampleBudget;}
+  }
+  return bestLag?Math.round(12000/bestLag*10)/10:null;
 }
 export function synthesize(sampleRate, bpm, seed = 1, bars = 16) {
   const duration = bars * 4 * 60 / bpm;

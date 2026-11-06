@@ -1,5 +1,5 @@
 import {packager} from '@electron/packager';
-import {mkdtemp, mkdir, cp, readFile, writeFile, readdir} from 'node:fs/promises';
+import {mkdtemp, mkdir, cp, readFile, writeFile, readdir, stat, statfs} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -7,7 +7,13 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-execFileSync(process.execPath,['--test',...(await readdir(path.join(root,'tests'))).filter(n=>n.endsWith('.test.mjs')).map(n=>path.join(root,'tests',n))],{stdio:'inherit'});
+// Packager extracts a runtime template and then copies it to the output. Check
+// both locations before running tests or creating a staging directory.
+async function directoryBytes(dir){let total=0;for(const entry of await readdir(dir,{withFileTypes:true})){const name=path.join(dir,entry.name);if(entry.isDirectory())total+=await directoryBytes(name);else if(entry.isFile())total+=(await stat(name)).size;}return total;}
+const runtimeBytes=await directoryBytes(path.join(root,'../../node_modules/electron/dist'));
+const requiredBytes=2*runtimeBytes+64*1024*1024;
+for(const target of [root,tmpdir()]){const disk=await statfs(target),free=Number(disk.bavail)*Number(disk.bsize);if(free<requiredBytes)throw new Error(`Not enough disk space for Windows packaging at ${target}: need approximately ${Math.ceil(requiredBytes/1048576)} MiB free, have ${Math.floor(free/1048576)} MiB. Free space before retrying.`);}
+execFileSync(process.execPath,['--test','--test-concurrency=2',...(await readdir(path.join(root,'tests'))).filter(n=>n.endsWith('.test.mjs')).map(n=>path.join(root,'tests',n))],{stdio:'inherit'});
 const pkg=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
 const host=JSON.parse(await readFile(path.join(root,'../../package.json'),'utf8'));
 const stamp=new Date().toISOString().replace(/[:.]/g,'-');

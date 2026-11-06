@@ -3,6 +3,7 @@ import { beatPhase } from './beatgrid.js';
 import {keylockChecks} from './keylock-qa.js';
 import {performanceChecks} from './performance-qa.js';
 import {fourDeckChecks} from './fourdeck-qa.js';
+import {memoryChecks} from './memory-qa.js';
 const rate=48000;
 function assert(condition,message){if(!condition)throw new Error(message);}
 function rms(data,start=.2,end=.6){let sum=0,n=0;for(let i=Math.floor(start*rate);i<Math.min(data.length,end*rate);i++){sum+=data[i]**2;n++;}return Math.sqrt(sum/n);}
@@ -102,6 +103,7 @@ const tests=[
 tests.push(...keylockChecks);
 tests.push(...performanceChecks);
 tests.push(...fourDeckChecks);
+tests.push(...memoryChecks);
 document.querySelector('#run-tests').onclick=async()=>{
   const button=document.querySelector('#run-tests'),list=document.querySelector('#results');button.disabled=true;list.replaceChildren();let passed=0;
   for(const [name,run] of tests){const item=document.createElement('li'),title=document.createElement('strong'),detail=document.createElement('pre');title.textContent=name;item.append(title,detail);list.append(item);try{const evidence=await run();item.className='pass';title.textContent=`PASS · ${name}`;detail.textContent=JSON.stringify(evidence,null,2);passed++;}catch(error){item.className='fail';title.textContent=`FAIL · ${name}`;detail.textContent=error.message;}document.querySelector('#qa-status').textContent=`${passed} passed · ${list.children.length} / ${tests.length} completed`;}

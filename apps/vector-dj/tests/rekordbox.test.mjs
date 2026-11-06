@@ -27,7 +27,12 @@ test('XML preserves Unicode and entities, beat anchor, hot cues and source metad
 });
 test('Nested playlists support TrackID and Location keys with stable order', () => {
   const p='<NODE Type="0" Name="Sets"><NODE Type="1" Name="First" KeyType="0"><TRACK Key="7"/><TRACK Key="7"/></NODE><NODE Type="1" Name="Second" KeyType="1"><TRACK Key="file://localhost/C:/Music/test.wav"/></NODE></NODE>';
-  const r=parse(xml(track(),p));assert.deepEqual(r.playlists,[{name:'Sets / First',indexes:[0]},{name:'Sets / Second',indexes:[0]}]);
+  const r=parse(xml(track(),p));assert.deepEqual(r.playlists,[{name:'Sets / First',indexes:[0,0]},{name:'Sets / Second',indexes:[0]}]);
+});
+test('Playlist repeats survive parsing in their original order',()=>{
+  const marks='<POSITION_MARK Type="4" Num="-1" Start="4" End="8"/>';
+  const p='<NODE Type="1" Name="First"><TRACK Key="7"/><TRACK Key="7"/><TRACK Key="7"/></NODE><NODE Type="1" Name="Second"><TRACK Key="7"/><TRACK Key="7"/></NODE>';
+  const r=parse(xml(track('',marks),p));assert.deepEqual(r.playlists.map(p=>p.indexes),[[0,0,0],[0,0]]);
 });
 test('Same location maps to same local ID across exports, different locations do not collide', async () => {
   const a=await materializeLibrary(parse(xml(track()))),b=await materializeLibrary(parse(xml(track().replace('TrackID="7"','TrackID="20"')))),c=await materializeLibrary(parse(xml(track().replace('test.wav','different.wav'))));

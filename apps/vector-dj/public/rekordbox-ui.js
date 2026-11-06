@@ -15,7 +15,7 @@ export function mountRekordbox({getTracks, importLibrary, linkAudio, getPlaylist
   function refresh() {
     const chosen = $('#rb-track').value;
     $('#rb-track').replaceChildren();
-    const missing = getTracks().filter(t => t.rekordbox && !t.blob);
+    const missing = getTracks().filter(t => t.rekordbox && t.location && !t.seed && !t.blob);
     $('#rb-export').disabled = busy || !getTracks().some(t => t.location);
     if (!missing.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'No missing audio'; $('#rb-track').append(o); }
     for (const t of missing) { const o = document.createElement('option'); o.value = t.id; o.textContent = `${t.title} — ${t.artist}`; $('#rb-track').append(o); }
@@ -65,7 +65,8 @@ export function mountRekordbox({getTracks, importLibrary, linkAudio, getPlaylist
       if(exportUrl)URL.revokeObjectURL(exportUrl);
       exportUrl=URL.createObjectURL(new Blob([text],{type:'application/xml'}));
       const anchor=document.createElement('a');anchor.href=exportUrl;anchor.download='vector-rekordbox.xml';anchor.click();
-      $('#rb-export-status').textContent=`Exported ${tracks.length} XML tracks and ${playlists.length} playlists. ${all.length-tracks.length} library tracks and ${omitted} playlist references without file locations were omitted. Audio is not included.`;
+      const overridden=tracks.filter(t=>t.gridOverride&&t.rekordbox?.tempos?.length>0).length;
+      $('#rb-export-status').textContent=`Exported ${tracks.length} XML tracks and ${playlists.length} playlists. ${all.length-tracks.length} library tracks and ${omitted} playlist references without file locations were omitted. ${overridden} edited grids exported as fixed grids. Audio is not included.`;
     } catch(e) { $('#rb-export-status').textContent=e.message; }
   };
   window.addEventListener('pagehide',()=>{if(exportUrl)URL.revokeObjectURL(exportUrl);});

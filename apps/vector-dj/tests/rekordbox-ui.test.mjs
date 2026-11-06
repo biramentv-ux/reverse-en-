@@ -4,6 +4,14 @@ import {mountRekordbox} from '../public/rekordbox-ui.js';
 import {domFixture,xml,setFiles} from './helpers/dom.mjs';
 import {parseRekordboxXml,materializeLibrary} from '../public/rekordbox-xml.js';
 
+test('Demo memory metadata never offers its synthetic audio for XML linking',async t=>{
+  const {$}=await domFixture(t,'<section class="library"></section>');
+  const tracks=[{id:'demo',title:'Demo',seed:1,rekordbox:{marks:[{Num:'-1',Type:'0',Start:'1'}]}},{id:'missing',title:'Imported',artist:'A',location:'file:///music.wav',rekordbox:{}}];
+  const ui=mountRekordbox({getTracks:()=>tracks,importLibrary:async()=>'',linkAudio:async()=>''});
+  assert.equal($('#rb-track').options.length,1);assert.equal($('#rb-track').value,'missing');tracks[1].blob={};ui.refresh();
+  assert.equal($('#rb-track').value,'');assert.equal($('#rb-audio').disabled,true);
+});
+
 test('Export download contains the selected XML collection and reports omitted local references',async t=>{
   const {$,dom}=await domFixture(t,'<section class="library"></section>');
   const model=await materializeLibrary(parseRekordboxXml(xml)),tracks=[...model.tracks,{id:'local',title:'Local audio'}];

@@ -19,7 +19,7 @@ export class SchedulingContext {
   createGain(){return new Node();}
   createDynamicsCompressor(){return new Node();}
   createAnalyser(){return new Node();}
-  createMediaStreamDestination(){return new Node();}
+  createMediaStreamDestination(){const node=new Node();node.stream={};return node;}
   createChannelMerger(){return new Node();}
   createBiquadFilter(){return new Node();}
   createDelay(){return new Node();}
