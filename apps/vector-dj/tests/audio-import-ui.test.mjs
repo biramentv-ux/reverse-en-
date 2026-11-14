@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import {domFixture,setFiles} from './helpers/dom.mjs';
 import {SchedulingContext} from './helpers/audio-context.mjs';
 import {IDBDatabase} from 'fake-indexeddb';
+test('A library beyond 300 MB can import more audio while storage accepts it',async t=>{
+  const {$,document}=await domFixture(t),descriptor=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');globalThis.AudioContext=class extends SchedulingContext{async decodeAudioData(){return this.createBuffer(1,48000,48000);}};t.after(()=>{if(descriptor)Object.defineProperty(globalThis,'AudioContext',descriptor);else delete globalThis.AudioContext;});
+  await new Promise((resolve,reject)=>{const req=indexedDB.open('vector-dj',1);req.onupgradeneeded=()=>req.result.createObjectStore('tracks',{keyPath:'id'});req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction('tracks','readwrite');tx.objectStore('tracks').put({id:'existing',title:'Existing',bpm:120,duration:1,cues:[],blob:{size:301*1024*1024}});tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};});
+  await import(`../public/app.js?largeLibrary=${crypto.randomUUID()}`);setFiles($('#file-input'),[new File([new Uint8Array([9,8,7])],'additional.wav')]);await $('#file-input').onchange({target:$('#file-input')});assert.match($('#toast').textContent,/Imported 1 track/);assert.ok([...document.querySelectorAll('#tracks tr')].some(row=>row.textContent.includes('additional')));
+});
 test('Import clearly reports session-only files when persistent storage rejects writes',async t=>{
   const {$,document}=await domFixture(t),descriptor=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
   globalThis.AudioContext=class extends SchedulingContext{async decodeAudioData(){return this.createBuffer(1,48000,48000);}};
@@ -23,7 +28,7 @@ test('Audio import UI keeps unique decoded files and recovers after corrupt or o
   await import(`../public/app.js?importTest=${crypto.randomUUID()}`);
   // The decoder boundary is stubbed: this verifies UI/persistence, not codecs.
   const valid=new File([new Uint8Array([1,2,3])],'set.wav',{lastModified:123}),bad=new File([new Uint8Array([255])],'broken.wav');
-  setFiles($('#file-input'),[valid,valid,bad,{name:'huge.wav',size:81*1024*1024}]);
+  setFiles($('#file-input'),[valid,valid,bad,{name:'huge.wav',size:257*1024*1024}]);
   await $('#file-input').onchange({target:$('#file-input')});
   assert.equal(document.querySelectorAll('#tracks tr').length,4);assert.equal(decoded,2);assert.equal(warnings.length,2);assert.match($('#toast').textContent,/Imported 1 track · 3 skipped/);assert.equal($('#import-button').disabled,false);assert.equal($('#file-input').value,'');
   const second=new File([new Uint8Array([2])],'second.wav',{lastModified:124});setFiles($('#file-input'),[second]);await $('#file-input').onchange({target:$('#file-input')});

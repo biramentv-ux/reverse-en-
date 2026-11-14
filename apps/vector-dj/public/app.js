@@ -13,6 +13,7 @@ import {parseMusicalKey,isKeyMatch} from './harmonic-key.js';
 import {estimateMusicalKey} from './key-analysis.js';
 import {mountAudioOutputs} from './audio-outputs.js';
 import {migrateLegacyHotLoops,recallHotCue as playHotCue} from './hot-loops.js';
+import {decodeAudio} from './audio-decode.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -274,7 +275,7 @@ async function decodeTrack(track){
   await engine.init();
   if(track.seed){const samples=synthesize(engine.ctx.sampleRate,demos.find(x=>x.id===track.id).bpm,track.seed);const buffer=engine.ctx.createBuffer(1,samples.length,engine.ctx.sampleRate);buffer.copyToChannel(samples,0);return buffer;}
   if (!track.blob) throw new Error('Link this track to its audio file in Library Exchange first.');
-  return engine.ctx.decodeAudioData(await track.blob.arrayBuffer());
+  return decodeAudio(engine.ctx,await track.blob.arrayBuffer());
 }
 async function toggle(index) {
   const d = decks[index]; if (!d.track || d.loading) return;
@@ -308,6 +309,7 @@ function renderLibrary() {
   samplerUI?.refreshSources();rekordboxUI?.refresh();
 }
 const legacyAudioHashes=new Map();
+const MAX_AUDIO_FILE_BYTES=256*1024*1024;
 async function importFiles(files) {
   if (importing) return;
   importing = true; $('#import-button').disabled = true;
@@ -317,7 +319,7 @@ async function importFiles(files) {
     for (const file of files) {
       $('#import-button').textContent = `Importing ${imported + failed + 1}/${files.length}…`;
       try {
-        if (file.size > 80 * 1024 * 1024) throw new Error(`${file.name}: maximum file size is 80 MB.`);
+        if (file.size > MAX_AUDIO_FILE_BYTES) throw new Error(`${file.name}: maximum file size is 256 MiB.`);
         const bytes=await file.arrayBuffer(),hash=await crypto.subtle.digest('SHA-256',bytes);
         const hex=buffer=>Array.from(new Uint8Array(buffer),n=>n.toString(16).padStart(2,'0')).join(''),digest=hex(hash),id='local-sha256-'+digest;
         let duplicate=tracks.some(t=>t.id===id);
@@ -328,9 +330,7 @@ async function importFiles(files) {
           if(cached.digest===digest){duplicate=true;break;}
         }
         if(duplicate){failed++;continue;}
-        const total = tracks.reduce((n,t) => n + (t.blob?.size || 0),0);
-        if (total + file.size > 300 * 1024 * 1024) throw new Error('The local library limit is 300 MB for this first version.');
-        const buffer = await engine.ctx.decodeAudioData(bytes);
+        const buffer = await decodeAudio(engine.ctx,bytes);
         const track = { id, title: file.name.replace(/\.[^.]+$/, ''), artist: 'Your local collection', bpm: await analyzeBpmAsync(buffer), estimated: true, duration: buffer.duration, blob: file, cues: Array(16).fill(null), favorite:false, peaks:await waveformBufferAsync(buffer),waveformVersion:2 };
         tracks.push(track); if(!await persist(track))sessionOnly++; imported++; renderLibrary();
       } catch (error) { failed++; notify(error.message.includes('decode') ? `${file.name}: unsupported or damaged audio file.` : error.message); console.warn('Import skipped', file.name, error.message); }
@@ -510,11 +510,10 @@ rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapsh
   if(!db)throw new Error('Persistent storage is unavailable.');
   const track=tracks.find(t=>t.id===id);
   if(!track||!track.rekordbox||!track.location||track.seed||track.blob)throw new Error('Select an imported XML track with missing audio.');
-  if(file.size>80*1024*1024)throw new Error('Maximum audio file size is 80 MB.');
-  if(tracks.reduce((n,t)=>n+(t.blob?.size||0),0)+file.size>300*1024*1024)throw new Error('Library audio limit is 300 MB.');
+  if(file.size>MAX_AUDIO_FILE_BYTES)throw new Error('Maximum audio file size is 256 MiB.');
   importing=true;
   try{
-    await engine.init();const buffer=await engine.ctx.decodeAudioData(await file.arrayBuffer());
+    await engine.init();const buffer=await decodeAudio(engine.ctx,await file.arrayBuffer());
     if(track.duration&&Math.abs(buffer.duration-track.duration)>2)throw new Error('Audio duration differs from XML by more than 2 seconds. Select the matching file.');
     const updated={...track,blob:file,duration:buffer.duration,peaks:await waveformBufferAsync(buffer),waveformVersion:2,cues:track.cues.map((c,i)=>c!==null&&c<buffer.duration&&(!track.hotLoops?.[i]||track.hotLoops[i].end<=buffer.duration)?c:null),hotLoops:(track.hotLoops||[]).map(loop=>loop&&loop.end<=buffer.duration?loop:null),gridAnchor:track.gridAnchor<buffer.duration?track.gridAnchor:0};
     await writeTrack(track,metadata(updated));Object.assign(track,updated);renderLibrary();
