@@ -233,8 +233,11 @@ function refreshGrid(track) { decks.filter(d=>d.track===track).forEach(d=>{ $('.
 function disableLoopsForTrack(track) { decks.forEach((d, i) => { if (d.track === track) { engine.decks[i].setLoop(0, 120); d.loops = 0; } }); }
 function setTempo(index, percent) {
   const d = decks[index]; percent = Math.max(-16, Math.min(16, percent));
-  engine.decks[index].setRate(1 + percent / 100); $('.tempo', d.root).value = percent;
-  $('.tempo-reset', d.root).textContent = `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%`;
+  engine.decks[index].setRate(1 + percent / 100);
+  // Preserve internal audio rate precision; normalize only display controls.
+  const shown = Number(percent.toFixed(2));
+  $('.tempo', d.root).value = String(shown);
+  $('.tempo-reset', d.root).textContent = `${shown >= 0 ? '+' : ''}${shown.toFixed(2)}%`;
 }
 function updatePads(d) { $$('.pad', d.root).forEach((pad, i) => { const point = d.track.cues[i],loop=d.track.hotLoops?.[i]; pad.classList.toggle('saved', point != null); $('small', pad).textContent = point == null ? '＋' : `${loop?'↻ ':''}${time(point)}`; pad.title = point == null ? 'Click to set cue; Shift-click to clear' : loop?`Loop ${loop.start.toFixed(3)}–${loop.end.toFixed(3)} seconds · Shift-click to clear`:`${point.toFixed(3)} seconds · Shift-click to clear`; pad.setAttribute('aria-label', `Deck ${d.id.toUpperCase()} cue ${i+1}: ${point == null ? 'empty' : loop?`loop ${time(loop.start)} to ${time(loop.end)}`:time(point)}`); }); }
 function refreshMemory(d) {
