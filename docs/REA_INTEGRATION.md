@@ -42,3 +42,20 @@ command before claiming that a reverse-engineering agent works.
 - Existing submodules (ILSpy, BAM, GRASSMARLIN, emissary) remain independent.
 - Analyze only software you are authorized to inspect; do not distribute
   copied proprietary implementation code.
+
+
+## Repeatable local readiness check (2026-11-28)
+
+Run from this repository root:
+
+```powershell
+# Check out the pinned source first
+git submodule update --init -- tools/rea
+# Set GHIDRA_INSTALL_DIR to your installed Ghidra directory, then run:
+node scripts/rea-preflight.mjs
+node scripts/rea-preflight.mjs --json
+```
+
+This **read-only preflight** checks that `tools/rea` is populated with the pinned revision, the Node.js version satisfies the REA runtime constraints, and a Ghidra headless executable exists under `GHIDRA_INSTALL_DIR` / `GHIDRA_HOME`. Exit code 2 means prerequisites are missing. Passing preflight **does not prove** the REA MCP integration, a real Ghidra analysis run, or any AI API connectivity. It is intentionally safe to invoke before downloading third-party runtimes.
+
+The Node.js runtime supporting the DJ apps (>=20) is not sufficient for the pinned REA source, which expects Node.js ^22.23.4, ^24.22.1, or >=26.12.1; read the checked-out package metadata before installing REA.
