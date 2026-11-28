@@ -1,0 +1,53 @@
+name: Sync DyrakArmy Pages branch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'apps/vector-dj/public/**'
+      - 'scripts/build-pages.mjs'
+      - 'tests/pages-build.test.mjs'
+      - '.github/workflows/sync-gh-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-dyrakarmy-gh-pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the Pages builder without application dependencies
+        run: node --test tests/pages-build.test.mjs
+      - name: Build landing and browser studio
+        run: node scripts/build-pages.mjs
+      - name: Publish generated site to gh-pages without force-pushing
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin gh-pages
+          target="$RUNNER_TEMP/dyrakarmy-gh-pages"
+          git worktree add --detach "$target" origin/gh-pages
+          git -C "$target" rm -r -q -- .
+          cp -a _site/. "$target/"
+          git -C "$target" add -A
+          if git -C "$target" diff --cached --quiet; then
+            echo "Generated site unchanged; not publishing a new commit."
+            exit 0
+          fi
+          git -C "$target" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "pages: sync generated site from $GITHUB_SHA"
+          git -C "$target" push origin HEAD:gh-pages

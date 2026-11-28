@@ -1,3 +1,5 @@
+> **DyrakArmySTUDIO — официален сайт:** [dyrakarmy.eu](https://dyrakarmy.eu/) · [VECTOR DJ онлайн](https://dyrakarmy.eu/studio/) · [GitHub Pages настройка](docs/GITHUB_PAGES_BG.md). Домейнът трябва да бъде активиран в GitHub Pages и DNS, преди тези адреси да станат достъпни. Браузърната версия не включва нативни ASIO/Ghidra/REA услуги.
+
 # ORBIT DJ Studio
 
 Собствено локално DJ приложение. Дългосрочният функционален ориентир е Serato DJ Pro; текущата версия 0.8 е начало на реализацията, не пълно покритие на функциите му.
