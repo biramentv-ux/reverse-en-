@@ -1,0 +1,72 @@
+/* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
+const VERSION = 'vector-studio-shell-v1';
+const scopeURL = new URL(self.registration.scope);
+const manifestURL = new URL('web-app-shell.json', scopeURL);
+let shellPromise;
+
+function validateShell(value) {
+  if(!value || value.version !== 1 || !Array.isArray(value.files) ||
+      !value.files.length || value.files.length > 100) throw Error('Invalid offline manifest');
+  const unique=new Set();
+  for(const file of value.files){
+    if(typeof file !== 'string'||file.length>180 ||
+       !/^[a-z0-9][a-z0-9_./-]*$/i.test(file) ||
+       file.split('/').some(part=>part===''||part==='.'||part==='..') ||
+       unique.has(file))throw Error('Unsafe or duplicate offline asset');
+    unique.add(file);
+  }
+  for(const key of ['index.html','app.js','web-pwa.js','web-app-shell.json','manifest.webmanifest'])
+    if(!unique.has(key))throw Error('Missing offline entrypoint: '+key);
+  return [...unique];
+}
+
+async function getShell() {
+  if(!shellPromise) shellPromise=(async()=>{
+    const cache=await caches.open(VERSION);
+    let result=await cache.match(manifestURL);
+    if(!result) {
+      result=await fetch(manifestURL,{cache:'no-store'});
+      if(!result.ok)throw Error('Cannot load offline manifest');
+      await cache.put(manifestURL,result.clone());
+    }
+    return validateShell(await result.json());
+  })().catch(error=>{shellPromise=null;throw error;});
+  return shellPromise;
+}
+
+self.addEventListener('install',event=>{
+  event.waitUntil((async()=>{
+    const files=await getShell();
+    const cache=await caches.open(VERSION);
+    await cache.addAll(files.map(file=>new URL(file,scopeURL).href));
+    // Do not skipWaiting: an active DJ set must not be disturbed by a new version.
+  })());
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    for(const key of await caches.keys()) {
+      if(key.startsWith('vector-studio-shell-')&&key!==VERSION)
+        await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch',event=>{
+  const request=event.request,url=new URL(request.url);
+  if(request.method!=='GET'||url.origin!==scopeURL.origin||
+     !url.pathname.startsWith(scopeURL.pathname)||url.search) return;
+  const relative=url.pathname.slice(scopeURL.pathname.length)||'index.html';
+  event.respondWith((async()=>{
+    const files=await getShell().catch(()=>[]);
+    if(!files.includes(relative))return fetch(request);
+    const cache=await caches.open(VERSION);
+    const canonical=new URL(relative,scopeURL);
+    try{
+      const response=await fetch(request);
+      if(response.ok&&response.type!=='opaque')await cache.put(canonical,response.clone());
+      return response;
+    }catch{
+      return (await cache.match(canonical))||Response.error();
+    }
+  })());
+});
