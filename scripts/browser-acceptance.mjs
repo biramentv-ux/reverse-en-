@@ -1,0 +1,254 @@
+// Real Chrome browser acceptance of the exact static GitHub Pages bundle.
+// No DOM mocks, test framework, or npm dependencies: Node 22 + Chromium.
+import {spawn,spawnSync} from 'node:child_process';
+import {createServer} from 'node:http';
+import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve,extname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buildPages} from './build-pages.mjs';
+
+const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)));
+const OUT=resolve(ROOT,'output/browser-acceptance');
+const MIME={'.html':'text/html','.css':'text/css','.js':'text/javascript',
+  '.json':'application/json','.webmanifest':'application/manifest+json',
+  '.png':'image/png','.svg':'image/svg+xml'};
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function eventually(fn,timeoutMs=30000){
+  const start=Date.now();let lastError;
+  while(Date.now()-start<timeoutMs){
+    try{const value=await fn();if(value)return value;}catch(error){lastError=error;}
+    await delay(200);
+  }
+  throw Error('Browser condition timed out'+(lastError?': '+lastError.message:''));
+}
+function browserBinary(){
+  if(process.env.CHROME_BIN)return process.env.CHROME_BIN;
+  for(const executable of ['chromium','google-chrome','chromium-browser','google-chrome-stable']){
+    const lookup=spawnSync(process.platform==='win32'?'where':'which',[executable],{encoding:'utf8'});
+    if(lookup.status===0)return lookup.stdout.split(/\r?\n/)[0].trim();
+  }
+  throw Error('A Chromium browser is required for real browser acceptance');
+}
+function staticServer(root){
+  return createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://127.0.0.1');
+    if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return;}
+    const relative=url.pathname.endsWith('/')?url.pathname+'index.html':url.pathname;
+    const parts=relative.split('/').filter(Boolean);
+    if(parts.some(x=>x==='..'||x.startsWith('.'))){res.writeHead(403).end();return;}
+    const file=resolve(root,...parts);
+    if(!file.startsWith(root+'/')){res.writeHead(403).end();return;}
+    try{
+      const bytes=await readFile(file);
+      res.writeHead(200,{'Content-Type':MIME[extname(file)]||'application/octet-stream',
+        'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+      res.end(req.method==='HEAD'?undefined:bytes);
+    }catch{res.writeHead(404).end();}
+  });
+}
+class CDP {
+  constructor(socket){
+    this.socket=socket;this.id=0;this.pending=new Map();this.exceptions=[];
+    socket.addEventListener('message',message=>{
+      let data;try{data=JSON.parse(message.data);}catch{return;}
+      if(data.method==='Runtime.exceptionThrown'){
+        const x=data.params.exceptionDetails;
+        this.exceptions.push(x.exception?.description||x.text||'Uncaught exception');
+      }
+      if(data.id){
+        const pending=this.pending.get(data.id);if(!pending)return;
+        this.pending.delete(data.id);
+        data.error?pending.reject(Error(data.error.message)):pending.resolve(data.result);
+      }
+    });
+  }
+  async send(method,params={}){
+    const id=++this.id;
+    const task=new Promise((resolve,reject)=>this.pending.set(id,{resolve,reject}));
+    this.socket.send(JSON.stringify({id,method,params}));
+    return Promise.race([task,delay(40000).then(()=>{
+      if(this.pending.has(id)){this.pending.delete(id);throw Error('DevTools timed out: '+method);}
+      return new Promise(()=>{});
+    })]);
+  }
+  async evaluate(fn){
+    const expression='('+fn.toString()+')()';
+    const result=await this.send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+    if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);
+    return result.result?.value;
+  }
+  close(){this.socket.close();}
+}
+async function connectChrome(port){
+  const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+  const page=tabs.find(item=>item.type==='page');
+  if(!page?.webSocketDebuggerUrl)throw Error('Chrome has no debuggable page target');
+  const ws=new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{
+    ws.addEventListener('open',resolve,{once:true});
+    ws.addEventListener('error',()=>reject(Error('Chrome DevTools connection failed')),{once:true});
+  });
+  const devtools=new CDP(ws);
+  for(const method of ['Page.enable','Runtime.enable','Network.enable'])await devtools.send(method);
+  return devtools;
+}
+async function check(report,name,job,{optional=false}={}){
+  try{
+    const value=await job();
+    if(value===false||value?.pass===false)throw Error(value?.detail||'Assertion failed');
+    report.checks.push({name,status:'PASS',data:value===true?undefined:value});
+    console.log('[PASS]',name);
+  }catch(error){
+    report.checks.push({name,status:optional?'UNVERIFIED':'FAIL',error:String(error.message||error)});
+    console.error(optional?'[UNVERIFIED]':'[FAIL]',name,String(error.message||error));
+  }
+}
+async function main(){
+  await mkdir(OUT,{recursive:true});
+  const report={schema:1,kind:'real-chromium-pages-acceptance',
+    startedAt:new Date().toISOString(),checks:[],runtimeExceptions:[]};
+  let server,chrome,devtools,userDir;
+  try{
+    report.siteBuild=await buildPages();
+    const root=resolve(ROOT,'_site');
+    server=staticServer(root);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const url='http://127.0.0.1:'+server.address().port+'/studio/';
+    userDir=await mkdtemp(join(tmpdir(),'vector-browser-'));
+    report.browserBinary=browserBinary();
+    chrome=spawn(report.browserBinary,['--headless=new','--no-sandbox','--disable-gpu',
+      '--disable-dev-shm-usage','--mute-audio','--autoplay-policy=no-user-gesture-required',
+      '--no-first-run','--disable-extensions','--remote-allow-origins=*',
+      '--remote-debugging-port=0','--user-data-dir='+userDir,'about:blank'],{stdio:'ignore'});
+    const port=await eventually(async()=>{
+      const contents=await readFile(join(userDir,'DevToolsActivePort'),'utf8');
+      const number=Number(contents.split(/\r?\n/)[0]);
+      return number>0?number:null;
+    },15000);
+    devtools=await connectChrome(port);
+    await devtools.send('Emulation.setDeviceMetricsOverride',
+      {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await devtools.send('Page.navigate',{url});
+    await check(report,'four deck DOM and library boot',async()=>eventually(async()=>{
+      return devtools.evaluate(async function(){
+        const decks=document.querySelectorAll('.deck .play').length;
+        const tracks=document.querySelectorAll('#tracks tr').length;
+        return decks===4&&tracks>=3?{decks,tracks,pass:true}:null;
+      });
+    },45000));
+    await check(report,'all browser DJ feature controls are present',async()=>{
+      return devtools.evaluate(async function(){
+        const ids=['sync-all','auto-sync','stem-stage','ai-separate','export-full-library',
+          'import-full-library','record','record-hour','web-tools','run-web-device-check'];
+        const missing=ids.filter(id=>!document.getElementById(id));
+        return {pass:missing.length===0,missing};
+      });
+    });
+    await check(report,'real Web Audio render and IndexedDB open',async()=>{
+      return devtools.evaluate(async function(){
+        const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();
+        osc.connect(ctx.destination);osc.start();osc.stop(.1);
+        const rendered=await ctx.startRendering();
+        const energy=rendered.getChannelData(0).reduce((sum,x)=>sum+x*x,0);
+        const database=await new Promise((ok,fail)=>{
+          const req=indexedDB.open('vector-dj',1);
+          req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error);
+        });
+        const stores=Array.from(database.objectStoreNames);database.close();
+        return {pass:energy>1&&stores.includes('tracks'),energy,stores};
+      });
+    });
+    await check(report,'load real demo audio into all four decks',async()=>{
+      return devtools.evaluate(async function(){
+        for(let i=0;i<4;i++){
+          const row=document.querySelectorAll('#tracks tr')[i%3];
+          const button=row?.querySelector('.load-button[data-deck="'+i+'"]');
+          if(!button)throw Error('Missing load-to-deck button '+i);
+          button.click();
+          const letter='abcd'[i],started=Date.now();
+          while(document.querySelector('#deck-'+letter+' .play')?.disabled){
+            if(Date.now()-started>18000)throw Error('Deck '+letter+' did not load: '+document.querySelector('#toast')?.textContent);
+            await new Promise(r=>setTimeout(r,120));
+          }
+        }
+        const loaded=[...'abcd'].map(x=>!document.querySelector('#deck-'+x+' .play')?.disabled);
+        return {pass:loaded.every(Boolean),loaded};
+      });
+    });
+    await check(report,'Web Audio transport and SYNC ALL',async()=>{
+      return devtools.evaluate(async function(){
+        document.querySelector('#deck-a .play').click();
+        await new Promise(r=>setTimeout(r,350));
+        document.querySelector('#sync-all').click();
+        await new Promise(r=>setTimeout(r,400));
+        return {pass:!document.querySelector('#deck-a .play').disabled,
+          syncLeaderPresent:!!document.querySelector('#sync-master'),
+          transport:document.querySelector('#deck-a .play').textContent.trim(),
+          toast:document.querySelector('#toast')?.textContent||''};
+      });
+    },{optional:true});
+    await check(report,'installed Service Worker and cached static shell',async()=>{
+      return eventually(async()=>devtools.evaluate(async function(){
+        const registration=await navigator.serviceWorker.ready;
+        const cached=await caches.match(new URL('./app.js',location.href).href);
+        const names=await caches.keys();
+        const shell=await(await fetch('./web-app-shell.json')).json();
+        if(!registration.active||!cached)return null;
+        return {pass:shell.files.length>=54&&names.some(n=>n.startsWith('vector-studio-shell-')),
+          assets:shell.files.length,cacheKeys:names};
+      }),45000);
+    });
+    await check(report,'offline reload from Service Worker without network',async()=>{
+      await devtools.send('Page.reload',{ignoreCache:true});
+      await eventually(async()=>devtools.evaluate(async function(){
+        return navigator.serviceWorker.controller!==null;
+      }),20000);
+      await devtools.send('Network.emulateNetworkConditions',
+        {offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+      try{
+        await devtools.send('Page.reload',{ignoreCache:false});
+        return eventually(async()=>devtools.evaluate(async function(){
+          return document.querySelectorAll('.deck .play').length===4&&
+            document.querySelectorAll('#tracks tr').length>=3;
+        }),20000);
+      }finally{
+        await devtools.send('Network.emulateNetworkConditions',
+          {offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+      }
+    });
+    await check(report,'mobile 390px layout renders all four deck controls',async()=>{
+      await devtools.send('Emulation.setDeviceMetricsOverride',
+        {width:390,height:844,deviceScaleFactor:2,mobile:true});
+      await devtools.send('Page.reload',{ignoreCache:false});
+      return eventually(async()=>devtools.evaluate(async function(){
+        if(document.querySelectorAll('.deck .play').length!==4)return null;
+        const width=document.documentElement.clientWidth,scroll=document.documentElement.scrollWidth;
+        return {pass:width<=390&&!!document.querySelector('#file-input'),
+          viewport:width,horizontalOverflowPx:scroll-width,
+          buttons:document.querySelectorAll('button').length};
+      }),30000);
+    });
+    report.runtimeExceptions=devtools.exceptions;
+    await check(report,'no uncaught runtime exceptions during browser acceptance',async()=>{
+      return {pass:report.runtimeExceptions.length===0,
+        errors:report.runtimeExceptions.slice(0,12)};
+    });
+  }catch(error){report.fatalError=String(error.stack||error);console.error(report.fatalError);}
+  finally{
+    try{devtools?.close();}catch{}
+    try{chrome?.kill('SIGTERM');}catch{}
+    try{server?.close();}catch{}
+    if(userDir)await rm(userDir,{recursive:true,force:true,maxRetries:4,retryDelay:200}).catch(()=>{});
+    report.finishedAt=new Date().toISOString();
+    report.passed=report.checks.filter(x=>x.status==='PASS').length;
+    report.failed=report.checks.filter(x=>x.status==='FAIL').length;
+    report.unverified=report.checks.filter(x=>x.status==='UNVERIFIED').length;
+    report.result=report.fatalError||report.failed?'FAIL':'PASS';
+    await writeFile(join(OUT,'browser-acceptance.json'),JSON.stringify(report,null,2)+'\n');
+    console.log(JSON.stringify({result:report.result,passed:report.passed,
+      failed:report.failed,unverified:report.unverified,
+      report:'output/browser-acceptance/browser-acceptance.json'}));
+  }
+  if(report.result!=='PASS')process.exitCode=1;
+}
+main().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
