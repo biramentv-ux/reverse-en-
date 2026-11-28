@@ -1,3 +1,28 @@
+export function browserCapabilities(win,nav) {
+  return {
+    webAudio: typeof win.AudioContext === 'function',
+    fileImport: typeof win.File === 'function' && !!win.Blob,
+    recording: typeof win.MediaRecorder === 'function',
+    localDatabase: !!win.indexedDB,
+    midi: typeof nav.requestMIDIAccess === 'function',
+    audioOutputSelection: typeof win.HTMLMediaElement?.prototype?.setSinkId === 'function',
+    offline: 'serviceWorker' in nav && (win.location.protocol==='https:' ||
+      ['localhost','127.0.0.1'].includes(win.location.hostname)),
+    persistentStorage: typeof nav.storage?.persist === 'function'
+  };
+}
+export function browserCapabilityMessage(c) {
+  const labels={webAudio:'Web Audio',fileImport:'local audio files',
+    recording:'recording',localDatabase:'IndexedDB library',midi:'Web MIDI',
+    audioOutputSelection:'independent output selection',offline:'offline install',
+    persistentStorage:'persistent browser storage'};
+  const available=Object.keys(labels).filter(key=>c[key]).map(key=>labels[key]);
+  const missing=Object.keys(labels).filter(key=>!c[key]).map(key=>labels[key]);
+  return 'Browser API presence only (not real hardware/codec validation). '+
+    'Available: '+(available.join(', ')||'none')+'. '+
+    'Unavailable: '+(missing.join(', ')||'none')+'.';
+}
+
 // Optional browser capabilities. Never requests persistence or installation
 // without a user gesture; PWA failures must not stop the DJ audio engine.
 export function describeStorage(estimate={},persisted=false){
@@ -21,6 +46,7 @@ export function enableWebAppUI(win=window,doc=document){
   const storageInfo=doc.querySelector('#web-storage-status');
   const install=doc.querySelector('#install-web-app');
   const keep=doc.querySelector('#persist-web-storage');
+  const capabilitiesButton=doc.querySelector('#check-web-capabilities');
   if(!status||!storageInfo||!install||!keep)return;
   const navigator=win.navigator;
   const storage=navigator.storage;
@@ -53,6 +79,9 @@ export function enableWebAppUI(win=window,doc=document){
     try{await prompt.prompt();await prompt.userChoice;}catch{
       status.textContent='Installation prompt could not be completed. You can use the browser install menu.';
     }
+  });
+  capabilitiesButton?.addEventListener('click',()=>{
+    status.textContent=browserCapabilityMessage(browserCapabilities(win,navigator));
   });
   keep.addEventListener('click',async()=>{
     if(!storage?.persist){
