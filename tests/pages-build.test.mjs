@@ -23,6 +23,17 @@ async function fixture(t){
   await writeFile(path.join(app,'qa.js'),'console.log("internal test");');
   await writeFile(path.join(app,'vendor/soundtouch-2.1.1/orbit-pitch-processor.js'),'// licensed');
   await writeFile(path.join(app,'vendor/soundtouch-2.1.1/LICENSE'),'MIT');
+  await writeFile(path.join(app,'web-pwa.js'),'export const available=true;');
+  await writeFile(path.join(app,'web-pwa.css'),'body{}');
+  await writeFile(path.join(app,'service-worker.js'),'self.addEventListener("install",()=>{});');
+  await writeFile(path.join(app,'icon-192.png'),'fake test icon');
+  await writeFile(path.join(app,'icon-512.png'),'fake test icon');
+  await writeFile(path.join(app,'manifest.webmanifest'),JSON.stringify({
+    start_url:'./',scope:'./',icons:[{sizes:'192x192',src:'./icon-192.png'},{sizes:'512x512',src:'./icon-512.png'}]
+  }));
+  await writeFile(path.join(app,'web-app-shell.json'),JSON.stringify({version:1,files:[
+    'index.html','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
+  ]}));
   return {root,app};
 }
 test('Pages builder publishes landing and functional studio assets but not QA-only files',async t=>{
@@ -35,6 +46,9 @@ test('Pages builder publishes landing and functional studio assets but not QA-on
   assert.equal((await readdir(path.join(root,'_site/studio'))).includes('qa.html'),false);
   assert.match(await readFile(path.join(root,'_site/studio/vendor/soundtouch-2.1.1/LICENSE'),'utf8'),/MIT/);
   await readFile(path.join(root,'_site/.nojekyll'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('manifest.webmanifest'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('service-worker.js'));
+  assert.match(await readFile(path.join(root,'_site/studio/web-app-shell.json'),'utf8'),/icon-512.png/);
 });
 test('Builder fails on missing imports rather than silently shipping a broken DJ UI',async t=>{
   const {root,app}=await fixture(t);
@@ -51,4 +65,10 @@ test('Builder rejects symbolic links in web assets before publication',async t=>
   try{await symlink(path.join(app,'app.js'),path.join(app,'other.js'));}
   catch(error){if(['EPERM','EACCES','ENOTSUP'].includes(error.code))return;throw error;}
   await assert.rejects(()=>buildPages({repoRoot:root}),/symbolic links/);
+});
+
+test('Pages builder rejects an offline asset list referring to an unpublished file',async t=>{
+  const {root,app}=await fixture(t);
+  await writeFile(path.join(app,'web-app-shell.json'),JSON.stringify({version:1,files:['index.html','app.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png','internal-secrets.json']}));
+  await assert.rejects(()=>buildPages({repoRoot:root}),/unpublished PWA shell asset/);
 });

@@ -10,7 +10,7 @@ function publishable(relative) {
   if(relative.startsWith('vendor/')) return relative.startsWith('vendor/soundtouch-2.1.1/') &&
     (name==='LICENSE'||name==='NOTICE.txt'||name.endsWith('.js'));
   if(relative.includes('/'))return false;
-  if(name==='index.html'||name==='midi-dialog.html')return true;
+  if(name==='index.html'||name==='midi-dialog.html'||name==='manifest.webmanifest'||name==='web-app-shell.json'||/^icon-(?:192|512)\.png$/.test(name))return true;
   if(name.endsWith('.css'))return true;
   if(name.endsWith('.js'))return !(/(?:^qa(?:-|\.)|(?:-qa|-benchmark|-probe|-metrics)(?:-|\.|$)|^memory-qa|^fourdeck-qa|^performance-qa|^realtime-analysis-qa)/.test(name));
   return false;
@@ -38,8 +38,28 @@ export async function buildPages({repoRoot=ROOT,outDir=path.join(repoRoot,'_site
   if(siteEntries.length!==5)throw new Error('Missing one or more required landing-page assets.');
   for(const name of siteEntries)if((await lstat(path.join(source,name))).isSymbolicLink())throw new Error('Landing-page symbolic links are unsupported');
   const assets=await walk(runtime);
-  const required=['index.html','app.js','pitch.js','style.css','audio-settings.css','vendor/soundtouch-2.1.1/orbit-pitch-processor.js'];
+  const required=['index.html','app.js','pitch.js','style.css','audio-settings.css','vendor/soundtouch-2.1.1/orbit-pitch-processor.js',
+    'web-pwa.js','web-pwa.css','service-worker.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'];
   for(const name of required)if(!assets.includes(name))throw new Error('Missing runtime asset: '+name);
+  const shell=JSON.parse(await readFile(path.join(runtime,'web-app-shell.json'),'utf8'));
+  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>100)
+    throw new Error('Invalid offline web shell manifest');
+  const declared=new Set();
+  for(const filename of shell.files){
+    if(typeof filename!=='string'||filename.includes('\\')||filename.startsWith('/')||
+       filename.split('/').some(part=>!part||part==='.'||part==='..')||
+       declared.has(filename)||!assets.includes(filename))
+      throw new Error('Unsafe, duplicate or unpublished PWA shell asset: '+filename);
+    declared.add(filename);
+  }
+  for(const name of ['index.html','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'])
+    if(!declared.has(name))throw new Error('PWA shell is missing required asset: '+name);
+  const webManifest=JSON.parse(await readFile(path.join(runtime,'manifest.webmanifest'),'utf8'));
+  if(webManifest.start_url!=='./'||webManifest.scope!=='./'||
+     !webManifest.icons?.some(icon=>icon.sizes==='192x192'&&icon.src==='./icon-192.png')||
+     !webManifest.icons?.some(icon=>icon.sizes==='512x512'&&icon.src==='./icon-512.png'))
+    throw new Error('Invalid installable PWA manifest');
+
   await rm(out,{recursive:true,force:true});await mkdir(path.join(out,'studio'),{recursive:true});
   for(const name of siteEntries)await cp(path.join(source,name),path.join(out,name));
   for(const name of assets) {
