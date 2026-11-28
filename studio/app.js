@@ -17,6 +17,7 @@ import {decodeAudio} from './audio-decode.js';
 import {SessionRecovery,captureSession} from './session-recovery.js';
 import {mountFullBackup} from './full-backup-ui.js';
 import {mountStemStage} from './stem-stage-ui.js';
+import {StreamingRecorderSink} from './record-to-file.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -56,6 +57,7 @@ $('#sync-all').onclick=action(async()=>{
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
 let samplerUI=null,crateUI=null,rekordboxUI=null;
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
+let pendingFileSink=null,activeFileWriter=null;
 const demos = [
   { id: 'demo-1', title: 'After the last train', artist: 'VECTOR Originals · Deep house', bpm: 120, seed: 1, duration: 32 },
   { id: 'demo-2', title: 'Blue hour radio', artist: 'VECTOR Originals · Night drive', bpm: 124, seed: 2, duration: 64 * 60 / 124 },
@@ -461,11 +463,41 @@ $('#record').onclick=action(async()=>{
   if(!engine.recordBus?.stream)throw new Error('Recording output is unavailable on this audio device.');
   const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
   if(!mime) throw new Error('No supported recording codec. Try current Chrome.');
-  const chunks=[];let recordingFailed=false;recorder=new MediaRecorder(engine.recordBus.stream,{mimeType:mime});
-  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  const chunks=[];let recordingFailed=false;
+  const streamToFile=pendingFileSink;
+  pendingFileSink=null;
+  activeFileWriter=streamToFile?new StreamingRecorderSink(streamToFile):null;
+  recorder=new MediaRecorder(engine.recordBus.stream,{mimeType:mime});
+  recorder.ondataavailable=e=>{
+    if(!e.data.size)return;
+    if(activeFileWriter){
+      try{activeFileWriter.append(e.data);}
+      catch(error){
+        recordingFailed=true;
+        notify('Disk recording was interrupted: '+error.message);
+        if(recorder?.state==='recording')recorder.stop();
+      }
+    }else chunks.push(e.data);
+  };
   recorder.onerror=()=>{recordingFailed=true;$('#record').disabled=true;notify('Recording failed. Checking whether any partial audio can be saved.');};
-  recorder.onstop=()=>{
+  recorder.onstop=async()=>{
     clearTimeout(recordLimitTimer);
+    const writer=activeFileWriter;activeFileWriter=null;
+    if(writer){
+      try {
+        if(recordingFailed)throw new Error('MediaRecorder stopped with an error.');
+        const result=await writer.finish();
+        notify('60-minute file recording saved: '+result.chunks+' chunks, '+
+          (result.bytes/1048576).toFixed(1)+' MiB. Verify the file with FFprobe.');
+      }catch(error){
+        await writer.abort();
+        notify('Disk recording failed: '+error.message+'. Do not use this file as verified evidence.');
+      }finally{
+        recorder=null;$('#record').disabled=false;$('#record').classList.remove('active');
+        $('#record-label').textContent='Record mix';$('#record-hour').disabled=false;
+      }
+      return;
+    }
     const blob=new Blob(chunks,{type:mime});
     recorder=null;$('#record').disabled=false;$('#record').classList.remove('active');$('#record-label').textContent='Record mix';
     if(!blob.size){notify('No audio data was recorded. Please try again.');return;}
@@ -475,8 +507,39 @@ $('#record').onclick=action(async()=>{
     $('#recording-size').textContent=`${recordingFailed?'INCOMPLETE RECORDING · ':''}${time((performance.now()-recordStarted)/1000)} · ${(blob.size/1024/1024).toFixed(2)} MB · ${mime.includes('ogg')?'OGG':'WebM'} / Opus`;
     $('#recording-dialog').showModal();
   };
-  try{recorder.start(1000);}catch(error){recorder=null;$('#record').disabled=false;throw error;}recordStarted=performance.now();$('#record').classList.add('active');notify('Recording the master output. Click Stop to save your mix.');
-  recordLimitTimer=setTimeout(()=>{if(recorder?.state==='recording'){$('#record').disabled=true;recorder.stop();notify('20 minute recording limit reached. Preparing your mix.');}},20*60*1000);
+  try{recorder.start(1000);}
+  catch(error){
+    recorder=null;$('#record').disabled=false;
+    if(activeFileWriter){await activeFileWriter.abort();activeFileWriter=null;}
+    throw error;
+  }
+  recordStarted=performance.now();$('#record').classList.add('active');
+  $('#record-hour').disabled=true;
+  notify(activeFileWriter?'Recording directly to file. Click Stop to finish, max 60 minutes.':'Recording master into browser memory. Click Stop to save your mix.');
+  const maxMinutes=streamToFile?60:20;
+  recordLimitTimer=setTimeout(()=>{
+    if(recorder?.state==='recording'){
+      $('#record').disabled=true;recorder.stop();
+      notify(maxMinutes+' minute recording limit reached. Finalizing audio.');
+    }
+  },maxMinutes*60*1000);
+});
+$('#record-hour').onclick=action(async()=>{
+  if(recorder||recordingStarting||pendingFileSink||recordingUrl)
+    throw new Error('Finish or save the current recording before starting a file session.');
+  if(typeof window.showSaveFilePicker!=='function')
+    throw new Error('Direct-to-file recording needs File System Access API in a secure desktop browser, such as Chrome or Edge.');
+  const handle=await window.showSaveFilePicker({
+    suggestedName:'vector-master-60min-'+new Date().toISOString().slice(0,10)+'.webm',
+    types:[{description:'WebM recording',accept:{'audio/webm':['.webm']}}]
+  });
+  pendingFileSink=await handle.createWritable();
+  await $('#record').onclick();
+  if(!recorder){
+    try{await pendingFileSink?.abort();}catch{}
+    pendingFileSink=null;
+    throw new Error('Recording could not start. The output file was not accepted.');
+  }
 });
 $('#close-recording').onclick=()=>{$('#recording-preview').pause();$('#recording-dialog').close();};
 $('#recording-dialog').addEventListener('close',()=>{$('#recording-preview').pause();$('#recording-discard-confirmation').hidden=true;});
