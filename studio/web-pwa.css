@@ -34,3 +34,5 @@
 .ai-stem-panel input[type=file]{max-width:100%;font-size:12px}
 .ai-stem-panel p{font-size:12px;line-height:1.5;color:#b3c5be}
 .ai-stem-panel button{padding:11px 14px}
+
+#auto-sync[aria-pressed=true]{background:#d6ff45;color:#101719}#auto-sync-status{font-size:11px;line-height:1.5;max-width:430px;margin:5px 0}
