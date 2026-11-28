@@ -36,7 +36,7 @@
 | Beatgrid/sync | Непрекъснат sync през seek, keylock, loop, tempo changes | Частично; NOT VERIFIED |
 | Audio output/record | Master/Cue browser-supported routing, MediaRecorder, 60 min playback, dropout logging | Браузърна реализация; реално хардуерно приемане NOT VERIFIED |
 | MIDI/HID | Поддържани физически устройства и reconnect в браузъри с подходящ API | Generic MIDI основа; хардуерно приемане NOT VERIFIED |
-| Stems | Лицензиран web inference/backend с показатели за качество и памет | NOT IMPLEMENTED |
+| Stems | ONNX Runtime Web с user-supplied compatible 4-stem model и WAV export | Код има; реален модел/quality tests NOT VERIFIED |
 | Мобилно управление | 44px targets, orientation, touch seek/cue, iOS AudioContext resume, background/foreground recovery | Реалните iPhone/Android тестове предстоят |
 | Достъпност | Keyboard, focus, labels, tab order, high contrast, WCAG 2.2 AA audit | Частична основа; пълен одит NOT VERIFIED |
 | Хостинг и сигурност | DNS, TLS, GitHub Pages, CSP, no secrets/client-side privacy | `gh-pages` branch и PWA assets качени, DNS/HTTPS NOT VERIFIED |
@@ -75,3 +75,7 @@ npm.cmd test
 След корекциите в локалния HTTP сървър, tempo UI и canonical path проверката, [workflow #46200257970](https://github.com/biramentv-ux/reverse-en-/actions/runs/46200257970) завърши **SUCCESS** за ORBIT/Linux, VECTOR/Linux и VECTOR/Windows. `npm run test:coverage` генерира и публикува реален отчет с **87,16% statements/lines**, **88,49% branches** и **87,05% functions** за VECTOR. Строгата проверка `npm run coverage:check` остава с изискване **100% per-file** и не се представя като премината. Пълният CI не означава 100% реална функционалност и не замества тест на iOS/Android/хардуер.
 
 Автоматичният `gh-pages` sync вече е успешен. GitHub API все още отчита `has_pages=false`: трябва независимо да се активира Pages source `gh-pages/(root)` и да се проверят custom domain, DNS и HTTPS. По-ранните бележки за runner без изпълнени стъпки са исторически и вече не описват последния CI статус.
+
+## ONNX AI, adaptive sync и soak acceptance
+
+Добавени са browser inference pipeline за **съвместим локално избран 4-stem ONNX** (без включени моделни тежести), опционален **AUTO SYNC** за възстановяване след транспортни промени и **qa:soak** с AudioWorklet callback continuity checks. Пълните условия, лицензните изисквания и командите за действителен едночасов тест са в [AI_STEMS_SYNC_SOAK_BG.md](AI_STEMS_SYNC_SOAK_BG.md). **Не са доказани real-model inference, физически 60 min dropout-free playback или безшевен phase lock.**

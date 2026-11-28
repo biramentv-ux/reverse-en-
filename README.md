@@ -74,3 +74,7 @@ VECTOR DJ включва browser install manifest, икони, Service Worker с
 ## Продължение на уеб разработката: архив, SYNC ALL, stems и 60-минутен запис
 
 Добавени са [пълен преносим архив с аудио и SHA-256](apps/vector-dj/public/full-backup.js), [общ аудио-clock SYNC ALL](apps/vector-dj/public/sync-schedule.js), [четириканален playback на предварително разделени stems](apps/vector-dj/public/stem-stage.js), [bounded запис директно към файл](apps/vector-dj/public/record-to-file.js) и [локален iOS/Android browser self-test](apps/vector-dj/public/web-device-check.js). Пълна функционална и хардуерна приемателна проверка **все още не е потвърдена**. [Статус и критерии](docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).
+
+### AI separation, adaptive sync и реално измерим едночасов тест
+
+Уеб версията има [локална 4-stem ONNX inference в браузъра](apps/vector-dj/public/ai-stems-onnx.js), [WAV export на stems](apps/vector-dj/public/stem-wav-export.js), [адаптивен AUTO SYNC](apps/vector-dj/public/adaptive-sync.js) и [60-минутна Electron QA команда](apps/vector-dj/scripts/four-deck-soak.mjs), която проверява и AudioWorklet callback continuity. Не включва моделни тежести или музика. **Невронно разделяне с истински модел, безшевност и physical no-dropout статус не са потвърдени**. [Техническо ръководство](docs/AI_STEMS_SYNC_SOAK_BG.md).

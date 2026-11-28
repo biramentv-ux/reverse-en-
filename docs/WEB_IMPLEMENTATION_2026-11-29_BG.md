@@ -1,3 +1,5 @@
+> **По-нов статус:** От 2026-11-29 има [ONNX 4-stem AI интерфейс, AUTO SYNC и аудио-clock soak QA](docs/AI_STEMS_SYNC_SOAK_BG.md). Старите ограничения по-долу отразяват по-ранна итерация; AI weights, 60-min реално пускане и физическо приемане не са доказани.
+
 # VECTOR DJ — уеб функционалност, итерация 2026-11-29
 
 Това е отчет за **действително добавен код** и за **неизпълнените приемателни тестове**. Проектът е уеб приложение с GitHub Pages/PWA. Нативните ASIO/WASAPI драйвери не се изпълняват в браузър. Не се декларира 100% функционалност.
@@ -53,7 +55,7 @@
 | Full backup/restore | Добавен | CI Node тестове | Browser storage + crash injection предстоят |
 | 4-deck SYNC ALL | Добавен | Planner и mock audio-clock | Continuous sync/keylock/seek/loops не е доказан |
 | Stem playback | Добавен | Mock 4-source Web Audio | Real-file playback предстои |
-| AI stems separation | **Не е реализиран** | Няма | Модел, лиценз и качество предстоят |
+| AI stems separation | ONNX Runtime Web интеграция с локално подаден модел | Tensor DSP с mock model | Истински checkpoint, лиценз, SDR и GPU приемане предстоят |
 | 60-min direct recording | Добавен (desktop API only) | Mock file writer | Реален 60-min запис + physical loopback предстои |
 | iOS/Android device self-test | Добавен | API smoke unit tests | Физическите устройства предстоят |
 | GitHub Pages live + HTTPS | Статичен клон е качен | Pages CI sync | Domain verification и TLS предстоят |

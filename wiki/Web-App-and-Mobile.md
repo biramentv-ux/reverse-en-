@@ -22,3 +22,11 @@
 ## Функционална уеб итерация (2026-11-29)
 
 Вече са добавени **Complete library backup** (.vectorbackup с оригиналните аудиофайлове и SHA-256), **SYNC ALL**, **Manual stem stage** с четири предварително разделени файла, **60 MIN → FILE** чрез File System Access API и **Run device self-test** с локален JSON отчет. Всичко се изпълнява в браузъра, без качване на музика. **AI source separation, физически 60-минутен тест и реално iPhone/Android приемане още не са потвърдени.** Подробности: [технически отчет](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).
+
+## ONNX AI stems и адаптивно подравняване
+
+Вече има реален ONNX Runtime browser pipeline, който приема **оригинален аудиофайл до 120 s** и избран от потребителя съвместим 4-stem HTDemucs model, без качване на аудио. Сегментите се обединяват с overlap-add, а stems се подават към master миксера и се изнасят като WAV. Моделните тежести не са включени; **реално GPU inference и quality SDR не са изпитани**.
+
+**AUTO SYNC** следи фазата на четири дека и прави корекции след промени на tempo, seek или loop. Може да се чуе преместване; seamless sync не е гарантиран. **60-min qa:soak** изпълнява реалния Electron playback и измерва цифрови аудиокадри, но на физическа машина още не е извършен.
+
+[Подробна документация](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/AI_STEMS_SYNC_SOAK_BG.md).

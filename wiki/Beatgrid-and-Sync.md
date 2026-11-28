@@ -26,3 +26,7 @@ Beatgrid определя **BPM**, времеви anchor (начало на уд
 ## SYNC ALL — общ бъдещ аудио часовник
 
 Бутонът **SYNC ALL** подравнява до три заредени follower дека спрямо един playing leader. Планът се проверява **преди** преместване на аудиото; дековете се планират за **един и същ бъдещ AudioContext sample-clock момент**. При съвместими grid/transport състояния се активира и `FOLLOW`, в противен случай остава само еднократно beat alignment. Keylock, loops и seek все още **не гарантират непрекъсната синхронизация**. Това е реална функционална стъпка, но не постигнато пълно continuous-sync приемане. [Отчет](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).
+
+## Адаптивен AUTO SYNC
+
+Опционалният **AUTO SYNC** пресмята отклонение на beat phase и playback rate на всеки ~250 ms. При drift над 20 ms или промяна на темпото извиква атомарно `SYNC ALL` коригиране след предварителна проверка. След keylock/loop/seek корекцията **може да извърши аудио seek**, затова това не е преминало безшевен continuous-sync acceptance. Подробности: [AI + sync + soak](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/AI_STEMS_SYNC_SOAK_BG.md).
