@@ -45,3 +45,23 @@ The browser edition uses HTTPS Web Audio, IndexedDB and (where supported) Web MI
 
 - https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 - https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site
+
+
+## Актуална проверка за активиране на домейна
+
+Добавен е независим диагностичен инструмент. След `git pull` стартирайте от корена на репото:
+
+```powershell
+node scripts/check-pages-domain.mjs
+node --test tests/pages-domain.test.mjs
+```
+
+Той проверява DNS `A` за основния домейн, `CNAME` за `www`, наличието на персоналния `TXT` challenge и HTTPS съдържанието на трите публични страници. Проверяващият скрипт не изменя DNS и не използва GitHub секрети.
+
+**Верификация на собствеността**: отворете https://github.com/settings/pages под акаунта `biramentv-ux` и изберете Add a domain → `dyrakarmy.eu`. GitHub предоставя уникална стойност за TXT адрес `_github-pages-challenge-biramentv-ux.dyrakarmy.eu`. Тази стойност НЕ е фиксирана предварително: копирайте точно показаното от GitHub, публикувайте TXT при DNS доставчика, а после натиснете Verify в GitHub. Запазете TXT записа. Публичното наличие на TXT не доказва, че е натиснато Verify.
+
+**GitHub Pages настройки**: https://github.com/biramentv-ux/reverse-en-/settings/pages → Deploy from a branch → `gh-pages` → `/(root)`; после Custom domain: `dyrakarmy.eu`, Save; след издаване на TLS сертификата активирайте Enforce HTTPS.
+
+**GitHub Actions блокер**: последният разгледан sync workflow https://github.com/biramentv-ux/reverse-en-/actions/runs/46197069327 има `runner_id=0`, празно име на runner и 0 steps. Той е прекъснат преди изпълнение на кода. Проверете пояснението в самия workflow, Settings → Actions → General, акаунт Settings → Billing and licensing (Usage/Budgets) и евентуално GitHub status. Причината не може да се установи само от резултата на API. Публикуването от `gh-pages` остава наличната алтернатива, докато runners не работят.
+
+**Ограничения:** нямаме достъп до DNS акаунта или до GitHub account-level Pages settings през текущата GitHub интеграция. Реални TLS и DNS проверки от тази среда не се изпълниха, затова не се твърди, че сайтът е live.
