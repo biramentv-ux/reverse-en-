@@ -57,3 +57,13 @@ In the Audio dialog, **Check audio engine** reports sample rate and browser/Elec
 - `npm run qa:native` — CMake / C++20 компилация и CTest на offline audio backend и SPSC stereo ring; това не е ASIO или WASAPI.
 
 Документация за нативния модул: `native/README.md`. Пълният хардуерен и Windows 11 acceptance остава отворен.
+
+## Уеб разширения от 2026-11-29
+
+- **SYNC ALL:** общо sample-clock подравняване на заредените дека; продължителен tempo follow само за поддържани сценарии.
+- **Complete library backup:** преносим `.vectorbackup` с оригиналното аудио, метаданни и SHA-256 проверки; restore само в празен профил.
+- **Manual stem stage:** реално смесване на четири предварително разделени файла, без ML source separation.
+- **60 MIN → FILE:** bounded MediaRecorder запис директно в WebM файл чрез File System Access API; останалите браузъри са ограничени до предишния in-memory 20-minute режим.
+- **Run device self-test:** реален browser IndexedDB и OfflineAudioContext smoke test, локален JSON отчет. Това не замества физическо iPhone/Android приемане.
+
+Виж [техническия отчет](../../docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).

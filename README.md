@@ -70,3 +70,7 @@ MIDI панелът предлага Learn, soft takeover, relative encoders, з
 VECTOR DJ включва browser install manifest, икони, Service Worker с 45 строго ограничени app файла, контрол на браузърното съхранение и отчет на Web Audio/MIDI/recording API. Кодът е в `apps/vector-dj/public` и `gh-pages`.
 
 **Важно:** PWA не е native iOS/Android приложение, не предоставя ASIO и не е сертифицирана 100% функционалност. Виж [уеб приемателните критерии](docs/WEB_APP_ACCEPTANCE_BG.md), [Wiki за Android/iOS](wiki/Web-App-and-Mobile.md) и [тестовете](tests/web-pwa.test.mjs).
+
+## Продължение на уеб разработката: архив, SYNC ALL, stems и 60-минутен запис
+
+Добавени са [пълен преносим архив с аудио и SHA-256](apps/vector-dj/public/full-backup.js), [общ аудио-clock SYNC ALL](apps/vector-dj/public/sync-schedule.js), [четириканален playback на предварително разделени stems](apps/vector-dj/public/stem-stage.js), [bounded запис директно към файл](apps/vector-dj/public/record-to-file.js) и [локален iOS/Android browser self-test](apps/vector-dj/public/web-device-check.js). Пълна функционална и хардуерна приемателна проверка **все още не е потвърдена**. [Статус и критерии](docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).

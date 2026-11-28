@@ -25,3 +25,7 @@ VECTOR използва **IndexedDB** за данните на колекция�
 Използвай съществуващия JSON обмен за crates/плейлисти, когато е приложимо, и отделно копие на аудиото. Session recovery не е пълен backup. Преди миграция направи тест на копие, запази SHA-256 на оригиналите и не презаписвай единствената си библиотека.
 
 Код: `apps/vector-dj/public/rekordbox-xml.js` и `rekordbox-ui.js`; тестове в `apps/vector-dj/tests/rekordbox-export.test.mjs`.
+
+## Пълен преносим архив на локалната библиотека
+
+Секцията **Complete library backup** изнася всички **запазени** песни от IndexedDB, включително Blob аудио, cue/loops/beatgrid метаданни, crates, MIDI mappings, sampler и session settings, в един бинарен файл `.vectorbackup`. При възстановяване всяко аудио парче от 1 MiB се проверява със SHA-256. Вносът **не заменя** песни или настройки; използвай празен браузърен профил и разтоварени декове. Запазени извън приложението WAV/WebM миксове, драйверни настройки и временни несъхранени редакции не се включват. Няма доказана crash-atomic транзакция между IndexedDB и localStorage. Виж [подробните ограничения](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).

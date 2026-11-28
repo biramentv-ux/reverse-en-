@@ -31,3 +31,9 @@ npm.cmd run qa:fourdeck -- --wav "D:\Music\a.wav" --mp3 "D:\Music\b.mp3" --flac 
 ```
 
 Последната команда е test runner, **не потвърдено проведен 60-минутен сет**. Изисква Electron, FFmpeg/FFprobe и лицензно използвани локални файлове. Виж [QA](Testing-and-QA.md).
+
+## Manual stems и 60-минутен WebM запис
+
+**Manual stem stage** зарежда четири вече разделени файла (vocals/drums/bass/other), стартира ги на един AudioContext часовник и предлага mute/solo/level. Те влизат в master шина и в съществуващия запис. Това **не** е ML separation; няма измерен SDR или лицензиран AI inference.
+
+**60 MIN → FILE** записва MediaRecorder chunks **директно** на предварително избран WebM файл чрез `showSaveFilePicker()` и максимум 32 MiB чакащи за запис данни. Това работи само в съвместими desktop браузъри и изисква реално 60-минутно приемане. Обикновеният Record mix продължава да използва 20-минутен memory fallback. Успешен WebM файл не доказва липса на физически dropout или измерена WASAPI/ASIO латентност.

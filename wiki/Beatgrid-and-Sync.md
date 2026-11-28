@@ -22,3 +22,7 @@ Beatgrid определя **BPM**, времеви anchor (начало на уд
 - Целевият p99 beat deviation до 2 ms в acceptance плана е **цел**, не постигнато измерване.
 
 Код: `apps/vector-dj/public/beatgrid.js`, `sync-schedule.js`, `engine.js`. Тестове: `apps/vector-dj/tests/sync-schedule.test.mjs`. Виж [професионалните критерии](https://github.com/biramentv-ux/reverse-en-/blob/main/apps/vector-dj/docs/PRO_ACCEPTANCE_GATES_BG.md).
+
+## SYNC ALL — общ бъдещ аудио часовник
+
+Бутонът **SYNC ALL** подравнява до три заредени follower дека спрямо един playing leader. Планът се проверява **преди** преместване на аудиото; дековете се планират за **един и същ бъдещ AudioContext sample-clock момент**. При съвместими grid/transport състояния се активира и `FOLLOW`, в противен случай остава само еднократно beat alignment. Keylock, loops и seek все още **не гарантират непрекъсната синхронизация**. Това е реална функционална стъпка, но не постигнато пълно continuous-sync приемане. [Отчет](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).

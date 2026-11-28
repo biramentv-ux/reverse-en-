@@ -18,3 +18,7 @@
 От корена изпълни `node --test tests/web-pwa.test.mjs`, `node scripts/build-pages.mjs` и `node --test tests/pages-build.test.mjs`. След това изпитай инсталиране, reload, offline, import, record и sleep/wake на истинско устройство.
 
 **Пълната техническа матрица:** [WEB_APP_ACCEPTANCE_BG.md](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_APP_ACCEPTANCE_BG.md). [GitHub Pages](GitHub-Pages-and-Domain.md) · [Качество](Testing-and-QA.md).
+
+## Функционална уеб итерация (2026-11-29)
+
+Вече са добавени **Complete library backup** (.vectorbackup с оригиналните аудиофайлове и SHA-256), **SYNC ALL**, **Manual stem stage** с четири предварително разделени файла, **60 MIN → FILE** чрез File System Access API и **Run device self-test** с локален JSON отчет. Всичко се изпълнява в браузъра, без качване на музика. **AI source separation, физически 60-минутен тест и реално iPhone/Android приемане още не са потвърдени.** Подробности: [технически отчет](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).
