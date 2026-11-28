@@ -24,6 +24,18 @@ async function run(){
       throw Error('Cannot loop source '+(i+1));
     decodedDurations.push(buffer.duration);
   }
+  // This probe executes inside the same real AudioContext rendering thread.
+  // It detects missing/irregular render-frame callbacks, but NOT hardware DAC xruns.
+  if(!engine.ctx.audioWorklet||typeof AudioWorkletNode!=='function')
+    throw Error('AudioWorklet is required for measurable digital callback continuity');
+  await engine.ctx.audioWorklet.addModule('./qa-clock-worklet.js');
+  const clockNode=new AudioWorkletNode(engine.ctx,'vector-clock-health');
+  const clockGain=engine.ctx.createGain();clockGain.gain.value=.00001;
+  clockNode.connect(clockGain);clockGain.connect(engine.master);
+  let clockReport=null;
+  clockNode.port.onmessage=event=>{
+    if(event.data?.type==='clock-health')clockReport=event.data;
+  };
   const type='audio/webm;codecs=opus';
   if(!MediaRecorder.isTypeSupported(type))throw Error('WebM/Opus recording not available');
   const recorder=new MediaRecorder(engine.recordBus.stream,{mimeType:type,audioBitsPerSecond:192000});
@@ -49,16 +61,28 @@ async function run(){
   await new Promise(resolve=>setTimeout(resolve,seconds*1000));
   recorder.stop();
   await finished;clearInterval(interval);await writeChain;
+  clockNode.port.postMessage({type:'snapshot'});
+  await new Promise(resolve=>setTimeout(resolve,200));
+  const clockCoverageSeconds=(clockReport?.frames||0)/engine.ctx.sampleRate;
+  const clockPass=!!clockReport&&clockReport.discontinuities===0&&
+    clockCoverageSeconds>=seconds-2&&clockCoverageSeconds<=seconds+6;
+  clockNode.disconnect();clockGain.disconnect();
+
   const actualSeconds=(performance.now()-started)/1000;
   engine.decks.forEach(deck=>deck.pause());
   const result={
-    pass:!recorderError&&chunks>=Math.floor(seconds/2)&&!nonRunningTicks&&
-      Math.abs(actualSeconds-seconds)<Math.max(4,seconds*.03),
+    pass:!recorderError&&clockPass&&chunks>=Math.floor(seconds/2)&&
+      !nonRunningTicks&&Math.abs(actualSeconds-seconds)<Math.max(4,seconds*.03),
     requestedSeconds:seconds,actualSeconds,decodedInputDurations:decodedDurations,
     chunkCount:chunks,contextSampleRate:engine.ctx.sampleRate,
     browserBaseLatencyMs:engine.ctx.baseLatency==null?null:1000*engine.ctx.baseLatency,
     browserOutputLatencyMs:engine.ctx.outputLatency==null?null:1000*engine.ctx.outputLatency,
     nonRunningTicks,maxHeartbeatGapMs,
+    digitalCallbackContinuity:{pass:clockPass,coverageSeconds:clockCoverageSeconds,
+      frames:clockReport?.frames??0,blocks:clockReport?.blocks??0,
+      discontinuities:clockReport?.discontinuities??null,
+      maxUnexpectedJumpFrames:clockReport?.maxUnexpectedJump??null},
+
     errors:recorderError?[String(recorderError)]:[],
     notVerified:['No physical ASIO/device routing','No physically measured dropouts',
       'No round-trip latency','No master/cue clock drift','No MIDI/HID or DVS hardware']
