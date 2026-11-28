@@ -1,6 +1,8 @@
 {
   "version": 1,
   "files": [
+    "adaptive-sync.js",
+    "ai-stems-onnx.js",
     "app.js",
     "audio-decode.js",
     "audio-diagnostics.js",
@@ -43,6 +45,7 @@
     "session-recovery.js",
     "stem-stage-ui.js",
     "stem-stage.js",
+    "stem-wav-export.js",
     "style.css",
     "sync-schedule.js",
     "vector.css",
