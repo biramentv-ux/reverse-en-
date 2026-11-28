@@ -14,6 +14,7 @@ import {estimateMusicalKey} from './key-analysis.js';
 import {mountAudioOutputs} from './audio-outputs.js';
 import {migrateLegacyHotLoops,recallHotCue as playHotCue} from './hot-loops.js';
 import {decodeAudio} from './audio-decode.js';
+import {SessionRecovery,captureSession} from './session-recovery.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -265,6 +266,7 @@ async function loadTrack(track, index) {
     setTempo(index, 0); refreshTrackBpm(track); refreshGrid(track); updatePads(d); refreshMemory(d);
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
+    if (!restoringSession) sessionDirty=true;
   } finally {
     d.loading = false;
     $$('button,input,select', d.root).forEach(e => e.disabled = !d.track);
@@ -478,6 +480,91 @@ document.addEventListener('keyup',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].inde
 window.addEventListener('blur',()=>{decks.forEach(deck=>{deck.releaseHotCue?.();deck.releaseCue?.();});engine.decks.forEach(deck=>deck.endNudge());heldSamplerKeys.clear();for(let i=0;i<4;i++)samplerUI?.release(i);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){decks.forEach(deck=>{deck.releaseHotCue?.();deck.releaseCue?.();});engine.decks.forEach(deck=>deck.endNudge());}});
 window.addEventListener('beforeunload',e=>{if(recorder||recordingUrl){e.preventDefault();e.returnValue='';}});
+
+
+let restoringSession=false,sessionDirty=false,lastRecoveryFingerprint='';
+const sessionRecovery=new SessionRecovery(typeof localStorage==='undefined'?null:localStorage);
+const restoreSessionButton=document.createElement('button');
+restoreSessionButton.id='restore-session';restoreSessionButton.type='button';
+restoreSessionButton.className='quiet';restoreSessionButton.textContent='RESTORE SET';
+restoreSessionButton.title='Restore the last saved deck and mixer positions. Playback never resumes automatically.';
+restoreSessionButton.setAttribute('aria-label','Restore last saved DJ session');
+restoreSessionButton.disabled=true;
+document.querySelector('.top-actions').append(restoreSessionButton);
+
+function saveRecoveryPoint(){
+  if(!sessionDirty||restoringSession)return;
+  const state=captureSession(decks,engine,document);
+  if(!state)return;
+  const fingerprint=JSON.stringify(state);
+  if(fingerprint===lastRecoveryFingerprint)return;
+  if(sessionRecovery.save(state)){
+    lastRecoveryFingerprint=fingerprint;
+    restoreSessionButton.disabled=false;
+  }
+}
+restoreSessionButton.onclick=action(async()=>{
+  if(restoringSession||recorder||recordingStarting||engine.decks.some(deck=>deck.playing)){
+    notify('Pause all decks and stop recording before restoring a saved set.');return;
+  }
+  const snapshot=sessionRecovery.read();
+  if(!snapshot){notify('No valid saved session is available.');restoreSessionButton.disabled=true;return;}
+  restoringSession=true;restoreSessionButton.disabled=true;
+  let restored=0,unavailable=0;
+  try {
+    engine.stopTempoFollow();
+    // The audio files already live in the IndexedDB library. Do not store them
+    // in localStorage or silently reload them from arbitrary filesystem paths.
+    for(let i=0;i<decks.length;i++){
+      const saved=snapshot.decks[i];if(!saved)continue;
+      const track=tracks.find(t=>t.id===saved.trackId);
+      if(!track||( !track.seed&&!track.blob)){unavailable++;continue;}
+      try {
+        await loadTrack(track,i);
+        if(decks[i].track!==track)throw new Error('Track could not be loaded');
+        const audio=engine.decks[i],root=decks[i].root,controls=saved.controls;
+        // Key lock is changed only while paused and before tempo is applied.
+        if(saved.keyLocked&&!audio.keyLocked)await audio.setKeyLock(true);
+        $('.key-lock',root).classList.toggle('active',audio.keyLocked);
+        $('.key-lock',root).setAttribute('aria-pressed',String(audio.keyLocked));
+        setTempo(i,(saved.rate-1)*100);
+        if(saved.loop&&saved.loop.end<=audio.buffer.duration)
+          audio.setLoopRegion(saved.loop,{restart:true});
+        audio.seek(Math.min(saved.position,audio.buffer.duration));
+        audio.setCue(saved.cueEnabled);
+        $('.pfl',root).classList.toggle('active',saved.cueEnabled);
+        $('.pfl',root).setAttribute('aria-pressed',String(saved.cueEnabled));
+        for(const name of ['high','mid','low','filter','volume']){
+          const input=document.querySelector(`#${name}-${decks[i].id}`);
+          input.value=controls[name];input.oninput?.({target:input});
+        }
+        for(const [name,value] of [['fx-echo',controls.fxEcho],['fx-room',controls.fxRoom]]){
+          const input=$(`.${name}`,root);input.value=value;input.oninput?.({target:input});
+        }
+        // Loading is always paused; recordings, follows, and output device IDs
+        // are intentionally not restored from a crash snapshot.
+        restored++;
+      }catch(error){unavailable++;console.error('Session recovery failed for deck',decks[i].id,error);}
+    }
+    const mix=snapshot.mixer;
+    $('#sync-master').value=mix.syncLeader;
+    for(let i=0;i<decks.length;i++){
+      const assignment=$(`#assignment-${decks[i].id}`);
+      assignment.value=mix.assignments[i];assignment.onchange?.({target:assignment});
+    }
+    for(const [id,value] of [['#crossfade',mix.crossfade],['#master',mix.master],['#cue-level',mix.cueLevel],['#cue-mix',mix.cueMix]]){
+      const input=$(id);if(!input)continue;input.value=value;input.oninput?.({target:input});
+    }
+  }finally {
+    restoringSession=false;
+    if(restored){sessionDirty=true;lastRecoveryFingerprint='';saveRecoveryPoint();}
+    restoreSessionButton.disabled=!sessionRecovery.read();
+  }
+  notify(`Restored ${restored} deck(s), paused. ${unavailable?unavailable+' track(s) unavailable or failed to load.':'Press Play when ready.'}`);
+});
+window.setInterval(saveRecoveryPoint,5000);
+window.addEventListener('pagehide',saveRecoveryPoint);
+window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
 samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail});
