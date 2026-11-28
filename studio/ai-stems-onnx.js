@@ -8,7 +8,7 @@ export const AI_OVERLAP=Math.floor(AI_WINDOW/4);
 export const AI_STRIDE=AI_WINDOW-AI_OVERLAP;
 export const AI_MAX_SECONDS=120;
 export const AI_ROWS=Object.freeze(['drums','bass','other','vocals']);
-export const AI_RUNTIME_URL='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.mjs';
+export const AI_RUNTIME_URL='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.webgpu.bundle.min.mjs';
 export const AI_WASM_URL='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 
 export function validateModelFile(file){
