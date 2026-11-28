@@ -1,0 +1,70 @@
+# VECTOR DJ: приемане на самостоятелното уеб приложение в реален браузър
+
+## Цел
+
+Уеб версията на VECTOR DJ се изгражда от `apps/vector-dj/public/`, а `scripts/build-pages.mjs` генерира **същия** статичен пакет, публикуван в `gh-pages/studio/`. Няма необходимост от Electron, локален Node.js сървър или инсталиран DJ софтуер при използване през правилно конфигуриран GitHub Pages домейн.
+
+**Забележка:** GitHub Pages е статичен хостинг. Браузърните Web Audio, IndexedDB, Web MIDI и File System Access се изпълняват на устройството на потребителя. Няма облачен backend за музикалните файлове и те не се качват автоматично.
+
+## Реални автоматични браузърни проверки
+
+`.github/workflows/browser-acceptance.yml` използва **истински headless Chromium на Ubuntu runner**, Node.js 22 и CDP; не разчита на jsdom/fake-indexeddb.
+
+Проверяват се:
+
+1. Четири дека + реална локална библиотека.
+2. Наличието на ключовите UI контроли, включително SYNC ALL, AUTO SYNC, AI ONNX, архив, 60-минутен запис и мобилна диагностика.
+3. Реален `OfflineAudioContext` с аудиосигнал и истински IndexedDB.
+4. Зареждане на аудиобуфери във всички четири дека.
+5. Старт на Web Audio транспорт и SYNC ALL.
+6. Генериране на истински PCM WAV, импорт през потребителския file input и запазване на оригиналния Blob в IndexedDB.
+7. Пълен архив със SHA-256, restore в **отделна празна IndexedDB** и проверка на възстановените байтове. Основната библиотека не се заменя.
+8. Зареждане на четири WAV stem файла в реален Web Audio миксер и възпроизвеждане/пауза.
+9. Инсталация на Service Worker и проверка на декларирания статичен офлайн кеш.
+10. Презареждане на приложението при изключена мрежа **след реално активирана Service Worker регистрация**.
+11. Рендериране на интерфейса при 390 px мобилен viewport.
+12. Нулеви необработени browser JavaScript изключения по време на изпитването.
+
+При всеки run се записва JSON отчет с точните резултати и `PASS`, `FAIL` или `UNVERIFIED`. Ако има неизпълнено задължително изискване, browser CI е **FAIL**. Резултатите са в **Actions → Browser Acceptance — VECTOR PWA → Artifacts → vector-real-chromium-acceptance**.
+
+## Локално изпълнение
+
+Необходими са Node.js 22+ и Chromium или Google Chrome.
+
+```powershell
+# От корена на reverse-en-
+node scripts/browser-acceptance.mjs
+```
+
+Скриптът автоматично генерира `_site/`, стартира изолиран `127.0.0.1` сървър, изпълнява browser QA и записва резултатите в `output/browser-acceptance/browser-acceptance.json`.
+
+За специфичен браузърен executable може да се зададе `CHROME_BIN`. Не изпълнява външни услуги, не изтегля музика и не използва реални аудиодрайвери.
+
+## Какво НЕ е потвърдено от Chromium тестовете
+
+- Пълно покритие в **истински iPhone Safari, Android Chrome, Firefox и Safari на macOS**. Емулацията на мобилен viewport не е физически мобилен браузър.
+- Наличието на физически HID/MIDI контролер, DVS/timecode, независим master/cue, ASIO/WASAPI и измерен round-trip latency.
+- Безшевен и sample-accurate continuous sync при всички комбинации от dynamic beatgrid, keylock, loop, seek и scratch.
+- Реално **ML stem separation** с лицензирани моделни тежести и SDR/SI-SDR качество. ONNX pipeline има тестове за I/O, но истински модел и измерване са отделни.
+- Непрекъснат **60-минутен физически сет** с външен loopback recorder и потвърдена липса на dropout.
+- Автоматична cloud синхронизация на библиотеката или нативни iOS/Android пакети.
+
+Тези изисквания не трябва да бъдат отбелязани като PASS само защото UI или API съществува. **100% от 12 конкретни browser smoke checks не е 100% функционалност на DJ софтуера.**
+
+## GitHub Pages и dyrakarmy.eu
+
+Публикуваният `gh-pages` клон съдържа `CNAME`, landing page и `studio/`, но при последната проверка GitHub API връщаше `has_pages: false`. Това означава, че **сайтът не е потвърден като активен**.
+
+**Необходими собствени действия:**
+
+1. В GitHub акаунта потвърди собствеността на `dyrakarmy.eu` чрез предоставения от GitHub TXT challenge.
+2. В `https://github.com/biramentv-ux/reverse-en-/settings/pages` избери **Deploy from a branch → gh-pages → /(root)** и запази домейна.
+3. В DNS provider насочи A записи за apex към официалните GitHub Pages IP адреси, без да изтриваш email MX/TXT записи.
+4. След издаване на сертификата включи **Enforce HTTPS**.
+5. От истински desktop, Android и iPhone провери `https://dyrakarmy.eu/`, `/studio/`, офлайн refresh, локален импорт и повторно отваряне.
+
+Публикуване в `gh-pages` **не** активира автоматично самата услуга GitHub Pages. `actions/configure-pages` също не може автоматично да я активира само със стандартен `GITHUB_TOKEN`; официалната му опция `enablement` изисква допълнително разрешен token.
+
+## Definition of Done
+
+100% браузърна функционалност означава изпълнени и документирани сценарии за **всички обещани API и платформи**, преминали истински браузърни, файлoви, аудио и мобилни тестове, плюс продукционен HTTPS хост и регресионни проверки. Докато тези доказателства липсват, статусът остава **IN PROGRESS**, независимо от броя успешни unit тестове.
