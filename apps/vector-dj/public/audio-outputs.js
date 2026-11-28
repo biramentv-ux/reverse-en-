@@ -1,8 +1,26 @@
+import {audioContextReport,audioReportText} from './audio-diagnostics.js';
 // Device selection is explicitly initiated in the Audio dialog. No microphone
 // access is requested, and device identifiers are not stored.
 export function mountAudioOutputs({engine,root,modeSelect,notify,onError,mediaDevices=navigator.mediaDevices}){
  const section=document.createElement('section');section.className='separate-outputs';section.innerHTML='<h3>Separate output devices</h3><p class="guide-note">Choose two different physical devices for stereo master and headphone preview. Timing and latency depend on the devices. ASIO and multichannel channel routing are not supported.</p><button type="button" class="audio-refresh">Find output devices</button><label class="setting-label">Master device<select class="audio-master" aria-label="Master audio device"></select></label><label class="setting-label">Headphone device<select class="audio-headphones" aria-label="Headphone audio device"></select></label><button type="button" class="audio-apply">Use separate devices</button><button type="button" class="audio-stop">Stop separate output</button><p class="audio-device-status" role="status">Find output devices to begin.</p>';
- root.append(section);const $=selector=>section.querySelector(selector),master=$('.audio-master'),cue=$('.audio-headphones'),refresh=$('.audio-refresh'),apply=$('.audio-apply'),stop=$('.audio-stop'),status=$('.audio-device-status');
+ root.append(section);
+ const diagnostics=document.createElement('section');
+ diagnostics.className='audio-diagnostics';
+ diagnostics.innerHTML='<h3>Audio engine diagnostics</h3><p class="guide-note">Reported browser/Electron latency. This is not a physical loopback, ASIO, or dropout measurement.</p><button type="button" class="audio-diagnostics-refresh">Check audio engine</button><p role="status" class="audio-diagnostics-status">No audio measurements yet.</p>';
+ root.append(diagnostics);
+ const diagnosticsButton=diagnostics.querySelector('.audio-diagnostics-refresh');
+ const diagnosticsStatus=diagnostics.querySelector('.audio-diagnostics-status');
+ diagnosticsButton.onclick=async()=>{
+   diagnosticsButton.disabled=true;
+   try{
+     await engine.init();
+     diagnosticsStatus.textContent=audioReportText(audioContextReport(engine.ctx));
+   }catch(error){
+     diagnosticsStatus.textContent='Audio engine unavailable: '+(error.message||String(error));
+     onError(error);
+   }finally{diagnosticsButton.disabled=false;}
+ };
+ const $=selector=>section.querySelector(selector),master=$('.audio-master'),cue=$('.audio-headphones'),refresh=$('.audio-refresh'),apply=$('.audio-apply'),stop=$('.audio-stop'),status=$('.audio-device-status');
  const dual=document.createElement('option');dual.value='dual';dual.textContent='Separate devices · master / headphones';dual.disabled=true;modeSelect.append(dual);
  let devices=[],pending=Promise.resolve(),busy=false;
  function render(){const active=!!engine.cuePlayer;refresh.disabled=busy||active||!mediaDevices?.enumerateDevices;master.disabled=cue.disabled=busy||active||devices.length<2;apply.disabled=busy||active||devices.length<2;stop.disabled=busy||!active;modeSelect.disabled=busy;modeSelect.value=engine.outputMode;}
