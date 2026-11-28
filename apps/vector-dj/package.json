@@ -19,7 +19,8 @@
     "qa:fourdeck": "electron scripts/four-deck-live-qa.cjs",
     "qa:media": "node scripts/verify-mix-recording.mjs",
     "qa:windows-integrity": "node scripts/verify-windows-package.mjs",
-    "qa:native": "cmake -S native -B native/build && cmake --build native/build --config Release && ctest --test-dir native/build -C Release --output-on-failure"
+    "qa:native": "cmake -S native -B native/build && cmake --build native/build --config Release && ctest --test-dir native/build -C Release --output-on-failure",
+    "qa:soak": "node scripts/four-deck-soak.mjs"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12",
