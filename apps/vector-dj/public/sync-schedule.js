@@ -1,4 +1,4 @@
-import {beatPhase,trackGrid} from './beatgrid.js';
+import {beatPhase,trackGrid,syncPlan} from './beatgrid.js';
 
 // Plans beat-aligned tempo changes in audio-clock time. It does not start or
 // alter a deck; callers must invalidate a plan after transport changes.
@@ -25,4 +25,51 @@ export function planTempoFollow({leader,follower,leaderPosition,followerPosition
     lp+=dt*leaderRate;fp+=dt*rate;time+=dt;
   }
   throw new Error('Too many sync transitions.');
+}
+
+
+// Atomic planning for one leader and up to three followers. All validity
+// checks happen before the audio engine changes any transport. The *same*
+// audio-clock start is used across followers, including optional keylock.
+export function planFourDeckAlignment({leader,followers,when}){
+  if(!leader||!leader.playing||!Number.isInteger(leader.index)||
+     !Number.isFinite(leader.position)||!Number.isFinite(leader.rate)||
+     leader.rate<=0||!Array.isArray(followers)||followers.length<1||
+     followers.length>3||!Number.isFinite(when)||when<0)
+    throw new Error('Select a playing leader and up to three followers.');
+  const visited=new Set([leader.index]);
+  const masterSegment=trackGrid(leader.track,leader.position);
+  if(!Number.isFinite(masterSegment.bpm)||masterSegment.bpm<=0)
+    throw new Error('Sync leader has no valid beatgrid.');
+  return followers.map(deck=>{
+    if(!deck||!Number.isInteger(deck.index)||visited.has(deck.index))
+      throw new Error('Choose distinct follower decks.');
+    visited.add(deck.index);
+    if(!Number.isFinite(deck.position)||!Number.isFinite(deck.duration)||
+       deck.duration<=0||!deck.track)
+      throw new Error('Load the follower audio and its beatgrid.');
+    const start=trackGrid(deck.track,deck.position);
+    if(!Number.isFinite(start.bpm)||start.bpm<=0)
+      throw new Error('Follower beatgrid is invalid.');
+    let segment=null;
+    if(start.dynamic) {
+      const markers=deck.track.rekordbox?.tempos?.map(m=>Number(String(m.Inizio).replace(',','.')));
+      if(!markers?.length||!markers.every(Number.isFinite))
+        throw new Error('Invalid dynamic tempo markers.');
+      const next=markers.find(t=>t>deck.position);
+      segment={start:start.anchor===markers[0]?0:start.anchor,end:next??deck.duration};
+    }
+    const plan=syncPlan({
+      followerPosition:deck.position,followerBpm:start.bpm,
+      followerAnchor:start.anchor,duration:deck.duration,loop:deck.loop,
+      segment,masterPosition:leader.position,masterBpm:masterSegment.bpm,
+      masterAnchor:masterSegment.anchor,masterRate:leader.rate
+    });
+    const target=trackGrid(deck.track,plan.position);
+    if(start.dynamic&&(target.anchor!==start.anchor||target.bpm!==start.bpm))
+      throw new Error('Sync target crosses a tempo marker.');
+    if(!Number.isFinite(plan.rate)||plan.rate<.84-1e-9||plan.rate>1.16+1e-9)
+      throw new Error('Follower tempo difference exceeds ±16%.');
+    return {index:deck.index,position:plan.position,rate:plan.rate,phase:plan.phase,when};
+  });
 }
