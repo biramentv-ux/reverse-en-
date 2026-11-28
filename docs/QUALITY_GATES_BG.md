@@ -30,3 +30,11 @@
 **100% code coverage** е друга метрика: изпълнените редове и клонове в тестовете. Тя не замества функционалното приемане.
 
 Тестове с mock AudioContext и симулирани MIDI събития не доказват физическа аудио латентност и сценична стабилност. Анализ на чужд бинарен софтуер се прави само с разрешени цели и при спазване на лицензи.
+
+
+## Iteration: 2026-11-28 (additional code committed)
+
+- VECTOR now includes `public/session-recovery.js`, an opt-in, paused recovery snapshot mechanism for the four deck positions and mixer controls with a backup slot; see `apps/vector-dj/docs/SESSION_RECOVERY.md`. Isolated Node unit tests: **4/4 PASS**; a new app/UI integration test exists but has **not been run in a verified full-workspace environment**.
+- Browser/Electron reported base and output latency can be inspected in VECTOR's Audio settings. Isolated diagnostics unit tests: **3/3 PASS**. These values are reported by the audio context and are not physical round-trip or ASIO measurements.
+- The REA/Ghidra preflight command `node scripts/rea-preflight.mjs` checks source revision, supported Node version and Ghidra installation. Isolated tests: **2/2 PASS**. REA/Ghidra MCP operational verification is still outstanding.
+- GitHub Actions jobs still fail before acquiring a runner or emitting test-step logs; comprehensive CI, Windows installer acceptance and physical controller/audio acceptance are **not verified**. The root and VECTOR runtime can be tested on an available Windows machine.
