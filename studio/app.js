@@ -15,6 +15,7 @@ import {mountAudioOutputs} from './audio-outputs.js';
 import {migrateLegacyHotLoops,recallHotCue as playHotCue} from './hot-loops.js';
 import {decodeAudio} from './audio-decode.js';
 import {SessionRecovery,captureSession} from './session-recovery.js';
+import {mountFullBackup} from './full-backup-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -610,6 +611,14 @@ rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapsh
     return `Linked ${file.name} to ${track.title}. Audio saved in this browser.`;
   }finally{importing=false;}
 }});
+mountFullBackup({
+  getDatabase:()=>db,getStorage:()=>localStorage,
+  isBusy:()=>importing,setBusy:state=>{importing=state;},
+  canRestore:()=>!decks.some(d=>d.track||d.loading)&&
+    !engine.decks.some(deck=>deck.playing),
+  onRestored:async()=>window.location.reload(),
+  notify
+});
 renderLibrary();restoreSessionButton.disabled=!sessionRecovery.read();requestAnimationFrame(frame);
 
 
