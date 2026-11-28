@@ -136,10 +136,16 @@ async function inspectArchive(file,cryptoApi){
 async function requireEmptyLibrary(db){
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('tracks','readonly'),r=tx.objectStore('tracks').count();
-    r.onsuccess=()=>{if(r.result!==0)bad('restore requires an empty track database');};
+    let reason=null;
+    r.onsuccess=()=>{
+      if(r.result!==0){
+        reason=new Error('Restore requires an empty track database');
+        tx.abort();
+      }
+    };
     tx.oncomplete=()=>resolve();
     tx.onerror=()=>reject(tx.error||new Error('Library unavailable'));
-    tx.onabort=()=>reject(tx.error||new Error('Library preflight aborted'));
+    tx.onabort=()=>reject(reason||tx.error||new Error('Library preflight aborted'));
   });
 }
 function insertIntoEmptyLibrary(db,records,cryptoApi){
