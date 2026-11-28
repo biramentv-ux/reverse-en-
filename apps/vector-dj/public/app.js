@@ -607,6 +607,6 @@ rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapsh
     return `Linked ${file.name} to ${track.title}. Audio saved in this browser.`;
   }finally{importing=false;}
 }});
-renderLibrary();requestAnimationFrame(frame);
+renderLibrary();restoreSessionButton.disabled=!sessionRecovery.read();requestAnimationFrame(frame);
 
 
