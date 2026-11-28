@@ -1,5 +1,52 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
 const VERSION = 'vector-studio-shell-v1';
+const CACHEABLE_FILES = new Set([
+  "app.js",
+  "audio-decode.js",
+  "audio-diagnostics.js",
+  "audio-outputs.js",
+  "audio-settings.css",
+  "beatgrid.js",
+  "crate-store.js",
+  "crates-ui.js",
+  "crates.css",
+  "dsp.js",
+  "effects.js",
+  "engine.js",
+  "fourdeck.css",
+  "harmonic-key.js",
+  "hot-loops.js",
+  "icon-192.png",
+  "icon-512.png",
+  "index.html",
+  "key-analysis.js",
+  "manifest.webmanifest",
+  "manual-loops.js",
+  "memory-cues.js",
+  "midi-connection.js",
+  "midi-dialog.html",
+  "midi-router.js",
+  "midi-targets.js",
+  "midi-ui.js",
+  "midi.css",
+  "mixer-layout.js",
+  "mixer-routing.js",
+  "performance.css",
+  "pitch.js",
+  "rekordbox-ui.js",
+  "rekordbox-xml.js",
+  "sampler-ui.js",
+  "sampler.js",
+  "session-recovery.js",
+  "style.css",
+  "sync-schedule.js",
+  "vector.css",
+  "vendor/soundtouch-2.1.1/orbit-pitch-processor.js",
+  "vendor/soundtouch-2.1.1/soundtouch-processor.js",
+  "web-app-shell.json",
+  "web-pwa.css",
+  "web-pwa.js"
+]);
 const scopeURL = new URL(self.registration.scope);
 const manifestURL = new URL('web-app-shell.json', scopeURL);
 let shellPromise;
@@ -17,6 +64,9 @@ function validateShell(value) {
   }
   for(const key of ['index.html','app.js','web-pwa.js','web-app-shell.json','manifest.webmanifest'])
     if(!unique.has(key))throw Error('Missing offline entrypoint: '+key);
+  if(unique.size !== CACHEABLE_FILES.size ||
+     [...unique].some(file=>!CACHEABLE_FILES.has(file)))
+    throw Error('Offline allowlist does not match the manifest');
   return [...unique];
 }
 
@@ -56,6 +106,7 @@ self.addEventListener('fetch',event=>{
   if(request.method!=='GET'||url.origin!==scopeURL.origin||
      !url.pathname.startsWith(scopeURL.pathname)||url.search) return;
   const relative=url.pathname.slice(scopeURL.pathname.length)||'index.html';
+  if(!CACHEABLE_FILES.has(relative))return;
   event.respondWith((async()=>{
     const files=await getShell().catch(()=>[]);
     if(!files.includes(relative))return fetch(request);
