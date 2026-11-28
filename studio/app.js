@@ -25,6 +25,33 @@ engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.deck
 const decks = DECK_IDS.map(id=>({id,track:null,loading:false,taps:[],loops:0}));
 renderMixerLayout(document,DECK_IDS);
 $('#sync-master').addEventListener('change',()=>{if(engine.stopTempoFollow())notify('Tempo follow stopped after changing the sync leader.');if(harmonicFilter)renderLibrary();});
+$('#sync-all').onclick=action(async()=>{
+  const leaderIndex=decks.findIndex(d=>d.id===$('#sync-master').value);
+  const leader=decks[leaderIndex];
+  if(!leader?.track?.bpm||leader.loading)
+    throw new Error('Load the sync leader track and set its BPM first.');
+  const followers=decks.flatMap((deck,index)=>
+    index!==leaderIndex&&deck.track?.bpm&&!deck.loading?[{index,grid:deck.track}]:[]);
+  if(!followers.length)throw new Error('Load at least one other deck before SYNC ALL.');
+  await engine.init();
+  const result=engine.syncBatch(followers,leader.track,leaderIndex);
+  let following=0,limited=0;
+  for(const plan of result.plans){
+    const entry=decks[plan.index],root=entry.root;
+    const percent=Number(((plan.rate-1)*100).toFixed(2));
+    $('.tempo',root).value=String(percent);
+    $('.tempo-reset',root).textContent=`${percent>=0?'+':''}${percent.toFixed(2)}%`;
+    try{
+      engine.startTempoFollow(plan.index,entry.track,leader.track,leaderIndex);
+      following++;
+    }catch{limited++;}
+    history.add(entry.track.id);
+  }
+  if(view==='history')renderLibrary();
+  notify(result.plans.length+' deck(s) aligned on one audio clock. '+following+
+    ' following supported tempo markers; '+limited+
+    ' aligned only (keylock/loops or unsupported grid). Re-align after transport changes.');
+});
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
 let samplerUI=null,crateUI=null,rekordboxUI=null;
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
