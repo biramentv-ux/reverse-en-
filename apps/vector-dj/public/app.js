@@ -16,6 +16,7 @@ import {migrateLegacyHotLoops,recallHotCue as playHotCue} from './hot-loops.js';
 import {decodeAudio} from './audio-decode.js';
 import {SessionRecovery,captureSession} from './session-recovery.js';
 import {mountFullBackup} from './full-backup-ui.js';
+import {mountStemStage} from './stem-stage-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -599,6 +600,7 @@ window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
 samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail});
+mountStemStage({engine,notify,onError:fail});
 mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail});
 try { db=await openDb(); tracks=await dbTask('readonly',s=>s.getAll());for(const track of tracks)recordVersions.set(track.id,track.revision??null); }
 catch { db?.close(); db=null; notify('Local storage is unavailable. Your library will last for this session.'); }
