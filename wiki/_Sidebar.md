@@ -13,6 +13,7 @@
 - [REA / Ghidra](REA-and-Ghidra.md)
 - [Тестове / QA](Testing-and-QA.md)
 - [Windows / Release](Windows-Releases.md)
+- [Уеб приложение и мобилна PWA](Web-App-and-Mobile.md)
 - [GitHub Pages / DNS](GitHub-Pages-and-Domain.md)
 - [Пътна карта](Roadmap.md)
 - [Отстраняване на проблеми](Troubleshooting.md)

@@ -28,6 +28,7 @@
 - [REA и Ghidra](REA-and-Ghidra.md)
 - [Тестове и приемане](Testing-and-QA.md)
 - [Windows и версии](Windows-Releases.md)
+- [Уеб приложение / Android / iOS](Web-App-and-Mobile.md)
 - [GitHub Pages и домейн](GitHub-Pages-and-Domain.md)
 - [Пътна карта](Roadmap.md)
 - [Често срещани проблеми](Troubleshooting.md)

@@ -64,3 +64,9 @@ MIDI панелът предлага Learn, soft takeover, relative encoders, з
 Колекциите (crates) вече поддържат избор на песни, собствен ред, преименуване, премахване на членство, запазване и JSON backup. Подробности и ограничения: [docs/CRATES.md](docs/CRATES.md). Аудио графът е непроменен; 41/41 audio проверки са от версия 0.7, а 42/42 Node и 12/12 UI са проверени за 0.8.
 
 
+
+## Уеб версия / PWA (2026-11-29)
+
+VECTOR DJ включва browser install manifest, икони, Service Worker с 45 строго ограничени app файла, контрол на браузърното съхранение и отчет на Web Audio/MIDI/recording API. Кодът е в `apps/vector-dj/public` и `gh-pages`.
+
+**Важно:** PWA не е native iOS/Android приложение, не предоставя ASIO и не е сертифицирана 100% функционалност. Виж [уеб приемателните критерии](docs/WEB_APP_ACCEPTANCE_BG.md), [Wiki за Android/iOS](wiki/Web-App-and-Mobile.md) и [тестовете](tests/web-pwa.test.mjs).

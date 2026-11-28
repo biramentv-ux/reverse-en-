@@ -1,0 +1,20 @@
+# Уеб приложение, PWA и Android/iPhone
+
+Проектът `reverse-en-` поддържа експериментална browser версия на VECTOR DJ, с допълнена **PWA/offline основа**. Целевият адрес е `https://dyrakarmy.eu/studio/`, след активиране на DNS, HTTPS и GitHub Pages.
+
+## Какво е добавено
+
+- Публикувани PWA manifest, PNG 192/512, Service Worker и ръчна инсталация чрез Chrome/Edge или Safari Add to Home Screen.
+- Офлайн cache на 45 изрично разрешени статични app файла; **никакво кеширане на музика/външни API/QA ресурси** от Service Worker.
+- Информация за използвана браузърна памет, по желание `navigator.storage.persist()`, и проверка на API поддръжката.
+- Локален HTTPS/localhost режим; файловете от библиотеката остават в локалния IndexedDB профил и не се синхронизират между устройства.
+
+## Какво не означава това
+
+**Няма native Android APK или iOS IPA.** PWA е инсталирано уеб приложение. Web MIDI, Audio output selection, DVS, ASIO, stems, background audio и записът може да са ограничени от самия браузър. Няма доказано 100% покритие на тези функции, дори PWA да се инсталира успешно.
+
+## Проверка
+
+От корена изпълни `node --test tests/web-pwa.test.mjs`, `node scripts/build-pages.mjs` и `node --test tests/pages-build.test.mjs`. След това изпитай инсталиране, reload, offline, import, record и sleep/wake на истинско устройство.
+
+**Пълната техническа матрица:** [WEB_APP_ACCEPTANCE_BG.md](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_APP_ACCEPTANCE_BG.md). [GitHub Pages](GitHub-Pages-and-Domain.md) · [Качество](Testing-and-QA.md).
