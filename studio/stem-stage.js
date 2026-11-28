@@ -29,6 +29,8 @@ export class StemStage{
     return this.loadDecoded(buffers,{decodeMs:performance.now()-start});
   }
   loadDecoded(buffers,{decodeMs=0}={}){
+    const ctx=this.engine.ctx;
+    if(!ctx)throw Error('Initialize audio before loading decoded stems.');
     if(this.playing)throw Error('Pause stem playback before replacing decoded stems.');
     if(!Array.isArray(buffers)||buffers.length!==4)throw Error('Four decoded stem buffers required.');
     const sampleRate=buffers[0]?.sampleRate,frames=buffers[0]?.length;
