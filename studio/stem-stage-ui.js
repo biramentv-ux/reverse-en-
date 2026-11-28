@@ -1,5 +1,6 @@
 import {StemStage,STEM_ROLES} from './stem-stage.js';
 import {decodeAudio} from './audio-decode.js';
+import {createOnnxSession,separateWithOnnx,resampleToModelRate,stemBuffers} from './ai-stems-onnx.js';
 
 export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
   const panel=document.querySelector('#stem-stage');
@@ -8,6 +9,48 @@ export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
   const stage=new StemStage(engine),status=$('#stem-status'),
     load=$('#stem-load'),play=$('#stem-play'),pause=$('#stem-pause'),stop=$('#stem-stop');
   let loading=false;
+  const aiButton=$('#ai-separate');
+  let separating=false;
+  if(aiButton)aiButton.onclick=async()=>{
+    if(loading||separating)return;
+    separating=true;aiButton.disabled=true;
+    const aiStatus=$('#ai-separate-status');
+    let session=null;
+    try{
+      const input=$('#ai-original-audio').files?.[0],model=$('#ai-onnx-model').files?.[0];
+      if(!input||!model)throw Error('Select both a song and an authorised ONNX model.');
+      if(input.size<=0||input.size>96*1024*1024)
+        throw Error('Original audio file must be between 1 byte and 96 MiB.');
+      if(stage.playing)throw Error('Pause stem playback before AI separation.');
+      await engine.init();
+      aiStatus.textContent='Decoding and converting the song to 44.1 kHz stereo…';
+      const audio=await decodeAudio(engine.ctx,await input.arrayBuffer());
+      const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+      const {left,right}=await resampleToModelRate(audio,Offline);
+      aiStatus.textContent='Loading ONNX runtime and user-provided model locally…';
+      const result=await createOnnxSession(model);
+      session=result.session;
+      const started=performance.now();
+      const separated=await separateWithOnnx({
+        left,right,ort:result.ort,session,
+        onProgress:p=>{aiStatus.textContent='AI '+result.provider+': chunk '+p.completed+'/'+
+          p.total+', '+p.secondsProcessed.toFixed(1)+' seconds processed.';}
+      });
+      const durationMs=performance.now()-started;
+      const prepared=stemBuffers(engine.ctx,separated);
+      const ready=stage.loadDecoded(prepared,{decodeMs:durationMs});
+      aiStatus.textContent='AI separation completed locally: '+ready.seconds.toFixed(1)+
+        's, '+separated.chunks+' chunks, '+result.provider+', '+durationMs.toFixed(0)+
+        'ms. Audition and export your results separately; no audio was sent to a server.';
+      play.disabled=false;pause.disabled=false;stop.disabled=false;
+    }catch(error){
+      aiStatus.textContent='AI separation failed: '+String(error?.message||error);
+      onError(error);
+    }finally{
+      try{await session?.release?.();}catch{}
+      separating=false;aiButton.disabled=false;
+    }
+  };
   const message=text=>{status.textContent=text;notify(text);};
   load.onclick=async()=>{
     if(loading)return;
