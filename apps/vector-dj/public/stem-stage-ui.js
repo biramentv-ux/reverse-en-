@@ -1,5 +1,6 @@
 import {StemStage,STEM_ROLES} from './stem-stage.js';
 import {decodeAudio} from './audio-decode.js';
+import {encodeStemWav} from './stem-wav-export.js';
 import {createOnnxSession,separateWithOnnx,resampleToModelRate,stemBuffers} from './ai-stems-onnx.js';
 
 export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
@@ -92,6 +93,20 @@ export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
         b.setAttribute('aria-pressed',String(stage.solo===Number(b.dataset.stemSolo))));
     };
   });
+  const exportButton=$('#stem-export-wav');
+  if(exportButton)exportButton.onclick=()=>{
+    try{
+      if(!stage.buffers)throw Error('Load or separate stems before exporting WAV.');
+      const index=Number($('#stem-export-role').value);
+      if(!Number.isInteger(index)||index<0||index>=4)throw Error('Choose an output stem.');
+      const blob=encodeStemWav(stage.buffers[index]);
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='vector-'+STEM_ROLES[index]+'-stem.wav';
+      document.body.append(a);a.click();a.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+      status.textContent='Download: '+STEM_ROLES[index]+' WAV, '+(blob.size/1048576).toFixed(1)+' MiB.';
+    }catch(error){status.textContent='Export failed: '+error.message;onError(error);}
+  };
   window.addEventListener('pagehide',()=>stage.stop());
   return stage;
 }
