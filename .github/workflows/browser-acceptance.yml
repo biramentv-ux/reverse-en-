@@ -1,0 +1,61 @@
+name: Browser Acceptance — VECTOR PWA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/vector-dj/public/**'
+      - 'site/**'
+      - 'scripts/build-pages.mjs'
+      - 'scripts/browser-acceptance.mjs'
+      - '.github/workflows/browser-acceptance.yml'
+  pull_request:
+    paths:
+      - 'apps/vector-dj/public/**'
+      - 'site/**'
+      - 'scripts/build-pages.mjs'
+      - 'scripts/browser-acceptance.mjs'
+      - '.github/workflows/browser-acceptance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-chromium:
+    name: Chromium desktop, PWA offline and mobile viewport
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify browser is installed and report version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+          elif command -v chromium >/dev/null; then
+            chromium --version
+          else
+            echo 'No Chrome/Chromium executable on runner' >&2
+            exit 1
+          fi
+      - name: Test actual static GitHub Pages output in headless Chromium
+        run: node scripts/browser-acceptance.mjs
+      - name: Upload actual browser acceptance report even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-real-chromium-acceptance
+          path: output/browser-acceptance/browser-acceptance.json
+          if-no-files-found: warn
+          retention-days: 14
