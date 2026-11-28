@@ -39,3 +39,10 @@ Desktop използва порт 4319 и отделно хранилище VECT
 
 XML export: Export XML изнася песни с file location и плейлистите им. Песни без location се пропускат с отчет. Аудиото не е включено. Импортът в истински rekordbox още изисква проверка.
 
+
+
+## Session recovery and audio engine diagnostic controls (2026-11-28)
+
+After the first successful track load, a four-deck crash-recovery snapshot is saved periodically. On restart, click **RESTORE SET** to load recoverable positions, tempo, loop, mixer, PFL and key-lock states from local metadata. It never auto-plays audio or persists music files to localStorage. See [session recovery and limitations](docs/SESSION_RECOVERY.md).
+
+In the Audio dialog, **Check audio engine** reports sample rate and browser/Electron-provided base/output latency. These are *reported* values, not a physical round-trip measurement. No native ASIO implementation or real-hardware latency certificate is implied. This release remains an experimental DJ project with explicit remaining acceptance tasks.
