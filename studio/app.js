@@ -499,7 +499,7 @@ $('#record').onclick=action(async()=>{
       return;
     }
     const blob=new Blob(chunks,{type:mime});
-    recorder=null;$('#record').disabled=false;$('#record').classList.remove('active');$('#record-label').textContent='Record mix';
+    recorder=null;$('#record').disabled=false;$('#record').classList.remove('active');$('#record-label').textContent='Record mix';$('#record-hour').disabled=false;
     if(!blob.size){notify('No audio data was recorded. Please try again.');return;}
     if(recordingUrl) URL.revokeObjectURL(recordingUrl);
     recordingUrl=URL.createObjectURL(blob);$('#recording-preview').src=recordingUrl;$('#recording-download').href=recordingUrl;
@@ -537,7 +537,9 @@ $('#record-hour').onclick=action(async()=>{
   await $('#record').onclick();
   if(!recorder){
     try{await pendingFileSink?.abort();}catch{}
+    if(activeFileWriter){await activeFileWriter.abort();activeFileWriter=null;}
     pendingFileSink=null;
+    $('#record-hour').disabled=false;
     throw new Error('Recording could not start. The output file was not accepted.');
   }
 });
