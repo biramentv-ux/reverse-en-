@@ -46,3 +46,14 @@ XML export: Export XML изнася песни с file location и плейли�
 After the first successful track load, a four-deck crash-recovery snapshot is saved periodically. On restart, click **RESTORE SET** to load recoverable positions, tempo, loop, mixer, PFL and key-lock states from local metadata. It never auto-plays audio or persists music files to localStorage. See [session recovery and limitations](docs/SESSION_RECOVERY.md).
 
 In the Audio dialog, **Check audio engine** reports sample rate and browser/Electron-provided base/output latency. These are *reported* values, not a physical round-trip measurement. No native ASIO implementation or real-hardware latency certificate is implied. This release remains an experimental DJ project with explicit remaining acceptance tasks.
+
+## Нови приемателни проверки (2026-11-29)
+
+В `apps/vector-dj/docs/PRO_ACCEPTANCE_GATES_BG.md` са определени седемте професионални критерия и ясна разлика между реализиран код, тестови инструменти и реално проверена хардуерна функционалност.
+
+- `npm run qa:fourdeck -- --wav "D:\\Music\\a.wav" --mp3 "D:\\Music\\b.mp3" --flac "D:\\Music\\c.flac" --aiff "D:\\Music\\d.aiff" --seconds 3600 --out "D:\\QA\\fourdeck"` — real-time Electron тест на четирите дека и запис. Изисква Electron, ffmpeg/ffprobe и четири собствено предоставени файла. **Не е изпълнен в настоящата разработваща сесия.**
+- `npm run qa:media -- --wav FILE --mp3 FILE --flac FILE --aiff FILE --recording FILE --seconds 3600` — отделно проверява входните кодеци и завършен запис, но не може само по себе си да докаже произхода на микса или липсата на физически dropout.
+- `npm run qa:windows-integrity -- --package DIR --manifest FILE` — валидира SHA-256 за всеки файл от Windows portable пакета; не проверява цифров подпис.
+- `npm run qa:native` — CMake / C++20 компилация и CTest на offline audio backend и SPSC stereo ring; това не е ASIO или WASAPI.
+
+Документация за нативния модул: `native/README.md`. Пълният хардуерен и Windows 11 acceptance остава отворен.
