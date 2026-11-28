@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,readFile,readdir,rm,symlink,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {buildPages,DOMAIN} from '../scripts/build-pages.mjs';
+
+async function fixture(t){
+  const root=await mkdtemp(path.join(tmpdir(),'dyrakarmy-pages-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(path.join(root,'site'),{recursive:true});
+  for(const name of ['index.html','site.css','favicon.svg','robots.txt','sitemap.xml'])
+    await writeFile(path.join(root,'site',name),'landing '+name);
+  const app=path.join(root,'apps/vector-dj/public');
+  await mkdir(path.join(app,'vendor/soundtouch-2.1.1'),{recursive:true});
+  await writeFile(path.join(app,'index.html'),'<a href="/">VECTOR</a><script type="module" src="app.js"></script>');
+  await writeFile(path.join(app,'app.js'),"import {go} from './pitch.js';");
+  await writeFile(path.join(app,'pitch.js'),"export const go=new URL('./vendor/soundtouch-2.1.1/orbit-pitch-processor.js', import.meta.url);");
+  await writeFile(path.join(app,'style.css'),'body{}');
+  await writeFile(path.join(app,'audio-settings.css'),'');
+  await writeFile(path.join(app,'midi-dialog.html'),'<dialog></dialog>');
+  await writeFile(path.join(app,'qa.html'),'<html>internal test</html>');
+  await writeFile(path.join(app,'qa.js'),'console.log("internal test");');
+  await writeFile(path.join(app,'vendor/soundtouch-2.1.1/orbit-pitch-processor.js'),'// licensed');
+  await writeFile(path.join(app,'vendor/soundtouch-2.1.1/LICENSE'),'MIT');
+  return {root,app};
+}
+test('Pages builder publishes landing and functional studio assets but not QA-only files',async t=>{
+  const {root}=await fixture(t);
+  const report=await buildPages({repoRoot:root});
+  assert.equal(report.domain,DOMAIN);
+  assert.equal((await readFile(path.join(root,'_site/CNAME'),'utf8')).trim(),'dyrakarmy.eu');
+  assert.match(await readFile(path.join(root,'_site/studio/index.html'),'utf8'),/href="\.\.\/"/);
+  assert.equal((await readdir(path.join(root,'_site/studio'))).includes('qa.js'),false);
+  assert.equal((await readdir(path.join(root,'_site/studio'))).includes('qa.html'),false);
+  assert.match(await readFile(path.join(root,'_site/studio/vendor/soundtouch-2.1.1/LICENSE'),'utf8'),/MIT/);
+  await readFile(path.join(root,'_site/.nojekyll'));
+});
+test('Builder fails on missing imports rather than silently shipping a broken DJ UI',async t=>{
+  const {root,app}=await fixture(t);
+  await writeFile(path.join(app,'app.js'),"import './missing.js';");
+  await assert.rejects(()=>buildPages({repoRoot:root}),/Missing imported asset/);
+});
+test('Builder refuses to write outside the project or into source',async t=>{
+  const {root}=await fixture(t);
+  await assert.rejects(()=>buildPages({repoRoot:root,outDir:path.dirname(root)}),/Publish output/);
+  await assert.rejects(()=>buildPages({repoRoot:root,outDir:path.join(root,'site','danger')}),/Publish output/);
+});
+test('Builder rejects symbolic links in web assets before publication',async t=>{
+  const {root,app}=await fixture(t);
+  try{await symlink(path.join(app,'app.js'),path.join(app,'other.js'));}
+  catch(error){if(['EPERM','EACCES','ENOTSUP'].includes(error.code))return;throw error;}
+  await assert.rejects(()=>buildPages({repoRoot:root}),/symbolic links/);
+});

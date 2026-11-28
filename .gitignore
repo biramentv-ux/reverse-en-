@@ -5,3 +5,6 @@ output/
 
 # Native audio development build products
 apps/vector-dj/native/build/
+
+# GitHub Pages generated output
+_site/
