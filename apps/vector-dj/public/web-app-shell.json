@@ -40,6 +40,8 @@
     "sampler-ui.js",
     "sampler.js",
     "session-recovery.js",
+    "stem-stage-ui.js",
+    "stem-stage.js",
     "style.css",
     "sync-schedule.js",
     "vector.css",
