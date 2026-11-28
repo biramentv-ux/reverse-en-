@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v4';
+const VERSION = 'vector-studio-shell-v5';
 const CACHEABLE_FILES = new Set([
   "app.js",
   "audio-decode.js",
@@ -49,6 +49,7 @@ const CACHEABLE_FILES = new Set([
   "vendor/soundtouch-2.1.1/orbit-pitch-processor.js",
   "vendor/soundtouch-2.1.1/soundtouch-processor.js",
   "web-app-shell.json",
+  "web-device-check.js",
   "web-pwa.css",
   "web-pwa.js"
 ]);
