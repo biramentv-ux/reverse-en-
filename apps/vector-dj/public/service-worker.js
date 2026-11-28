@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v1';
+const VERSION = 'vector-studio-shell-v2';
 const CACHEABLE_FILES = new Set([
   "app.js",
   "audio-decode.js",
@@ -14,6 +14,8 @@ const CACHEABLE_FILES = new Set([
   "effects.js",
   "engine.js",
   "fourdeck.css",
+  "full-backup-ui.js",
+  "full-backup.js",
   "harmonic-key.js",
   "hot-loops.js",
   "icon-192.png",

@@ -14,6 +14,8 @@
     "effects.js",
     "engine.js",
     "fourdeck.css",
+    "full-backup-ui.js",
+    "full-backup.js",
     "harmonic-key.js",
     "hot-loops.js",
     "icon-192.png",
