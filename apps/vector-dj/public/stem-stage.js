@@ -81,11 +81,13 @@ export class StemStage{
     }
     this.sources=created;
     this.playing=true;this.started=when;
+    let finished=0;
     created.forEach(source=>{
       source.onended=()=>{
         source.disconnect();
         if(!this.playing||this.sources!==created)return;
-        if(created.every(s=>s.playbackState==='finished'||s===source)){
+        finished++;
+        if(finished===4){
           this.playing=false;this.offset=duration;this.sources=[];
         }
       };
