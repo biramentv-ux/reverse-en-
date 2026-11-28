@@ -329,24 +329,42 @@ async function main(){
       let loaded=devtools.waitForEvent('Page.loadEventFired',30000);
       await devtools.send('Page.reload',{ignoreCache:true});
       await loaded;
-      await eventually(async()=>devtools.evaluate(async function(){
-        return document.readyState==='complete'&&
-          document.querySelectorAll('.deck .play').length===4&&
-          document.querySelectorAll('#tracks tr').length>=3&&
-          navigator.serviceWorker.controller!==null;
-      }),30000);
+      let onlineObserved=null;
+      await eventually(async()=>{
+        const state=await devtools.evaluate(async function(){
+          return {ready:document.readyState,decks:document.querySelectorAll('.deck .play').length,
+            tracks:document.querySelectorAll('#tracks tr').length,
+            controlled:!!navigator.serviceWorker?.controller,
+            url:location.href};
+        });
+        onlineObserved=state;
+        return state.ready==='complete'&&state.decks===4&&state.tracks>=3&&state.controlled;
+      },15000).catch(error=>{
+        throw Error('Online activation before offline test failed: '+error.message+
+          '; last state '+JSON.stringify(onlineObserved));
+      });
       await devtools.send('Network.emulateNetworkConditions',
         {offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
       try{
         loaded=devtools.waitForEvent('Page.loadEventFired',30000);
         await devtools.send('Page.reload',{ignoreCache:false});
         await loaded;
-        return eventually(async()=>devtools.evaluate(async function(){
-          return document.readyState==='complete'&&
-            document.querySelectorAll('.deck .play').length===4&&
-            document.querySelectorAll('#tracks tr').length>=3&&
-            navigator.serviceWorker.controller!==null;
-        }),30000);
+        let observed=null;
+        return eventually(async()=>{
+          const state=await devtools.evaluate(async function(){
+            const entry=document.documentElement;
+            return {ready:document.readyState,decks:document.querySelectorAll('.deck .play').length,
+              tracks:document.querySelectorAll('#tracks tr').length,
+              controlled:!!navigator.serviceWorker?.controller,
+              url:location.href,text:entry?.textContent?.slice(0,180)};
+          });
+          observed=state;
+          return state.ready==='complete'&&state.decks===4&&state.tracks>=3&&
+            state.controlled?state:null;
+        },15000).catch(error=>{
+          throw Error('Offline reload failed: '+error.message+
+            '; last state '+JSON.stringify(observed));
+        });
       }finally{
         await devtools.send('Network.emulateNetworkConditions',
           {offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
