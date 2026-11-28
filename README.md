@@ -1,4 +1,4 @@
-> 📚 **Документация:** [DyrakArmySTUDIO Wiki (Markdown)](wiki/Home.md) · [Съдържание](wiki/_Sidebar.md) · [Публикуване в GitHub Wiki](wiki/Wiki-Publishing.md). Истинският раздел Wiki трябва да се активира отделно в Settings; документацията вече се поддържа в `wiki/`.
+> 📚 **Документация:** [DyrakArmySTUDIO Wiki (Markdown)](wiki/Home.md) · [Съдържание](wiki/_Sidebar.md) · [Публикуване в GitHub Wiki](wiki/Wiki-Publishing.md). Wiki е отделно Git хранилище; 20-те подготвени страници са в `wiki/` и се публикуват отделно чрез `scripts/publish-wiki.ps1`.
 
 > **DyrakArmySTUDIO — официален сайт:** [dyrakarmy.eu](https://dyrakarmy.eu/) · [VECTOR DJ онлайн](https://dyrakarmy.eu/studio/) · [GitHub Pages настройка](docs/GITHUB_PAGES_BG.md). Домейнът трябва да бъде активиран в GitHub Pages и DNS, преди тези адреси да станат достъпни. Браузърната версия не включва нативни ASIO/Ghidra/REA услуги.
 

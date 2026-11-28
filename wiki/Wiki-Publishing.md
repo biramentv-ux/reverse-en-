@@ -4,7 +4,7 @@
 
 GitHub Wiki е **отделно Git хранилище**, не папка в `main`. Markdown файловете в `wiki/` са поддържан източник, който може да се импортира и проверява като код. Сайтът `dyrakarmy.eu` е **отделна GitHub Pages публикация**, не заменя Wiki.
 
-Към момента на създаване на тази документация API на GitHub връщаше `has_wiki: false` и `private: true`. Функцията Wiki трябва да бъде разрешена от собственик на репото, ако GitHub планът я предлага за частни хранилища. **Не променяй privacy на проекта автоматично.**
+При първоначалната проверка GitHub връщаше `has_wiki: false` и `private: true`. **При последната проверка API вече връща `has_wiki: true` и `private: false`**. Тази промяна не е направена от инструментите за документация. Наличието на `has_wiki: true` не потвърждава, че Markdown страниците от `wiki/` са публикувани в отделното Wiki Git хранилище. Ако настройките са променени отново, актуалният статус в Settings има предимство.
 
 ## Първоначална активация
 
@@ -36,3 +36,14 @@ git push
 - При следващи промени първо обновявай `wiki/`, после синхронизирай отделното Wiki repo.
 
 Официална документация: [Adding or editing wiki pages](https://docs.github.com/en/communities/documenting-your-project-with-wikis/adding-or-editing-wiki-pages).
+
+## По-бърза безопасна синхронизация
+
+След като GitHub Wiki е включена и е създадена начална `Home` страница, от основното репо на Windows изпълни:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/publish-wiki.ps1 -DryRun
+powershell -ExecutionPolicy Bypass -File scripts/publish-wiki.ps1
+```
+
+Скриптът клонира съществуващата GitHub Wiki във временна директория, копира само `wiki/*.md`, показва промените и публикува с обикновен `git push`. Не изтрива други Wiki страници, не използва force-push и не записва токени в кода. Нужна е Git автентикация с права за запис. **Тази команда не е изпълнявана на отдалечената Windows машина**, която в момента е офлайн.
