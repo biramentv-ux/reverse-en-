@@ -524,7 +524,7 @@ restoreSessionButton.onclick=action(async()=>{
         if(decks[i].track!==track)throw new Error('Track could not be loaded');
         const audio=engine.decks[i],root=decks[i].root,controls=saved.controls;
         // Key lock is changed only while paused and before tempo is applied.
-        if(saved.keyLocked&&!audio.keyLocked)await audio.setKeyLock(true);
+        if(audio.keyLocked!==saved.keyLocked)await audio.setKeyLock(saved.keyLocked);
         $('.key-lock',root).classList.toggle('active',audio.keyLocked);
         $('.key-lock',root).setAttribute('aria-pressed',String(audio.keyLocked));
         setTempo(i,(saved.rate-1)*100);
