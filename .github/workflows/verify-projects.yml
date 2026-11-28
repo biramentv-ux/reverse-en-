@@ -54,6 +54,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vector-js-coverage
-          path: apps/vector-dj/coverage/
+          path: apps/vector-dj/output/coverage/
           if-no-files-found: warn
           retention-days: 14
