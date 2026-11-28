@@ -4,7 +4,7 @@ const modules=new WeakMap();
 export async function registerPitch(context){
   if(context.sampleRate!==48000)throw new Error('Key lock currently requires a 48 kHz audio context.');
   if(!context.audioWorklet)throw new Error('Key lock needs AudioWorklet support. Try current Chrome.');
-  if(!modules.has(context))modules.set(context,context.audioWorklet.addModule('/vendor/soundtouch-2.1.1/orbit-pitch-processor.js').catch(error=>{modules.delete(context);throw error;}));
+  if(!modules.has(context))modules.set(context,context.audioWorklet.addModule(new URL('./vendor/soundtouch-2.1.1/orbit-pitch-processor.js', import.meta.url).href).catch(error=>{modules.delete(context);throw error;}));
   await modules.get(context);
 }
 export function pitchLatency(rate){
