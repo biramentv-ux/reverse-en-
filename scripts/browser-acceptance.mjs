@@ -49,9 +49,12 @@ function staticServer(root){
 }
 class CDP {
   constructor(socket){
-    this.socket=socket;this.id=0;this.pending=new Map();this.exceptions=[];
+    this.socket=socket;this.id=0;this.pending=new Map();this.exceptions=[];this.waiters=new Map();
     socket.addEventListener('message',message=>{
       let data;try{data=JSON.parse(message.data);}catch{return;}
+      if(data.method&&this.waiters.has(data.method)){
+        for(const notify of [...this.waiters.get(data.method)])notify(data.params);
+      }
       if(data.method==='Runtime.exceptionThrown'){
         const x=data.params.exceptionDetails;
         this.exceptions.push(x.exception?.description||x.text||'Uncaught exception');
@@ -63,14 +66,30 @@ class CDP {
       }
     });
   }
-  async send(method,params={}){
+  send(method,params={}){
     const id=++this.id;
-    const task=new Promise((resolve,reject)=>this.pending.set(id,{resolve,reject}));
-    this.socket.send(JSON.stringify({id,method,params}));
-    return Promise.race([task,delay(40000).then(()=>{
-      if(this.pending.has(id)){this.pending.delete(id);throw Error('DevTools timed out: '+method);}
-      return new Promise(()=>{});
-    })]);
+    return new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>{
+        this.pending.delete(id);reject(Error('DevTools timed out: '+method));
+      },40000);
+      this.pending.set(id,{
+        resolve:value=>{clearTimeout(timeout);resolve(value);},
+        reject:error=>{clearTimeout(timeout);reject(error);}
+      });
+      this.socket.send(JSON.stringify({id,method,params}));
+    });
+  }
+  waitForEvent(name,timeoutMs=25000){
+    return new Promise((resolve,reject)=>{
+      let handlers=this.waiters.get(name);
+      if(!handlers){handlers=new Set();this.waiters.set(name,handlers);}
+      const cleanup=()=>{clearTimeout(timer);handlers.delete(handler);};
+      const handler=event=>{cleanup();resolve(event);};
+      const timer=setTimeout(()=>{
+        cleanup();reject(Error('DevTools event timed out: '+name));
+      },timeoutMs);
+      handlers.add(handler);
+    });
   }
   async evaluate(fn){
     const expression='('+fn.toString()+')()';
@@ -305,18 +324,29 @@ async function main(){
       }),45000);
     });
     await check(report,'offline reload from Service Worker without network',async()=>{
+      // CDP Page.reload returns before the new document finishes loading. Never
+      // disable the network before Page.loadEventFired for the ONLINE reload.
+      let loaded=devtools.waitForEvent('Page.loadEventFired',30000);
       await devtools.send('Page.reload',{ignoreCache:true});
+      await loaded;
       await eventually(async()=>devtools.evaluate(async function(){
-        return navigator.serviceWorker.controller!==null;
-      }),20000);
+        return document.readyState==='complete'&&
+          document.querySelectorAll('.deck .play').length===4&&
+          document.querySelectorAll('#tracks tr').length>=3&&
+          navigator.serviceWorker.controller!==null;
+      }),30000);
       await devtools.send('Network.emulateNetworkConditions',
         {offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
       try{
+        loaded=devtools.waitForEvent('Page.loadEventFired',30000);
         await devtools.send('Page.reload',{ignoreCache:false});
+        await loaded;
         return eventually(async()=>devtools.evaluate(async function(){
-          return document.querySelectorAll('.deck .play').length===4&&
-            document.querySelectorAll('#tracks tr').length>=3;
-        }),20000);
+          return document.readyState==='complete'&&
+            document.querySelectorAll('.deck .play').length===4&&
+            document.querySelectorAll('#tracks tr').length>=3&&
+            navigator.serviceWorker.controller!==null;
+        }),30000);
       }finally{
         await devtools.send('Network.emulateNetworkConditions',
           {offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
