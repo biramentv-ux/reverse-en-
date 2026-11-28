@@ -15,7 +15,10 @@
     "coverage:check": "c8 check-coverage --100 --per-file",
     "compare:bytes": "node scripts/compare-artifacts.mjs",
     "desktop": "electron .",
-    "pack:win": "node scripts/package-windows.mjs"
+    "pack:win": "node scripts/package-windows.mjs",
+    "qa:fourdeck": "electron scripts/four-deck-live-qa.cjs",
+    "qa:media": "node scripts/verify-mix-recording.mjs",
+    "qa:windows-integrity": "node scripts/verify-windows-package.mjs"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12",
