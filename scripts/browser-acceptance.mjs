@@ -324,10 +324,11 @@ async function main(){
       }),45000);
     });
     await check(report,'offline reload from Service Worker without network',async()=>{
-      // CDP Page.reload returns before the new document finishes loading. Never
-      // disable the network before Page.loadEventFired for the ONLINE reload.
+      // A hard reload (ignoreCache:true) explicitly bypasses Service Worker
+      // control in Chromium. Use a regular reload to test real PWA offline use.
+      // Wait for navigation completion BEFORE turning the network off.
       let loaded=devtools.waitForEvent('Page.loadEventFired',30000);
-      await devtools.send('Page.reload',{ignoreCache:true});
+      await devtools.send('Page.reload',{ignoreCache:false});
       await loaded;
       let onlineObserved=null;
       await eventually(async()=>{
