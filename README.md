@@ -78,3 +78,7 @@ VECTOR DJ включва browser install manifest, икони, Service Worker с
 ### AI separation, adaptive sync и реално измерим едночасов тест
 
 Уеб версията има [локална 4-stem ONNX inference в браузъра](apps/vector-dj/public/ai-stems-onnx.js), [WAV export на stems](apps/vector-dj/public/stem-wav-export.js), [адаптивен AUTO SYNC](apps/vector-dj/public/adaptive-sync.js) и [60-минутна Electron QA команда](apps/vector-dj/scripts/four-deck-soak.mjs), която проверява и AudioWorklet callback continuity. Не включва моделни тежести или музика. **Невронно разделяне с истински модел, безшевност и physical no-dropout статус не са потвърдени**. [Техническо ръководство](docs/AI_STEMS_SYNC_SOAK_BG.md).
+
+### Реална браузърна проверка: 13/13 PASS
+
+[GitHub Actions #46204113633](https://github.com/biramentv-ux/reverse-en-/actions/runs/46204113633) успешно проверява статичния VECTOR DJ пакет в истински Chromium: четири дека, Web Audio, WAV и IndexedDB, пълен архив/restore, четири stems, MediaRecorder WebM/Opus, офлайн PWA и офлайн възпроизвеждане на внесено локално аудио. [Сценарии, JSON отчет и ограничения](docs/WEB_BROWSER_ACCEPTANCE_BG.md). **Този успех не удостоверява 100% платформи или реални ASIO/MIDI/DVS устройства.** GitHub Pages трябва да се активира отделно от Settings → Pages.

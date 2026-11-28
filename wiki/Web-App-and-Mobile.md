@@ -30,3 +30,7 @@
 **AUTO SYNC** следи фазата на четири дека и прави корекции след промени на tempo, seek или loop. Може да се чуе преместване; seamless sync не е гарантиран. **60-min qa:soak** изпълнява реалния Electron playback и измерва цифрови аудиокадри, но на физическа машина още не е извършен.
 
 [Подробна документация](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/AI_STEMS_SYNC_SOAK_BG.md).
+
+## Реално потвърден Chromium acceptance
+
+[GitHub Actions #46204113633](https://github.com/biramentv-ux/reverse-en-/actions/runs/46204113633): **13/13 PASS** за истински четиридеков browser startup, WAV импорт и IndexedDB, audio backup/restore, четири stems, master WebM/Opus запис, PWA offline и възпроизвеждане на локалната песен след офлайн рестарт, плюс мобилен viewport 390 px. **Няма физически iPhone/Android/Safari или hardware ASIO/MIDI приемане.** Виж [пълната матрица](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/WEB_BROWSER_ACCEPTANCE_BG.md).
