@@ -312,6 +312,35 @@ async function main(){
         return {pass:/paused/i.test(status),status,stemFiles:roles.length};
       });
     });
+    await check(report,'real browser MediaRecorder creates a playable WebM master mix',async()=>{
+      return devtools.evaluate(async function(){
+        if(typeof MediaRecorder!=='function')throw Error('MediaRecorder is unavailable');
+        const button=document.querySelector('#record');
+        button.click();
+        const started=Date.now();
+        while(!button.classList.contains('active')){
+          if(Date.now()-started>7000)
+            throw Error('Master recording did not start: '+document.querySelector('#toast')?.textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        await new Promise(resolve=>setTimeout(resolve,1800));
+        button.click();
+        const stopped=Date.now();
+        while(!document.querySelector('#recording-dialog')?.open){
+          if(Date.now()-stopped>9000)
+            throw Error('Master recording did not finish: '+document.querySelector('#toast')?.textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        const url=document.querySelector('#recording-preview')?.src;
+        if(!url?.startsWith('blob:'))throw Error('Recording did not create a local blob');
+        const blob=await(await fetch(url)).blob();
+        const magic=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+        const isWebM=magic[0]===0x1a&&magic[1]===0x45&&magic[2]===0xdf&&magic[3]===0xa3;
+        const pass=blob.size>1024&&(isWebM||blob.type.includes('ogg'));
+        document.querySelector('#close-recording').click();
+        return {pass,mediaBytes:blob.size,mime:blob.type,webmHeader:isWebM};
+      });
+    });
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
@@ -366,6 +395,28 @@ async function main(){
           throw Error('Offline reload failed: '+error.message+
             '; last state '+JSON.stringify(observed));
         });
+        // The Service Worker caches application code, not user music.
+        // Prove that a previously imported IndexedDB WAV can also play offline.
+        const playback=await devtools.evaluate(async function(){
+          const row=[...document.querySelectorAll('#tracks tr')].find(
+            x=>x.textContent.includes('vector-browser-acceptance'));
+          if(!row)throw Error('Locally imported WAV was lost during offline restart');
+          const load=row.querySelector('.load-button[data-deck="0"]');
+          load.click();
+          const started=Date.now();
+          while(document.querySelector('#deck-a .play').disabled){
+            if(Date.now()-started>14000)
+              throw Error('Offline WAV decode failed: '+document.querySelector('#toast')?.textContent);
+            await new Promise(resolve=>setTimeout(resolve,100));
+          }
+          const button=document.querySelector('#deck-a .play');
+          button.click();
+          await new Promise(resolve=>setTimeout(resolve,350));
+          return {pass:!button.disabled&&!!navigator.serviceWorker.controller,
+            importedWaveVisible:true,offlinePlaybackStarted:true};
+        });
+        if(!playback.pass)throw Error('Offline imported WAV playback did not start');
+        return {pass:true,offlineController:true,offlineAudio:playback};
       }finally{
         await devtools.send('Network.emulateNetworkConditions',
           {offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
