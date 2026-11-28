@@ -38,3 +38,9 @@
 - Browser/Electron reported base and output latency can be inspected in VECTOR's Audio settings. Isolated diagnostics unit tests: **3/3 PASS**. These values are reported by the audio context and are not physical round-trip or ASIO measurements.
 - The REA/Ghidra preflight command `node scripts/rea-preflight.mjs` checks source revision, supported Node version and Ghidra installation. Isolated tests: **2/2 PASS**. REA/Ghidra MCP operational verification is still outstanding.
 - GitHub Actions jobs still fail before acquiring a runner or emitting test-step logs; comprehensive CI, Windows installer acceptance and physical controller/audio acceptance are **not verified**. The root and VECTOR runtime can be tested on an available Windows machine.
+
+## Потвърден GitHub Actions резултат — 2026-11-29
+
+След корекциите в локалния HTTP сървър, tempo UI и canonical path проверката, [workflow #46200257970](https://github.com/biramentv-ux/reverse-en-/actions/runs/46200257970) завърши **SUCCESS** за ORBIT/Linux, VECTOR/Linux и VECTOR/Windows. `npm run test:coverage` генерира и публикува реален отчет с **87,16% statements/lines**, **88,49% branches** и **87,05% functions** за VECTOR. Строгата проверка `npm run coverage:check` остава с изискване **100% per-file** и не се представя като премината. Пълният CI не означава 100% реална функционалност и не замества тест на iOS/Android/хардуер.
+
+Автоматичният `gh-pages` sync вече е успешен. GitHub API все още отчита `has_pages=false`: трябва независимо да се активира Pages source `gh-pages/(root)` и да се проверят custom domain, DNS и HTTPS. По-ранните бележки за runner без изпълнени стъпки са исторически и вече не описват последния CI статус.

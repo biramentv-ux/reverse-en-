@@ -40,7 +40,7 @@ npm.cmd run qa:fourdeck -- --wav "D:\Music\a.wav" --mp3 "D:\Music\b.mp3" --flac 
 
 ## GitHub Actions
 
-Репото съдържа `.github/workflows/verify-projects.yml`, но регистрирани изпълнения са приключвали **преди да получат runner**. Това не е успешна CI проверка. Провери [Actions](https://github.com/biramentv-ux/reverse-en-/actions), разрешенията и фактурирането.
+GitHub Actions вече изпълнява тестове: [успешен workflow #46200257970](https://github.com/biramentv-ux/reverse-en-/actions/runs/46200257970) с ORBIT/Linux, VECTOR/Linux и VECTOR/Windows. Реално измерено JavaScript покритие на VECTOR: **87,16% statements/lines**, **88,49% branches**, **87,05% functions**. Отчетът е наличен като artifact. Това **не е** 100% функционално покритие; строгият `npm run coverage:check` остава отделна цел.
 
 ## Definition of Done
 

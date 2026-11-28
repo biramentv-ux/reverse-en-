@@ -65,3 +65,7 @@ node --test tests/pages-domain.test.mjs
 **GitHub Actions блокер**: последният разгледан sync workflow https://github.com/biramentv-ux/reverse-en-/actions/runs/46197069327 има `runner_id=0`, празно име на runner и 0 steps. Той е прекъснат преди изпълнение на кода. Проверете пояснението в самия workflow, Settings → Actions → General, акаунт Settings → Billing and licensing (Usage/Budgets) и евентуално GitHub status. Причината не може да се установи само от резултата на API. Публикуването от `gh-pages` остава наличната алтернатива, докато runners не работят.
 
 **Ограничения:** нямаме достъп до DNS акаунта или до GitHub account-level Pages settings през текущата GitHub интеграция. Реални TLS и DNS проверки от тази среда не се изпълниха, затова не се твърди, че сайтът е live.
+
+## Актуален CI статус (2026-11-29)
+
+[GitHub Actions #46200257970](https://github.com/biramentv-ux/reverse-en-/actions/runs/46200257970) приключи **SUCCESS** за трите ORBIT/VECTOR тестови задачи, а GitHub Pages sync workflow вече изгражда успешно `gh-pages`. Предишният блокер с неизпълнени runner jobs е отстранен. Въпреки това GitHub API продължава да връща `has_pages=false`; изходният клон е готов, но публичният сайт **не е удостоверен като live**. За активиране на GitHub Pages и custom domain следвай горните ръчни стъпки.

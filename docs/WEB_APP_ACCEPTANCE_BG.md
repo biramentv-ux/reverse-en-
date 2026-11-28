@@ -69,3 +69,9 @@ npm.cmd test
 Готовият site bundle е в `_site/studio/`. Проверявай `manifest.webmanifest`, 192/512 PNG, Service Worker под правилния scope и всички 45 JS/CSS/assets. След локална проверка кодът се синхронизира към `gh-pages`; това не включва автоматично GitHub Pages в настройките на репото.
 
 Оставащата работа се следи в [Issue #1](https://github.com/biramentv-ux/reverse-en-/issues/1), а DNS/Pages активирането в [Issue #2](https://github.com/biramentv-ux/reverse-en-/issues/2).
+
+## Потвърден GitHub Actions резултат — 2026-11-29
+
+След корекциите в локалния HTTP сървър, tempo UI и canonical path проверката, [workflow #46200257970](https://github.com/biramentv-ux/reverse-en-/actions/runs/46200257970) завърши **SUCCESS** за ORBIT/Linux, VECTOR/Linux и VECTOR/Windows. `npm run test:coverage` генерира и публикува реален отчет с **87,16% statements/lines**, **88,49% branches** и **87,05% functions** за VECTOR. Строгата проверка `npm run coverage:check` остава с изискване **100% per-file** и не се представя като премината. Пълният CI не означава 100% реална функционалност и не замества тест на iOS/Android/хардуер.
+
+Автоматичният `gh-pages` sync вече е успешен. GitHub API все още отчита `has_pages=false`: трябва независимо да се активира Pages source `gh-pages/(root)` и да се проверят custom domain, DNS и HTTPS. По-ранните бележки за runner без изпълнени стъпки са исторически и вече не описват последния CI статус.
