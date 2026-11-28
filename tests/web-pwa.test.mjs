@@ -100,3 +100,17 @@ test('PWA storage UI presents unknown quota without claiming persistent safety',
   assert.match(await storageSummary({estimate:async()=>({usage:1024*1024,quota:2048*1024}),persisted:async()=>true}),/Persistent storage: granted/);
   assert.match(await storageSummary({estimate:async()=>{throw Error('denied');}}),/unavailable/);
 });
+
+test('Web browser feature report never equates API presence with certified hardware',async()=>{
+  const {browserCapabilities,browserCapabilityMessage}=await import('../apps/vector-dj/public/web-pwa.js');
+  const win={AudioContext:class {},File:class {},Blob:class {},MediaRecorder:class {},
+    indexedDB:{},HTMLMediaElement:class {},location:{protocol:'https:',hostname:'dyrakarmy.eu'}};
+  const nav={serviceWorker:{},storage:{persist:async()=>true}};
+  const result=browserCapabilities(win,nav);
+  assert.equal(result.webAudio,true);
+  assert.equal(result.localDatabase,true);
+  assert.equal(result.midi,false);
+  assert.equal(result.audioOutputSelection,false);
+  assert.equal(result.offline,true);
+  assert.match(browserCapabilityMessage(result),/not real hardware\/codec validation/);
+});
