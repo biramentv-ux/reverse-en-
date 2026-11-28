@@ -10,3 +10,7 @@
 [submodule "tools/emissary"]
 	path = tools/emissary
 	url = https://github.com/NationalSecurityAgency/emissary.git
+
+[submodule "tools/rea"]
+	path = tools/rea
+	url = https://github.com/morluto/rea.git

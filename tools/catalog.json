@@ -34,5 +34,15 @@
     "sourceDownloaded": true,
     "buildVerified": false,
     "workingTreeClean": true
+  },
+  {
+    "name": "REA",
+    "path": "tools/rea",
+    "source": "https://github.com/morluto/rea.git",
+    "commit": "295bdfaf73d4102928bd9043dc5f44d03fda9a86",
+    "sourceDownloaded": false,
+    "buildVerified": false,
+    "workingTreeClean": null,
+    "notes": "Git submodule pin. Check out with git submodule update --init -- tools/rea; REA runtime and Ghidra agent connection are not tested."
   }
 ]
