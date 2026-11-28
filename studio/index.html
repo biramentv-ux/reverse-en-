@@ -16,6 +16,33 @@
 <main>
 <div class="workspace-heading"><div><p class="eyebrow">PREPARE. PERFORM. MAKE IT YOURS.</p><h1>Your next set<span>.</span></h1></div><p class="privacy">Local files. Real audio.<br><span>Your music stays on this device.</span></p></div>
 <section class="console" aria-label="Four deck mixing console"><div id="deck-a" class="deck deck-a"></div><section class="mixer" aria-label="Four channel mixer"></section><div id="deck-b" class="deck deck-b"></div><div id="deck-c" class="deck deck-c"></div><div id="deck-d" class="deck deck-d"></div></section>
+<section class="stem-stage-panel" id="stem-stage" aria-labelledby="stem-heading"><div>
+  <p class="eyebrow">REAL-TIME 4-STEM MIXER / USER-SUPPLIED FILES</p>
+  <h2 id="stem-heading">Manual stem stage</h2>
+  <p>Select four pre-separated tracks. All four are aligned on one Web Audio clock and mixed into the master/recording bus. This does not run an AI stem-separation model.</p>
+  </div><div class="stem-strips">
+    <div class="stem-strip"><label for="stem-file-vocals">VOCALS</label><input id="stem-file-vocals" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose vocals stem">
+    <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="0" aria-label="vocals stem volume"></label>
+    <button type="button" data-stem-mute="0" aria-pressed="false">MUTE</button>
+    <button type="button" data-stem-solo="0" aria-pressed="false">SOLO</button></div>
+    <div class="stem-strip"><label for="stem-file-drums">DRUMS</label><input id="stem-file-drums" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose drums stem">
+    <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="1" aria-label="drums stem volume"></label>
+    <button type="button" data-stem-mute="1" aria-pressed="false">MUTE</button>
+    <button type="button" data-stem-solo="1" aria-pressed="false">SOLO</button></div>
+    <div class="stem-strip"><label for="stem-file-bass">BASS</label><input id="stem-file-bass" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose bass stem">
+    <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="2" aria-label="bass stem volume"></label>
+    <button type="button" data-stem-mute="2" aria-pressed="false">MUTE</button>
+    <button type="button" data-stem-solo="2" aria-pressed="false">SOLO</button></div>
+    <div class="stem-strip"><label for="stem-file-other">OTHER</label><input id="stem-file-other" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose other stem">
+    <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="3" aria-label="other stem volume"></label>
+    <button type="button" data-stem-mute="3" aria-pressed="false">MUTE</button>
+    <button type="button" data-stem-solo="3" aria-pressed="false">SOLO</button></div></div>
+  <div class="stem-transport"><button id="stem-load" class="import-button" type="button">Load four stems</button>
+    <button id="stem-play" type="button" disabled>▶ PLAY</button>
+    <button id="stem-pause" type="button" disabled>Ⅱ PAUSE</button>
+    <button id="stem-stop" type="button" disabled>■ STOP</button>
+    <p role="status" aria-live="polite" id="stem-status">No stems loaded. Use audio files you are authorised to process.</p>
+  </div></section>
 <section class="full-backup-panel" id="full-backup-tools" aria-labelledby="full-backup-heading">
   <div><p class="eyebrow">LOCAL DATA / PORTABLE ARCHIVE</p>
     <h2 id="full-backup-heading">Complete library backup</h2>
