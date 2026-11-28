@@ -187,6 +187,112 @@ async function main(){
           toast:document.querySelector('#toast')?.textContent||''};
       });
     },{optional:true});
+
+    await check(report,'import a real PCM WAV into IndexedDB from the browser',async()=>{
+      return devtools.evaluate(async function(){
+        const sampleRate=44100,frames=sampleRate*6,bytes=new ArrayBuffer(44+frames*4);
+        const view=new DataView(bytes);
+        function four(offset,value){for(let i=0;i<4;i++)view.setUint8(offset+i,value.charCodeAt(i));}
+        four(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);four(8,'WAVE');
+        four(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);
+        view.setUint16(22,2,true);view.setUint32(24,sampleRate,true);
+        view.setUint32(28,sampleRate*4,true);view.setUint16(32,4,true);
+        view.setUint16(34,16,true);four(36,'data');view.setUint32(40,frames*4,true);
+        for(let i=0;i<frames;i++){
+          const pulse=(i%22050)<500?Math.sin(i*.25)*.4:Math.sin(2*Math.PI*220*i/sampleRate)*.12;
+          const sample=Math.round(pulse*32767);
+          view.setInt16(44+i*4,sample,true);view.setInt16(46+i*4,sample,true);
+        }
+        const name='vector-browser-acceptance.wav';
+        const file=new File([bytes],name,{type:'audio/wav'});
+        const dt=new DataTransfer();dt.items.add(file);
+        const input=document.querySelector('#file-input');
+        input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+        const started=Date.now();
+        while(true){
+          const row=[...document.querySelectorAll('#tracks tr')].find(x=>x.textContent.includes('vector-browser-acceptance'));
+          if(row){
+            const db=await new Promise((resolve,reject)=>{
+              const req=indexedDB.open('vector-dj',1);
+              req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+            });
+            const rows=await new Promise((resolve,reject)=>{
+              const req=db.transaction('tracks','readonly').objectStore('tracks').getAll();
+              req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+            });db.close();
+            const saved=rows.find(x=>x.title==='vector-browser-acceptance');
+            if(saved?.blob?.size===bytes.byteLength)
+              return {pass:true,filesInIndexedDB:rows.length,savedAudioBytes:saved.blob.size,
+                originalAudioBytes:bytes.byteLength,trackId:saved.id};
+          }
+          if(Date.now()-started>27000)
+            throw Error('WAV import or IndexedDB persist failed: '+document.querySelector('#toast')?.textContent);
+          await new Promise(resolve=>setTimeout(resolve,130));
+        }
+      });
+    });
+    await check(report,'full binary audio archive restores into a second real IndexedDB',async()=>{
+      return devtools.evaluate(async function(){
+        const {createFullBackup,restoreFullBackup}=await import('./full-backup.js');
+        function open(name){return new Promise((resolve,reject)=>{
+          const r=indexedDB.open(name,1);
+          r.onupgradeneeded=()=>r.result.createObjectStore('tracks',{keyPath:'id'});
+          r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+        });}
+        const from=await open('vector-dj');
+        const archive=await createFullBackup(from,localStorage);
+        from.close();
+        if(archive.trackCount<1||archive.audioBytes<100000)throw Error('Archive missing real audio');
+        const name='vector-acceptance-restore-'+crypto.randomUUID();
+        const target=await open(name),values=new Map();
+        const temporaryStorage={getItem:key=>values.get(key)??null,
+          setItem:(key,value)=>values.set(key,String(value)),
+          removeItem:key=>values.delete(key)};
+        const result=await restoreFullBackup(target,temporaryStorage,archive.file);
+        const restored=await new Promise((resolve,reject)=>{
+          const q=target.transaction('tracks','readonly').objectStore('tracks').getAll();
+          q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);
+        });
+        target.close();indexedDB.deleteDatabase(name);
+        return {pass:result.trackCount===archive.trackCount&&
+          result.audioBytes===archive.audioBytes&&restored.some(x=>x.blob?.size>100000),
+          archivedTracks:archive.trackCount,archiveBytes:archive.file.size,
+          restoredAudioBytes:result.audioBytes,restoredTracks:restored.length};
+      });
+    });
+    await check(report,'four stem files decode and play through the real Web Audio mixer',async()=>{
+      return devtools.evaluate(async function(){
+        const db=await new Promise((resolve,reject)=>{
+          const r=indexedDB.open('vector-dj',1);
+          r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+        });
+        const tracks=await new Promise((resolve,reject)=>{
+          const q=db.transaction('tracks','readonly').objectStore('tracks').getAll();
+          q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);
+        });db.close();
+        const source=tracks.find(item=>item.blob?.size>100000);
+        if(!source)throw Error('No real audio to load into stem mixer');
+        const roles=['vocals','drums','bass','other'];
+        for(const role of roles){
+          const dt=new DataTransfer();
+          dt.items.add(new File([source.blob],role+'.wav',{type:'audio/wav'}));
+          const element=document.querySelector('#stem-file-'+role);
+          element.files=dt.files;
+        }
+        document.querySelector('#stem-load').click();
+        const started=Date.now();
+        while(document.querySelector('#stem-play').disabled){
+          if(Date.now()-started>16000)throw Error('Four-stem decode failed: '+document.querySelector('#stem-status').textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        document.querySelector('#stem-play').click();
+        await new Promise(resolve=>setTimeout(resolve,300));
+        document.querySelector('#stem-pause').click();
+        await new Promise(resolve=>setTimeout(resolve,120));
+        const status=document.querySelector('#stem-status').textContent;
+        return {pass:/paused/i.test(status),status,stemFiles:roles.length};
+      });
+    });
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
