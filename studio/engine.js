@@ -1,6 +1,6 @@
 import { positionAt } from './dsp.js';
 import { beatLoop, syncPlan, trackGrid } from './beatgrid.js';
-import { planTempoFollow } from './sync-schedule.js';
+import { planTempoFollow, planFourDeckAlignment } from './sync-schedule.js';
 import {registerPitch,paddedPitchBuffer,pitchNode,pitchLatency,PITCH_PREROLL,PITCH_PREFIX} from './pitch.js';
 import {DeckEffects,echoSeconds} from './effects.js';
 import {Sampler} from './sampler.js';
@@ -120,6 +120,42 @@ export class AudioEngine {
     for(const link of links)this.stopTempoFollow(link.follower);
     for(const link of links)this.onTempoFollowStopped?.(link,deck);
   }
+  syncBatch(followers,leaderGrid,leaderIndex) {
+    if(!this.ctx||!Array.isArray(followers)||!Number.isInteger(leaderIndex))
+      throw new Error('Start audio and select a valid sync leader.');
+    const master=this.decks[leaderIndex];
+    if(!master?.buffer||!master.playing)
+      throw new Error('Play a loaded sync leader before aligning all decks.');
+    if(!followers.length||followers.length>3)
+      throw new Error('Select one to three loaded follower decks.');
+    const maxPreroll=followers.some(({index})=>this.decks[index]?.keyLocked)?PITCH_PREROLL:0;
+    const when=Math.ceil(Math.max(this.ctx.currentTime+.035+maxPreroll,master.started+.035)*
+      this.ctx.sampleRate)/this.ctx.sampleRate;
+    if(!master.loop&&master.positionAtTime(when)>=master.buffer.duration-.001)
+      throw new Error('The sync leader is ending.');
+    const states=followers.map(({index,grid})=>{
+      const deck=this.decks[index];
+      if(!deck?.buffer||!grid)throw new Error('Load each follower audio and beatgrid.');
+      return {index,track:grid,position:deck.positionAtTime(when),
+        duration:deck.buffer.duration,loop:deck.loop};
+    });
+    const plans=planFourDeckAlignment({
+      leader:{index:leaderIndex,track:leaderGrid,playing:master.playing,
+        position:master.positionAtTime(when),rate:master.rateAtTime(when)},
+      followers:states,when
+    });
+    // Nothing has been rescheduled until this point. Every follower starts
+    // on the same future sample-clock timestamp.
+    for(const plan of plans){
+      const deck=this.decks[plan.index];
+      deck.pause(when);
+      deck.offset=plan.position;
+      deck.rate=plan.rate;
+      deck.play(when);
+    }
+    return {when,plans};
+  }
+
   syncTo(index, followerGrid, masterGrid,masterIndex=index===0?1:0) {
     if(index===masterIndex)throw new Error('Choose a different sync leader for this deck.');
     const follower = this.decks[index], master = this.decks[masterIndex];
