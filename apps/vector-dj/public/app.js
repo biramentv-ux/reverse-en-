@@ -18,6 +18,7 @@ import {SessionRecovery,captureSession} from './session-recovery.js';
 import {mountFullBackup} from './full-backup-ui.js';
 import {mountStemStage} from './stem-stage-ui.js';
 import {StreamingRecorderSink} from './record-to-file.js';
+import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -54,6 +55,32 @@ $('#sync-all').onclick=action(async()=>{
     ' following supported tempo markers; '+limited+
     ' aligned only (keylock/loops or unsupported grid). Re-align after transport changes.');
 });
+const autoSyncStatus=$('#auto-sync-status'),autoSyncButton=$('#auto-sync');
+const autoSync=new AdaptiveSyncSupervisor({
+  engine,getTracks:()=>decks,
+  getLeaderIndex:()=>decks.findIndex(d=>d.id===$('#sync-master').value),
+  onUpdate:event=>{
+    autoSyncStatus.textContent=event.error?
+      'Adaptive sync paused a correction: '+event.error:
+      'AUTO SYNC: '+event.corrected+' follower(s) realigned; max phase drift '+
+      event.maximumDetectedPhaseMs.toFixed(1)+' ms. Not gapless or hardware-certified.';
+  }
+});
+autoSyncButton.onclick=action(async()=>{
+  if(autoSync.enabled){
+    autoSync.stop();autoSyncButton.textContent='AUTO SYNC OFF';
+    autoSyncButton.setAttribute('aria-pressed','false');
+    autoSyncStatus.textContent='Adaptive sync off.';return;
+  }
+  const leaderIndex=decks.findIndex(d=>d.id===$('#sync-master').value);
+  if(!engine.decks[leaderIndex]?.playing)
+    throw new Error('Play the chosen sync leader before starting adaptive sync.');
+  autoSync.start();autoSyncButton.textContent='AUTO SYNC ON';
+  autoSyncButton.setAttribute('aria-pressed','true');
+  autoSyncStatus.textContent='Monitoring beat phase every 250 ms. Corrections may seek or reschedule a deck.';
+});
+window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
+window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
 let samplerUI=null,crateUI=null,rekordboxUI=null;
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
