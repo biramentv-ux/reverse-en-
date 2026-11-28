@@ -1,9 +1,8 @@
 // Export already-decoded local stem buffers as 16-bit stereo PCM WAV.
 // No network, no codec or cloud dependencies.
-const MAX_FRAMES=44100*120;
 export function encodeStemWav(buffer){
   if(!buffer||buffer.numberOfChannels!==2||!Number.isInteger(buffer.length)||
-     buffer.length<1||buffer.length>MAX_FRAMES||
+     buffer.length<1||buffer.length>buffer.sampleRate*120||
      !Number.isInteger(buffer.sampleRate)||buffer.sampleRate<8000||buffer.sampleRate>192000)
     throw Error('Choose a stereo stem up to 120 seconds.');
   const frames=buffer.length,rate=buffer.sampleRate,bytes=frames*4;

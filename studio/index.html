@@ -47,7 +47,11 @@
   <div class="stem-transport"><button id="stem-load" class="import-button" type="button">Load four stems</button>
     <button id="stem-play" type="button" disabled>▶ PLAY</button>
     <button id="stem-pause" type="button" disabled>Ⅱ PAUSE</button>
-    <button id="stem-stop" type="button" disabled>■ STOP</button>
+    <button id="stem-stop" type="button" disabled>■ STOP</button><label for="stem-export-role">STEM
+    <select id="stem-export-role" aria-label="Stem to download">
+      <option value="0">Vocals</option><option value="1">Drums</option>
+      <option value="2">Bass</option><option value="3">Other</option>
+    </select></label><button id="stem-export-wav" type="button">Download stem WAV</button>
     <p role="status" aria-live="polite" id="stem-status">No stems loaded. Use audio files you are authorised to process.</p>
   </div></section>
 <section class="full-backup-panel" id="full-backup-tools" aria-labelledby="full-backup-heading">
