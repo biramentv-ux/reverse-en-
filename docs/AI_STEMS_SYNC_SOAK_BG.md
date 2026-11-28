@@ -34,12 +34,17 @@
 
 Файлове: `apps/vector-dj/scripts/four-deck-soak.mjs`, `four-deck-live-qa.cjs`, `verify-mix-recording.mjs`, `public/four-deck-live-qa.js`, `public/qa-clock-worklet.js`.
 
-**Нужно е** да работи Windows 11/друга desktop ОС с Node.js 20+, Electron, FFmpeg+FFprobe, наличен аудио изход и време за цял час. От `apps/vector-dj`:
+**Нужно е** да работи Windows 11/друга desktop ОС с Node.js 20+, Electron, FFmpeg+FFprobe, наличен аудио изход и време за цял час. Инсталирай Electron **от корена** и VECTOR зависимостите **от неговата папка**:
 
 ```powershell
+# от reverse-en-/
+npm.cmd ci
+cd apps/vector-dj
 npm.cmd ci --ignore-scripts
 npm.cmd run qa:soak -- --seconds 3600 --out "D:\QA\vector-one-hour"
 ```
+
+**Не използвай `--ignore-scripts` за първоначалното инсталиране на Electron от корена**, защото може да попречи на изтеглянето на неговия изпълним файл.
 
 `qa:soak` генерира четири **различни синтетични сигнала** с честоти 220, 330, 440 и 550 Hz, кодирани съответно в WAV, MP3, FLAC и AIFF, след което стартира реалния Electron `AudioEngine`, зарежда 4 дека, зацикля 30 s сигнала и **реално чака 3600 s**. Записва master във WebM/Opus и публикува:
 
