@@ -20,7 +20,14 @@
   <p class="eyebrow">REAL-TIME 4-STEM MIXER / USER-SUPPLIED FILES</p>
   <h2 id="stem-heading">Manual stem stage</h2>
   <p>Select four pre-separated tracks. All four are aligned on one Web Audio clock and mixed into the master/recording bus. This does not run an AI stem-separation model.</p>
-  </div><div class="stem-strips">
+  </div>
+  <details class="ai-stem-panel" id="ai-stem-panel"><summary>AI SEPARATION · ONNX / LOCAL</summary>
+    <p>Separate one original song into four stems locally using an authorised HTDemucs 4-stem ONNX model. The model remains on your device. The ONNX runtime is fetched from a pinned CDN on first use. No audio is uploaded.</p>
+    <label>Original audio (up to 120 seconds)<input type="file" id="ai-original-audio" accept="audio/*,.wav,.mp3,.flac,.aiff"></label>
+    <label>4-stem HTDemucs model (.onnx, supplied by you)<input type="file" id="ai-onnx-model" accept=".onnx,application/octet-stream"></label>
+    <button type="button" id="ai-separate" class="import-button">Separate locally with AI</button>
+    <p id="ai-separate-status" role="status" aria-live="polite">Requires a compatible 4-stem ONNX model and enough CPU/GPU memory. This does not download any model automatically.</p>
+  </details><div class="stem-strips">
     <div class="stem-strip"><label for="stem-file-vocals">VOCALS</label><input id="stem-file-vocals" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose vocals stem">
     <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="0" aria-label="vocals stem volume"></label>
     <button type="button" data-stem-mute="0" aria-pressed="false">MUTE</button>
