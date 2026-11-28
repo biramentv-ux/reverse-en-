@@ -1,0 +1,59 @@
+name: Verify ORBIT and VECTOR DJ
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: orbit
+            os: ubuntu-latest
+            directory: .
+            lockfile: package-lock.json
+          - name: vector
+            os: ubuntu-latest
+            directory: apps/vector-dj
+            lockfile: apps/vector-dj/package-lock.json
+          - name: vector
+            os: windows-latest
+            directory: apps/vector-dj
+            lockfile: apps/vector-dj/package-lock.json
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ${{ matrix.lockfile }}
+      - name: Install declared dependencies without postinstall execution
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run all checked-in Node unit/integration tests
+        run: npm test
+      - name: Collect vector coverage (measurement, not an unearned 100% claim)
+        if: matrix.name == 'vector' && matrix.os == 'ubuntu-latest'
+        run: npm run test:coverage
+      - name: Publish measured JS coverage for inspection
+        if: matrix.name == 'vector' && matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-js-coverage
+          path: apps/vector-dj/coverage/
+          if-no-files-found: warn
+          retention-days: 14
