@@ -26,6 +26,16 @@ export class StemStage{
        buffers.some(b=>b.sampleRate!==sampleRate||!Number.isInteger(b.length)||
          Math.abs(b.length-frames)>1||![1,2].includes(b.numberOfChannels)))
       throw Error('All four stems must have equal duration, sample rate and mono/stereo channels.');
+    return this.loadDecoded(buffers,{decodeMs:performance.now()-start});
+  }
+  loadDecoded(buffers,{decodeMs=0}={}){
+    if(this.playing)throw Error('Pause stem playback before replacing decoded stems.');
+    if(!Array.isArray(buffers)||buffers.length!==4)throw Error('Four decoded stem buffers required.');
+    const sampleRate=buffers[0]?.sampleRate,frames=buffers[0]?.length;
+    if(!Number.isInteger(frames)||!Number.isFinite(sampleRate)||sampleRate<8000||frames<sampleRate||
+       buffers.some(b=>b?.sampleRate!==sampleRate||!Number.isInteger(b.length)||
+         Math.abs(b.length-frames)>1||![1,2].includes(b.numberOfChannels)))
+      throw Error('Separated stems must share one audio sample clock and duration.');
     const created=!this.bus;
     if(created){
       this.bus=ctx.createGain();
@@ -35,7 +45,6 @@ export class StemStage{
       for(const node of this.nodes)node.connect(this.bus);
     }
     this.buffers=buffers;this.offset=0;this.applyLevels();
-    const decodeMs=performance.now()-start;
     const decodedBytes=buffers.reduce((n,b)=>n+b.length*b.numberOfChannels*4,0);
     return {seconds:frames/sampleRate,sampleRate,decodeMs,
       estimatedDecodedMiB:decodedBytes/1048576,roles:[...STEM_ROLES]};
