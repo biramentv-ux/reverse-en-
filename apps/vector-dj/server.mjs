@@ -30,6 +30,12 @@ export function createServer(assetRoot = root) {
     let relative;
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      // A request ending with '/' is a directory, not a private-path probe.
+      // Directory listing is never enabled, even for a known public folder.
+      if (pathname !== '/' && pathname.endsWith('/')) {
+        res.writeHead(404, securityHeaders).end('Not found');
+        return;
+      }
       relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
       // A second decode is intentionally not performed. Encoded path separators
       // and dot segments are not valid filename components in this server.

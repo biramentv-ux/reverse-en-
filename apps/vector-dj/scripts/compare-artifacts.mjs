@@ -63,6 +63,26 @@ export async function compareArtifacts(referencePath, candidatePath) {
     scope:'Only the supplied artifacts. This does not prove untested behavior or whole-application equivalence.'};
 }
 
+// Canonicalize a destination that may not exist yet. This catches Windows
+// junctions and symlinked ancestors before deciding if a report is inside
+// the reference or candidate artifact.
+async function canonicalReportPath(filename) {
+  const absolute=path.resolve(filename);
+  try {return await realpath(absolute);}
+  catch(error) {if(error?.code!=='ENOENT')throw error;}
+  let parent=path.dirname(absolute), suffix=[path.basename(absolute)];
+  while(true) {
+    try {return path.resolve(await realpath(parent),...suffix.reverse());}
+    catch(error) {
+      if(error?.code!=='ENOENT')throw error;
+      const next=path.dirname(parent);
+      if(next===parent)throw error;
+      suffix.push(path.basename(parent));
+      parent=next;
+    }
+  }
+}
+
 export async function runComparison(argv) {
   const args = new Map();
   for(let i=0;i<argv.length;i+=2) {
@@ -70,7 +90,7 @@ export async function runComparison(argv) {
     args.set(argv[i],argv[i+1]);
   }
   if(!args.get('--reference')||!args.get('--candidate')||!args.get('--report'))throw new Error('A reference, candidate and external report path are required.');
-  const report=path.resolve(args.get('--report'));
+  const report=await canonicalReportPath(args.get('--report'));
   for(const key of ['--reference','--candidate']) {
     const artifact=await realpath(args.get(key)),relative=path.relative(artifact,report);
     if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative)))throw new Error('Write the report outside both compared artifacts.');
