@@ -1,0 +1,33 @@
+# Аудио архитектура, Master/Cue и latency budget
+
+## Текуща реализация
+
+Браузърните издания използват **Web Audio API** (AudioContext, AudioBufferSource, DSP, AudioWorklet), стерео Master и Cue/PFL маршрути. VECTOR има UI бутон **Check audio engine**, който показва отчетените от браузъра `sampleRate`, `baseLatency` и `outputLatency`.
+
+Тези стойности **не са** физически измерена round-trip латентност, ASIO buffer размер, drift между устройства или сертификат за липса на dropout.
+
+## Нативна основа
+
+`apps/vector-dj/native/` реализира тестов C++20 SPSC стерео ring buffer с fixed capacity и deterministic offline backend. Кодът е полезен за изследване на callback безопасност и бъдеща WASAPI/ASIO интеграция, но **не е свързан с основния DJ runtime** и **не съдържа завършен WASAPI/ASIO backend**.
+
+## Предложени инженерни прагове
+
+| Показател | Цел за бъдещо приемане, не текущо измерване |
+| --- | --- |
+| Честота | 48 kHz |
+| Buffer | 256 frames, около 5.33 ms на буфер |
+| Round-trip p95 | До 12 ms, ако конкретната хардуерна конфигурация позволява |
+| Xruns/dropouts | 0 потвърдени при реален 60-минутен тест |
+| Master/Cue drift p95 | До 1 ms при общ clock или реална компенсация |
+
+Използвай физически loopback, външен запис и журнали на драйвера. `MediaRecorder` файл, който се декодира успешно, **не доказва** липса на кратки прекъсвания на аналоговия изход.
+
+## Форматни приемателни тестове
+
+```powershell
+cd apps/vector-dj
+npm.cmd run qa:native
+npm.cmd run qa:fourdeck -- --wav "D:\Music\a.wav" --mp3 "D:\Music\b.mp3" --flac "D:\Music\c.flac" --aiff "D:\Music\d.aiff" --seconds 3600 --out "D:\QA\vector"
+```
+
+Последната команда е test runner, **не потвърдено проведен 60-минутен сет**. Изисква Electron, FFmpeg/FFprobe и лицензно използвани локални файлове. Виж [QA](Testing-and-QA.md).
