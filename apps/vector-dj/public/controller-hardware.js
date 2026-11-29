@@ -341,7 +341,7 @@ export class HidButtonBridge {
 // This must be armed by the operator for the exact selected NI VID:PID.
 export const NI_NATIVE_HID_FORMAT='vector-ni-native-hid-controls-v1';
 const NI_HID_BUTTON_TARGET=
-  /^deck\\.[abcd]\\.(?:play|cue|sync|pfl|key|loop(?:Off|In|Out|1|2|4|8|16|32|64)|cue(?:[1-9]|1[0-6])|fx[123]\\.toggle|fxMixer\\.toggle|jump(?:Back|Forward)(?:4|16))$/;
+  /^deck\.[abcd]\.(?:play|cue|sync|pfl|key|loop(?:Off|In|Out|1|2|4|8|16|32|64)|cue(?:[1-9]|1[0-6])|fx[123]\.toggle|fxMixer\.toggle|jump(?:Back|Forward)(?:4|16))$/;
 const safeHidBit=row=>row&&Number.isInteger(row.reportId)&&row.reportId>=0&&row.reportId<=255&&
   Number.isInteger(row.byteOffset)&&row.byteOffset>=0&&row.byteOffset<64&&
   [1,2,4,8,16,32,64,128].includes(row.mask)&&typeof row.activeHigh==='boolean';
@@ -383,7 +383,7 @@ export function parseNiNativeHidProfile(text,device,targets){
     if(!row||!Number.isInteger(row.reportId)||row.reportId<0||row.reportId>255||
        !Number.isInteger(row.byteOffset)||row.byteOffset<0||row.byteOffset>62||
        !['little','big'].includes(row.endian)||
-       !/^native\\.deck\\.[abcd]\\.scratchSpeed$/.test(row.target)||
+       !/^native\.deck\.[abcd]\.scratchSpeed$/.test(row.target)||
        available.get(row.target)?.kind!=='continuous'||
        !Number.isInteger(row.ticksPerSecond)||row.ticksPerSecond<64||
        row.ticksPerSecond>200000||
