@@ -189,3 +189,145 @@ export class NativeInstrumentsHidProbe {
     }
   }
 }
+
+
+// Read-only, explicit user-consented WebHID diagnostics for Pioneer DJ and
+// AlphaTheta hardware. No vendor report parsing, MIDI/HID output or PRO DJ LINK
+// network transport. 0x2B73 is an AlphaTheta USB vendor ID; 0x08E4 covers
+// legacy Pioneer DJ Corporation models. Neither proves a specific product.
+export const ALPHATHETA_VENDOR_IDS=Object.freeze([0x2b73,0x08e4]);
+export const ALPHATHETA_HID_FORMAT='vector-alphatheta-hid-input-diagnostics';
+const MAX_REPORTS=128,MAX_BYTES=64;
+export class AlphaThetaHidProbe {
+  constructor({hid=globalThis.navigator?.hid,onRecord=()=>{}}={}){
+    this.hid=hid;this.onRecord=onRecord;this.device=null;
+    this.records=[];this.listener=null;this.epoch=0;
+  }
+  async connect(){
+    if(!this.hid?.requestDevice)throw Error('WebHID is unavailable: use a compatible secure desktop browser.');
+    if(this.device)throw Error('Disconnect the previous AlphaTheta device first.');
+    const generation=++this.epoch;
+    // requestDevice must only run inside a genuine user click handler.
+    const selected=await this.hid.requestDevice({
+      filters:ALPHATHETA_VENDOR_IDS.map(vendorId=>({vendorId}))
+    });
+    if(generation!==this.epoch||!Array.isArray(selected)||selected.length===0)return null;
+    const device=selected[0];
+    if(!ALPHATHETA_VENDOR_IDS.includes(device?.vendorId)||
+       !Number.isInteger(device?.productId)||
+       device.productId<0||device.productId>0xffff)
+      throw Error('Selected USB HID device does not match a supported vendor ID.');
+    await device.open();
+    if(generation!==this.epoch){await device.close();return null;}
+    this.device=device;this.records=[];
+    this.listener=event=>{
+      if(this.device!==device||this.records.length>=MAX_REPORTS)return;
+      const data=event?.data;
+      if(!data||!Number.isInteger(data.byteLength)||data.byteLength<=0)return;
+      if(!Number.isInteger(event.reportId)||event.reportId<0||event.reportId>255)return;
+      const length=Math.min(data.byteLength,MAX_BYTES),bytes=[];
+      for(let i=0;i<length;i++)bytes.push(data.getUint8(i));
+      const sample=Object.freeze({reportId:event.reportId,bytes,
+        truncated:data.byteLength>MAX_BYTES});
+      this.records.push(sample);
+      this.onRecord(sample,this.records.length);
+    };
+    device.addEventListener('inputreport',this.listener);
+    return Object.freeze({vendorId:device.vendorId,productId:device.productId,
+      name:String(device.productName||'Unknown Pioneer DJ / AlphaTheta device').slice(0,90),
+      verified:false,readOnly:true});
+  }
+  exportText(){
+    const device=this.device;
+    // Intentionally omit serial number, port path, labels, network IDs, timestamps.
+    return JSON.stringify({format:ALPHATHETA_HID_FORMAT,version:1,
+      readOnly:true,verified:false,protocolDecoded:false,
+      device:device?{
+        vendorId:device.vendorId,productId:device.productId,
+        productName:String(device.productName||'').slice(0,90)}:null,
+      evidence:'Raw input bytes require manual analysis on an authorized device; not manufacturer mapping or PRO DJ LINK integration.',
+      reports:this.records.slice(0,MAX_REPORTS)
+    },null,2);
+  }
+  async disconnect(){
+    ++this.epoch;
+    const device=this.device;
+    this.device=null;
+    if(device){
+      if(this.listener)device.removeEventListener('inputreport',this.listener);
+      this.listener=null;
+      if(device.opened)await device.close();
+    }
+  }
+}
+
+
+// Operator-calibrated HID input buttons. No manufacturer report offsets guessed.
+// Explicit consented USB input can invoke ONLY known transport/cue actions
+// after the operator loads a VID/PID-bound profile and separately arms it.
+export const HID_BUTTON_FORMAT='vector-hid-input-buttons-v1';
+const HID_BUTTON_TARGET=/^deck\.([abcd])\.(play|cue|sync|pfl|key|loopOff|loop(?:1|2|4|8|16|32|64)|cue(?:[1-9]|1[0-6]))$/;
+export function parseHidButtonProfile(json,device,targets){
+  if(typeof json!=='string'||json.length>16000)throw Error('HID input profile is invalid or oversized');
+  let data;try{data=JSON.parse(json);}catch{throw Error('HID input profile is not valid JSON');}
+  if(data?.format!==HID_BUTTON_FORMAT||data.version!==1||
+     !ALPHATHETA_VENDOR_IDS.includes(data.vendorId)||
+     data.vendorId!==device?.vendorId||data.productId!==device?.productId||
+     !Array.isArray(data.routes)||data.routes.length<1||data.routes.length>32)
+    throw Error('HID profile must match a chosen, authorized AlphaTheta/Pioneer USB device and contain 1–32 routes');
+  const available=new Map(targets.map(x=>[x.id,x])),inputKeys=new Set(),targetIds=new Set();
+  return Object.freeze(data.routes.map(row=>{
+    if(!row||typeof row!=='object'||
+       !Number.isInteger(row.reportId)||row.reportId<0||row.reportId>255||
+       !Number.isInteger(row.byteOffset)||row.byteOffset<0||row.byteOffset>=64||
+       ![1,2,4,8,16,32,64,128].includes(row.mask)||
+       typeof row.activeHigh!=='boolean'||
+       !HID_BUTTON_TARGET.test(row.target)||available.get(row.target)?.kind!=='button')
+      throw Error('Unsafe HID input route: only verified report bits and deck buttons are allowed');
+    const key=[row.reportId,row.byteOffset,row.mask].join(':');
+    if(inputKeys.has(key)||targetIds.has(row.target))throw Error('Duplicate HID source bit or deck action');
+    inputKeys.add(key);targetIds.add(row.target);
+    return Object.freeze({reportId:row.reportId,byteOffset:row.byteOffset,mask:row.mask,
+      activeHigh:row.activeHigh,target:row.target});
+  }));
+}
+export class HidButtonBridge {
+  constructor({targets,clock=()=>Date.now()}={}){
+    this.targets=new Map((targets||[]).map(x=>[x.id,x]));
+    this.clock=clock;this.routes=[];this.values=new Map();this.armed=false;
+    this.device=null;this.actionCount=0;this.windowStart=0;
+  }
+  arm(json,device){
+    this.disarm();
+    const routes=parseHidButtonProfile(json,device,[...this.targets.values()]);
+    this.routes=routes;this.device={vendorId:device.vendorId,productId:device.productId};
+    this.armed=true;this.windowStart=this.clock();this.actionCount=0;
+    return routes.length;
+  }
+  handle(record){
+    if(!this.armed||!record||!Array.isArray(record.bytes))return 0;
+    let applied=0,now=this.clock();
+    if(now-this.windowStart>=1000){this.windowStart=now;this.actionCount=0;}
+    for(const [index,route] of this.routes.entries()){
+      if(route.reportId!==record.reportId||route.byteOffset>=record.bytes.length)continue;
+      const value=record.bytes[route.byteOffset];
+      if(!Number.isInteger(value)||value<0||value>255)continue;
+      const pressed=Boolean(value&route.mask)===route.activeHigh;
+      const prior=this.values.get(index);
+      this.values.set(index,pressed);
+      if(prior===undefined||prior===pressed)continue; // first sample only calibrates.
+      const target=this.targets.get(route.target),key='hid:'+index;
+      if(!target)continue;
+      if(!pressed){if(prior)target.release?.(key);continue;}
+      if(this.actionCount>=20||target.available&&!target.available())continue;
+      target.run(key);this.actionCount++;applied++;
+    }
+    return applied;
+  }
+  disarm(){
+    for(const [index,down] of this.values)if(down){
+      this.targets.get(this.routes[index]?.target)?.release?.('hid:'+index);
+    }
+    this.armed=false;this.routes=[];this.values.clear();this.device=null;
+  }
+}
