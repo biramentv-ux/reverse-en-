@@ -63,9 +63,9 @@ export function executeRemoteCommand(input,doc=document,win=window){
   if(c.action==='hotcue'){press(doc,root+'.pad[data-cue="'+c.value+'"]');return;}
   if(c.action==='loop'){press(doc,root+'.loop-button[data-beats="'+c.value+'"]');return;}
   if(c.action==='beat-jump'){press(doc,root+'.beat-jump[data-jump-beats="'+c.value+'"]');return;}
-  const input=c.action==='echo'?root+'.fx-echo':c.action==='room'?root+'.fx-room':
+  const selector=c.action==='echo'?root+'.fx-echo':c.action==='room'?root+'.fx-room':
     c.action==='tempo'?root+'.tempo':'#'+c.action+'-'+c.deck;
-  set(doc,input,c.value);
+  set(doc,selector,c.value);
 }
 export function remoteSnapshot(doc=document){
   const val=s=>{const n=Number(doc.querySelector(s)?.value);return Number.isFinite(n)?n:0;};
