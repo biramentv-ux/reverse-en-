@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {niHardwareCatalog,HARDWARE_GATES,HARDWARE_QA_FORMAT,
   NiHardwareQaStore,validateHardwareObservation,previewNativeFeedback}
-  from '../public/ni-hardware-qa.js';
+  from '../public/ni-hardware-acceptance.js';
 import {domFixture,tick} from './helpers/dom.mjs';
 import {mountTraktorMappingPacks} from '../public/traktor-mapping-ui.js';
 import {mountControllerHardware} from '../public/controller-hardware-ui.js';
