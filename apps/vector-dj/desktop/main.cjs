@@ -151,8 +151,10 @@ else{
     // AFTER the Electron preload is available, without touching web/PWA HTML,
     // offline service-worker manifests, or production browser cache.
     if(nativeAudio.isAvailable()){
-      await contents.insertCSS(fs.readFileSync(path.join(__dirname,'..','public','native-controls.css'),'utf8'));
-      await contents.executeJavaScript("import('/native-controls-ui.js')",true);
+      try {
+        await contents.insertCSS(fs.readFileSync(path.join(__dirname,'..','public','native-controls.css'),'utf8'));
+        await contents.executeJavaScript("import('/native-controls-ui.js').then(()=>true)",true);
+      }catch(error){note('native-control-panel-unavailable',{message:error.message});}
     }
   }).catch(error=>{note('startup-failed',{message:error.message});dialog.showErrorBox('VECTOR could not start',error.code==='EADDRINUSE'?'Local port 4319 is already in use. Close the other application using it, then start VECTOR again.':error.message);app.quit();});
   app.on('window-all-closed',()=>app.quit());
