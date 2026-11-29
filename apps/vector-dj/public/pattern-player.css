@@ -1,0 +1,31 @@
+/* Functional original VECTOR pattern interface. No NI brand assets. */
+.traktor-pattern-player{margin:16px auto 20px;padding:16px 24px;max-width:1660px;background:#111820;border:1px solid #354553;border-radius:5px;color:#dbe8f5}
+.pattern-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:1px solid #2d3a49;padding-bottom:10px}
+.pattern-header h2{margin:0;font:700 17px OrbitText,Arial,sans-serif;letter-spacing:.8px}
+.pattern-header h2 small{font-size:10px;letter-spacing:1px;color:#5faef4}
+.pattern-header>span{font:10px OrbitText,Arial,sans-serif;color:#93aeca}
+.pattern-note{color:#9fb0c3;max-width:1250px;line-height:1.55;font-size:11px;margin:10px 0}
+.pattern-master{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:10px;background:#0b1118;border:1px solid #263746;margin-bottom:12px}
+.pattern-master label,.pattern-controls label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:10px OrbitText,Arial,sans-serif;color:#b4c9da}
+.pattern-master select,.pattern-master input,.pattern-controls select{background:#0f1925;color:#e6f2ff;border:1px solid #40536a;border-radius:2px;padding:6px;font-size:11px}
+.pattern-master input{width:80px}.pattern-master button,.pattern-unit button{font:10px OrbitText,Arial,sans-serif;padding:6px;color:#c4deed;border:1px solid #425771;background:#172231}
+#pattern-status{font:10px Consolas,monospace;color:#91c6f9;min-width:100%;padding-top:2px}
+.pattern-units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pattern-unit{background:#151e29;border:1px solid #35485e;border-radius:3px;padding:11px;min-width:0}
+.pattern-unit header{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-bottom:9px}
+.pattern-unit header strong{font-size:11px;color:#e9f4ff}
+.pattern-unit header output{font:10px Consolas,monospace;color:#7fbbe7;margin-left:auto}
+.pattern-unit .pattern-play[aria-pressed="true"]{background:#1e664f;border-color:#42c899;color:#e5fff1}
+.pattern-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.pattern-controls select{max-width:170px}
+.pattern-controls input[type=range]{accent-color:#419ae9;width:90px}
+.pattern-steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin-top:12px}
+.pattern-unit .pattern-step{height:32px;padding:2px 0;font-variant-numeric:tabular-nums;font-size:9px;touch-action:manipulation;border:1px solid #32465f;border-radius:2px}
+.pattern-unit .pattern-step.on{background:#225a87;border-color:#3c8dce;color:#e5f5ff}
+.pattern-unit .pattern-step.current{outline:2px solid #f5c35a;outline-offset:0;box-shadow:0 0 7px #f3be5166}
+.pattern-unit .pattern-step.on.current{background:#539bd3;color:#071622}
+body[data-dj-skin="traktor"] .traktor-pattern-player{border-color:#5f5a45}
+body[data-dj-skin="traktor"] .pattern-unit .pattern-step.on{background:#866127;border-color:#e5b354}
+body[data-dj-skin="rekordbox"] .traktor-pattern-player{background:#121820;border-color:#32445b}
+@media(max-width:1200px){.traktor-pattern-player{margin:10px 18px;padding:12px}.pattern-units{grid-template-columns:1fr}}
+@media(max-width:650px){.traktor-pattern-player{margin:10px 8px;padding:9px}.pattern-master{gap:7px}.pattern-controls{gap:7px}.pattern-steps{grid-template-columns:repeat(8,minmax(0,1fr))}.pattern-unit .pattern-step{height:38px}}
