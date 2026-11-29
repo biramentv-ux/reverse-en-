@@ -41,6 +41,6 @@ test('ORBIT files are in the strict offline allowlist with an updated worker rev
   for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(shell.files.includes(name));
   assert.equal(shell.files.includes('service-worker.js'),false);
   const worker=await read('service-worker.js');
-  assert.match(worker,/vector-studio-shell-v22/);
+  assert.match(worker,/vector-studio-shell-v23/);
   for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(worker.includes('"'+name+'"'));
 });
