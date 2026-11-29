@@ -14,7 +14,7 @@ const content=new Map([
   ['/studio/web-app-shell.json',JSON.stringify({version:1,files:[
     ...Array.from({length:91},(_,i)=>'asset'+i+'.js'),
     'app.js','engine.js','dvs-worklet.js','web-pwa.js',
-    'service-worker.js','manifest.webmanifest'
+    'manifest.webmanifest'
   ]})],
   ['/studio/manifest.webmanifest','{"start_url":"./","scope":"./"}']
 ]);
@@ -84,4 +84,22 @@ test('Static hosting config deploys generated _site only, preserving local permi
   const global=config.headers.find(x=>x.source==='/(.*)');
   assert.match(global.headers.find(h=>h.key==='Permissions-Policy').value,/microphone=\(self\)/);
   assert.match(global.headers.find(h=>h.key==='Permissions-Policy').value,/camera=\(\)/);
+});
+
+test('Public release checker accepts the real checked-in 98-asset PWA manifest',async()=>{
+  const actual=JSON.parse(await readFile(
+    new URL('../apps/vector-dj/public/web-app-shell.json',import.meta.url),'utf8'));
+  assert.equal(actual.files.length,98);
+  assert.equal(actual.files.includes('service-worker.js'),false,
+    'The worker updates itself and must not be cached inside its own offline shell');
+  const result=await checkPublicRelease('https://dj.example.com/',{
+    fetcher:uri=>{
+      if(new URL(uri).pathname==='/studio/web-app-shell.json')
+        return new Response(JSON.stringify(actual),{status:200,headers:{
+          'Content-Type':'application/json'}});
+      return fakeFetch(uri);
+    }
+  });
+  assert.equal(result.ok,true,JSON.stringify(result.errors));
+  assert.equal(result.failed,0);
 });
