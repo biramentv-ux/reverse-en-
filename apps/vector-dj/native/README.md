@@ -37,3 +37,8 @@ Electron-to-native engine IPC, production DSP use, ASIO, physical audio input ca
 No Steinberg ASIO SDK or proprietary model weights, timecodes, vendor binaries or logos are bundled. ASIO source and redistribution terms must be reviewed before any licensed integration.
 
 Read the acceptance matrix at docs/NATIVE_REALTIME_HARDWARE_20261129_BG.md.
+
+
+## Electron native WAV integration (PR #36)
+
+On Windows, File > Play 1-4 native WAV decks (WASAPI beta) starts up to four authorized, user-selected 48 kHz stereo WAV files through the C++ SPSC/realtime mixer and WASAPI Shared output. This is a separate opt-in Windows desktop playback path, not production scratch/transport parity. Read docs/ELECTRON_NATIVE_WASAPI_BG.md for verification gates and limitations.

@@ -4,6 +4,10 @@ on:
     paths:
       - 'apps/vector-dj/installer/**'
       - 'apps/vector-dj/scripts/build-installer.ps1'
+      - 'apps/vector-dj/desktop/**'
+      - 'apps/vector-dj/native/**'
+      - 'apps/vector-dj/scripts/package-windows.mjs'
+      - 'apps/vector-dj/tests/native-desktop-integration.test.mjs'
       - '.github/workflows/windows-installer-preview.yml'
   workflow_dispatch:
 permissions:
