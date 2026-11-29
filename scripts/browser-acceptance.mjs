@@ -334,7 +334,7 @@ async function main(){
         const originalMode=document.body.dataset.djMode;
         skin.value=savedSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
         const restored=skin.value===savedSkin&&document.body.dataset.traktorDetail===originalDetail&&
-          getComputedStyle(cockpit).display==='none'&&document.body.dataset.djMode===originalMode;
+          getComputedStyle(cockpit).display===(savedSkin==='traktor'?'grid':'none')&&document.body.dataset.djMode===originalMode;
         return {pass:active&&arrangement&&libraryDocked&&wired&&hidden&&visible&&fxLinked&&masterMirror&&restored,
           active,arrangement,libraryDocked,wired,hidden,visible,fxLinked,masterMirror,restored,
           mixerWidth:Math.round(rectM.width),deckWidth:Math.round(rectA.width),savedFx};
