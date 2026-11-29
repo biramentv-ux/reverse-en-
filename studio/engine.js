@@ -290,7 +290,7 @@ export class Deck {
     this.source = s; this.sourceGain = gain; this.started = when; this.playing = true;
     const voice={source:s,gain,processor,when};this.voice=voice;this.voices.add(voice);this.recordState(when,this.offset,true);
     if(processor)processor.onprocessorerror=()=>{if(this.voice===voice&&this.ctx.state!=='closed'){this.pause();this.keyLocked=false;this.pitchBuffer=null;this.engine.onError?.(new Error('Key lock stopped because the audio processor failed. This deck is paused; reload or play with key lock off.'));}};
-    s.onended = () => {s.disconnect();gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate);this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);}};
+    s.onended = () => {s.disconnect();gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate);this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);this.engine.onDeckEnded?.(this);}};
     s.start(when-preroll,Math.max(0,prefix+this.offset-(preroll-latency)*this.rate));
     if(processor)this.scheduleEnd(voice,when);
   }
