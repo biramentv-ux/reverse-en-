@@ -1,0 +1,244 @@
+import {REMIX_STORAGE_KEY,REMIX_MODES,readRemixSet,validateRemixSet} from './remix-grid.js';
+// Independent sample grid: choose empty cell to assign, click filled cell to
+// trigger. Shift+click selects a filled cell to edit. Alt+click clears it.
+export function mountRemixGrid({document:doc=document,engine,getTracks,
+  decodeTrack,ensureAudio,onError=()=>{}}){
+  if(!engine||!getTracks||!decodeTrack||!ensureAudio)throw Error('Remix Grid requires local audio');
+  const anchor=doc.querySelector('.traktor-pattern-player')||doc.querySelector('.sampler');
+  if(!anchor)throw Error('Remix Grid needs the sampler shell');
+  let storage=null;try{storage=doc.defaultView?.localStorage||null;}catch{}
+  let state=readRemixSet(storage),ready=false,selectedSlot=0,selectedCell=0;
+  let busy=false,generation=0,disposed=false;
+  const root=doc.createElement('section');
+  root.className='traktor-remix-grid';root.id='traktor-remix-grid';
+  root.setAttribute('aria-label','VECTOR Remix Deck four by sixteen sample grid');
+  root.innerHTML='<header><h2>VECTOR REMIX GRID <small>TRAKTOR PRO 4-INSPIRED · 4 × 16 CELLS</small></h2><p>4 sample slots, loop, gate, one-shot, quantized triggers. VECTOR original format, not NI Remix Set files.</p></header>'+
+    '<div class="remix-global"><label>CHANNEL <select id="remix-deck"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>'+
+    '<label>QUANTIZE <select id="remix-quantize"><option value="0">OFF</option><option value=".25">1/4 BEAT</option><option value=".5">1/2 BEAT</option><option value="1" selected>1 BEAT</option><option value="2">2 BEATS</option><option value="4">4 BEATS</option></select></label>'+
+    '<button id="remix-stop-all" type="button">■ STOP ALL</button><button id="remix-export" type="button">EXPORT SET JSON</button>'+
+    '<button id="remix-import" type="button">IMPORT SET JSON</button></div>'+
+    '<div class="remix-editor"><label>SLOT <select id="remix-slot">'+
+    [0,1,2,3].map(i=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
+    '<label>CELL <select id="remix-cell">'+
+    Array.from({length:16},(_,i)=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
+    '<label>TRACK <select id="remix-source" aria-label="Remix source track"></select></label>'+
+    '<label>START (s) <input id="remix-start" type="number" min="0" step=".01" value="0"></label>'+
+    '<label>LENGTH (s) <input id="remix-length" type="number" min=".05" max="30" step=".05" value="2"></label>'+
+    '<label>MODE <select id="remix-mode">'+REMIX_MODES.map(m=>'<option>'+m+'</option>').join('')+'</select></label>'+
+    '<label><input id="remix-reverse" type="checkbox">REVERSE SAMPLE</label>'+
+    '<button id="remix-assign" type="button">＋ LOAD CELL</button>'+
+    '<button id="remix-clear" type="button">CLEAR CELL</button></div>'+
+    '<div class="remix-columns">'+Array.from({length:4},(_,slot)=>
+      '<div class="remix-column" data-slot="'+slot+'"><header><strong>SLOT '+(slot+1)+'</strong>'+
+      '<label>VOL <input class="remix-volume" type="range" min="0" max="1" step=".01" value=".6"></label>'+
+      '<label>MUTE <input class="remix-mute" type="checkbox"></label>'+
+      '<button class="remix-stop" type="button">■</button></header>'+
+      '<div class="remix-cells">'+Array.from({length:16},(_,cell)=>
+        '<button type="button" class="remix-cell" data-cell="'+cell+
+        '" aria-label="Remix slot '+(slot+1)+' cell '+(cell+1)+'" aria-pressed="false">'+
+        '<span>'+String(cell+1).padStart(2,'0')+'</span><small>EMPTY</small></button>').join('')+
+      '</div></div>').join('')+'</div>'+
+    '<textarea id="remix-json" aria-label="Remix Set JSON backup" placeholder="Validated VECTOR Remix Set JSON; audio is not embedded."></textarea>'+
+    '<output id="remix-status" role="status" aria-live="polite">Click an empty cell to select it, then LOAD CELL. Click a filled cell to play. Shift+click to select; Alt+click to clear.</output>';
+  anchor.after(root);
+  const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
+  const columns=$$('.remix-column'),message=txt=>{$('#remix-status').textContent=txt;};
+  const selectCell=(slot,cell)=>{
+    selectedSlot=slot;selectedCell=cell;
+    $('#remix-slot').value=String(slot);$('#remix-cell').value=String(cell);
+    const item=state.slots[slot].cells[cell];
+    if(item){
+      $('#remix-source').value=item.trackId;$('#remix-start').value=item.start;
+      $('#remix-length').value=item.duration;$('#remix-mode').value=item.mode;
+      $('#remix-reverse').checked=item.reverse;
+    }
+    $$('.remix-cell').forEach(button=>button.classList.toggle('selected',
+      Number(button.closest('.remix-column').dataset.slot)===slot&&
+      Number(button.dataset.cell)===cell));
+    message('Selected slot '+(slot+1)+' / cell '+(cell+1)+'.');
+  };
+  const ensureState=()=>{
+    if(!engine.remix)return false;
+    if(!ready){
+      engine.remix.setDeck(state.deck);
+      state.slots.forEach((slot,i)=>{
+        engine.remix.setVolume(i,slot.volume);engine.remix.setMuted(i,slot.muted);
+      });
+      ready=true;
+    }
+    return true;
+  };
+  const save=()=>{
+    try{storage?.setItem(REMIX_STORAGE_KEY,JSON.stringify(validateRemixSet(state)));}
+    catch{message('Remix Set is active but could not persist; export JSON backup.');}
+  };
+  function render(){
+    if(disposed)return;
+    columns.forEach((col,slot)=>{
+      const meta=state.slots[slot],active=engine.remix?.slots[slot]?.active;
+      col.querySelector('.remix-volume').value=String(meta.volume);
+      col.querySelector('.remix-mute').checked=meta.muted;
+      col.querySelectorAll('.remix-cell').forEach((button,i)=>{
+        const data=meta.cells[i];
+        button.classList.toggle('loaded',!!data);
+        button.classList.toggle('playing',active?.index===i);
+        button.setAttribute('aria-pressed',String(active?.index===i));
+        button.querySelector('small').textContent=data?.name||'EMPTY';
+      });
+    });
+  }
+  function refresh(){
+    if(disposed)return;
+    const previous=$('#remix-source').value;
+    $('#remix-source').replaceChildren();
+    for(const track of getTracks()){
+      const option=doc.createElement('option');option.value=track.id;
+      option.textContent=track.title+' · '+(track.artist||'');
+      option.disabled=!track.blob&&!track.seed;
+      $('#remix-source').append(option);
+    }
+    if(getTracks().some(t=>t.id===previous))$('#remix-source').value=previous;
+    $('#remix-assign').disabled=!getTracks().some(t=>!!(t.blob||t.seed))||busy;
+    render();
+  }
+  async function loadCell(slot,index,{preserve=false}={}){
+    const info=preserve?state.slots[slot].cells[index]:null;
+    const trackId=info?.trackId||$('#remix-source').value,track=getTracks().find(x=>x.id===trackId);
+    if(!track||!track.blob&&!track.seed)throw Error('Link the source audio file before assigning this Remix cell');
+    const start=info?.start??Number($('#remix-start').value);
+    const duration=info?.duration??Number($('#remix-length').value);
+    const mode=info?.mode||$('#remix-mode').value;
+    const reverse=info?.reverse??$('#remix-reverse').checked;
+    const current=++generation;
+    busy=true;$('#remix-assign').disabled=true;
+    message('Decoding a local audio fragment…');
+    try{
+      await ensureAudio();ensureState();
+      const audio=await decodeTrack(track);
+      if(disposed||current!==generation)return false;
+      const result=engine.remix.assign(slot,index,audio,{
+        trackId:track.id,name:track.title,start,duration,mode,reverse,sync:false
+      });
+      state.slots[slot].cells[index]={
+        trackId:result.trackId,name:result.name,start:result.start,
+        duration:result.duration,mode,reverse,sync:false
+      };
+      save();render();message('Loaded local Remix cell '+(slot+1)+':'+(index+1)+'.');
+      return true;
+    }finally{busy=false;refresh();}
+  }
+  const beatClock=()=>{
+    const d=engine.decks[state.deck],bpm=d?.bpm*d?.rateAtTime?.(engine.ctx.currentTime);
+    return Number.isFinite(bpm)&&bpm>=40&&bpm<=300?bpm:120;
+  };
+  async function trigger(slot,index,owner='click'){
+    const descriptor=state.slots[slot].cells[index];
+    if(!descriptor){selectCell(slot,index);return;}
+    try{
+      await ensureAudio();ensureState();
+      if(!engine.remix.cell(slot,index)?.audio){
+        const ok=await loadCell(slot,index,{preserve:true});
+        if(!ok)return;
+      }
+      engine.remix.setTempo(beatClock(),0);
+      engine.remix.trigger(slot,index,{owner});
+      render();
+      message('Remix slot '+(slot+1)+', cell '+(index+1)+' triggered.');
+    }catch(error){message(error.message);onError(error);}
+  }
+  const stopAll=()=>{
+    generation++;engine.remix?.stopAll();render();message('Remix cells stopped.');
+  };
+  $('#remix-stop-all').onclick=stopAll;
+  $('#remix-slot').onchange=()=>selectCell(Number($('#remix-slot').value),selectedCell);
+  $('#remix-cell').onchange=()=>selectCell(selectedSlot,Number($('#remix-cell').value));
+  $('#remix-deck').value=String(state.deck);
+  $('#remix-deck').onchange=()=>{
+    state.deck=Number($('#remix-deck').value);
+    engine.remix?.setDeck(state.deck);save();
+  };
+  $('#remix-quantize').onchange=()=>{
+    engine.remix?.setQuantize(Number($('#remix-quantize').value));
+  };
+  $('#remix-assign').onclick=async()=>{
+    if(busy)return;
+    try{await loadCell(selectedSlot,selectedCell);}
+    catch(error){message(error.message);onError(error);}
+  };
+  $('#remix-clear').onclick=()=>{
+    generation++;engine.remix?.clear(selectedSlot,selectedCell);
+    state.slots[selectedSlot].cells[selectedCell]=null;save();render();message('Cell cleared, audio library unchanged.');
+  };
+  $('#remix-export').onclick=()=>{
+    $('#remix-json').value=JSON.stringify(validateRemixSet(state),null,2);
+    message('Copy Remix Set JSON. Audio files must also be available in the receiving browser.');
+  };
+  $('#remix-import').onclick=()=>{
+    try{
+      if($('#remix-json').value.length>65536)throw Error('Remix Set is too large');
+      const next=validateRemixSet(JSON.parse($('#remix-json').value));
+      stopAll();state=next;ready=false;
+      if(engine.remix){
+        for(let s=0;s<4;s++)for(let i=0;i<16;i++)engine.remix.clear(s,i);
+      }
+      $('#remix-deck').value=String(next.deck);ensureState();save();
+      render();selectCell(0,0);message('Imported valid cell references. Source audio is loaded on first trigger.');
+    }catch(error){message(error.message);onError(error);}
+  };
+  columns.forEach((col,slot)=>{
+    col.querySelector('.remix-volume').oninput=e=>{
+      state.slots[slot].volume=Number(e.target.value);
+      engine.remix?.setVolume(slot,state.slots[slot].volume);save();
+    };
+    col.querySelector('.remix-mute').onchange=e=>{
+      state.slots[slot].muted=e.target.checked;
+      engine.remix?.setMuted(slot,e.target.checked);save();
+    };
+    col.querySelector('.remix-stop').onclick=()=>{
+      engine.remix?.stop(slot);render();
+    };
+    col.querySelectorAll('.remix-cell').forEach((button,index)=>{
+      button.onclick=e=>{
+        if(e.altKey){
+          selectCell(slot,index);$('#remix-clear').click();return;
+        }
+        if(e.shiftKey){selectCell(slot,index);return;}
+        if(!state.slots[slot].cells[index]){selectCell(slot,index);return;}
+        if(state.slots[slot].cells[index]?.mode==='gate')return;
+        trigger(slot,index).catch(onError);
+      };
+      button.onpointerdown=e=>{
+        if(e.button!==0||state.slots[slot].cells[index]?.mode!=='gate')return;
+        const owner='pointer:'+e.pointerId;button.dataset.owner=owner;
+        button.setPointerCapture?.(e.pointerId);
+        trigger(slot,index,owner).catch(onError);
+      };
+      const release=e=>{
+        if(button.dataset.owner!=='pointer:'+e.pointerId)return;
+        delete button.dataset.owner;
+        engine.remix?.release(slot,'pointer:'+e.pointerId);render();
+      };
+      button.onpointerup=release;button.onpointercancel=release;
+      button.onlostpointercapture=release;
+      button.onkeydown=e=>{
+        if(state.slots[slot].cells[index]?.mode!=='gate'||![' ','Enter'].includes(e.key))return;
+        e.preventDefault();if(e.repeat)return;trigger(slot,index,'keyboard').catch(onError);
+      };
+      button.onkeyup=e=>{
+        if(![' ','Enter'].includes(e.key))return;
+        engine.remix?.release(slot,'keyboard');render();e.preventDefault();
+      };
+    });
+  });
+  const onHide=()=>{if(doc.hidden)stopAll();};
+  doc.addEventListener('visibilitychange',onHide);
+  doc.defaultView?.addEventListener('pagehide',stopAll);
+  refresh();selectCell(0,0);
+  return {element:root,refresh,render,stopAll,getState:()=>validateRemixSet(state),
+    destroy:()=>{
+      if(disposed)return;stopAll();disposed=true;
+      doc.removeEventListener('visibilitychange',onHide);
+      doc.defaultView?.removeEventListener('pagehide',stopAll);
+      root.remove();
+    }};
+}
