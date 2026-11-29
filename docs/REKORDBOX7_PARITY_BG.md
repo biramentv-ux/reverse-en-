@@ -87,3 +87,42 @@
 ### Критерии за завършеност
 
 Node и browser тестовете проверяват реални аудиовръзки, Beat/Color/Pad FX, reset/release, cue предложения, metadata редактиране и PWA. Пълно PASS твърдение е допустимо само при завършили зелени GitHub Actions за конкретния commit. Реална съвместимост с AlphaTheta/Pioneer устройства, DVS, USB Export, PRO DJ LINK, стрийминг, звук 1:1 и дълъг live/no-dropout тест не са доказани.
+
+
+## Трети етап: реален Track Suggestion и Related Tracks / Matching (29.11.2026)
+
+### Официално сверени източници
+
+- [rekordbox 7.x Manual — [Collection], стр. 32–38](https://cdn.rekordbox.com/files/20260409151936/rekordbox7.214_manual_EN.pdf) описва Related Tracks, създаване на Match между две песни, Track Suggestion и режимите **Collection Radar**, **Streaming Radar**, **Era**, **Mood**, **Association**.
+- [rekordbox FAQ — Track Suggestion](https://rekordbox.com/en/support/faq/operation-hints-7/) разграничава препоръки от метаданни (Era/Mood/Association) и собственическия AI анализ на Collection/Streaming Radar.
+- [rekordbox 7 Overview](https://rekordbox.com/en/feature/overview/) описва Intelligent Playlist, Intelligent Cue Creation и Cloud функции.
+
+### Интегрирано в ORBIT
+
+| Функция | Реална реализация | Лимит |
+|---|---|---|
+| Track Suggestion — Collection Radar | Независима **локална евристика** върху действителните BPM, key, жанр, етикет и изпълнител | НЕ е AI Radar алгоритъм на AlphaTheta, НЕ възпроизвежда оригиналните резултати |
+| Era | Кандидати с близка година, BPM и налични сходни метаданни | Изисква реално попълнена година |
+| Mood | Сходство по жанр, темпо и тоналност | НЕ е ML анализ на акустично настроение |
+| Association | Сравнява артист, албум, label, composer от локалната библиотека | Няма външен каталог или собственически association модел |
+| Related Tracks (BPM + Key) | Проверява реално разстояние на BPM и Camelot съвместимост, с ограничение по BPM | Използва самостоятелен независим ключов анализ |
+| Streaming Radar | **Видимо, но забранено (disabled)** | Няма доставчик, достъп/абонамент и лиценз; не се показват изкуствени резултати |
+| Track selection | **SYNC MASTER**, четирите заредени дека A–D или конкретна песен от Collection | Не се създава отделна виртуална аудио библиотека |
+| Search target | Entire collection или конкретен реален crate / playlist | Само локална колекция |
+| Приемателни параметри | BPM tolerance 1–32, съвместима тоналност, само налично аудио, максимум 12 показани предложения | Без скрито обучение, мрежови заявки, rate limiting или provider activity |
+| Load to Deck | Директен callback към съществуващата реална \`loadTrack(track,index)\`; спазва блокировките за възпроизвеждащ дек | Неподготвена/липсваща песен не се зарежда |
+| Match / Unmatch | Изрично избрана двойка песни се записва локално и се показва при същата референтна песен | До 256 двойки, отделен валидиран каталог; не се променят оригиналните rekordbox XML файлове |
+
+### Файлове, архитектура и защита
+
+- \`rekordbox-suggestions.js\`: pure scoring, mode validators, ключови отношения, атомарен localStorage \`MatchingStore\` с ограничение на размера.
+- \`rekordbox-suggestions-ui.js\` и \`rekordbox-suggestions.css\`: responsive details-панел непосредствено над библиотеката, без HTML injection и без привидно работещ стрийминг.
+- \`app.js\`: real collection, deck A–D state, crate scope и истински deck load callback. Refresh е batch-нат, работи само когато панелът е отворен.
+- Offline allowlist: 103 реални ресурса, service-worker v25, без музика, стрийминг или лични файлове в cache.
+- Нови Node/UI unit тестове за всички локални режими, необработени данни, изброяване/филтри, match/unmatch, валидирано хранилище, разрешени файлове, no-fetch и реална библиотека.
+
+### Оставащи липси по официалния rekordbox
+
+**Не са удостоверени или липсват:** Streaming Radar, proprietary AI Radar analysis, Cloud Library Sync/CloudDirectPlay, AlphaTheta USB Export/OneLibrary и PRO DJ LINK, нативен DVS/controller factory HID, лицензирани потокови услуги, оригинални FX алгоритми, LIGHTING/VIDEO/EDIT режими, Groove Circuit/Mix Point Link, native device QA и 60+ минутен реален тест. Новият Track Suggestion не означава пълна функционална еквивалентност. Дизайнът е самостоятелен и не използва фирмени активи.
+
+**Release gate:** PR + Ubuntu/Windows/Chromium & PWA PASS → merge към main → конкретен pin-нат Vercel production commit → 18/18 анонимни HTTPS проверки на \`https://orbit-dj-studio.vercel.app/studio/\`. Не се променя DNS или достъп на други проекти.

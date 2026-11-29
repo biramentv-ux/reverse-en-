@@ -161,8 +161,8 @@ test('Production shell contains new FX, cue and metadata modules and remains bou
   }
   assert.ok(html.includes('rekordbox-performance.css'));
   assert.equal(manifest.files.length,new Set(manifest.files).size);
-  assert.ok(manifest.files.length<=100);
-  assert.match(worker,/vector-studio-shell-v24/);
+  assert.ok(manifest.files.length<=108);
+  assert.match(worker,/vector-studio-shell-v25/);
 });
 
 test('Two independent Beat FX units and configurable two-by-sixteen pad banks',()=>{

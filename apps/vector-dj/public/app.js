@@ -36,6 +36,7 @@ import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
 import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountRekordboxMetadataEditor} from './rekordbox-library.js';
+import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -101,7 +102,7 @@ autoSyncButton.onclick=action(async()=>{
 window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
-let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
 let fluxUI=[],flipUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
@@ -397,7 +398,7 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();suggestionsUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
@@ -832,6 +833,10 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,
 previewUI=mountPreviewDeck({document,engine,getTracks:()=>tracks,
   decodeTrack,ensureAudio:()=>engine.init(),notify,onError:fail});
 smartUI=mountSmartPlaylists({document,getTracks:()=>tracks,onChange:renderLibrary,onError:fail});
+suggestionsUI=mountRekordboxSuggestions({document,getTracks:()=>tracks,
+  getDeckTracks:()=>decks.map(d=>d.track),
+  getPlaylists:()=>crateUI?.snapshot().crates||[],
+  onLoad:(track,index)=>loadTrack(track,index),storage:localStorage,onError:fail});
 remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,
   getDeckTrack:index=>decks[index]?.track||null,decodeTrack,
   ensureAudio:()=>engine.init(),onError:fail});
