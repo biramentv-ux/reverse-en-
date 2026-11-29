@@ -84,11 +84,17 @@ export class FluxReverseController{
         deck.sourceGain.gain.setTargetAtTime(1,now,.006);
       }
     }
-    if(deck?.buffer!==state.buffer||!deck.playing)return true;
+    if(deck?.buffer!==state.buffer)return true;
+    // Natural source end sets endedSource, while user pause() clears it.
+    // A near-end temporary cue must not silence a still-running virtual playhead.
+    const endedCue=state.type==='cue'&&this.flux&&!deck.playing&&!!deck.endedSource;
+    if(!deck.playing&&!endedCue)return true;
     if(this.flux){
       // Move to virtual timeline position regardless of temporary cue/reverse.
-      deck.seek(fluxReturnPosition(state.origin,Math.max(0,now-state.at),
-        state.rate,deck.buffer.duration));
+      const target=fluxReturnPosition(state.origin,Math.max(0,now-state.at),
+        state.rate,deck.buffer.duration);
+      deck.seek(target);
+      if(endedCue&&target<deck.buffer.duration-.005)deck.play();
     }else if(state.type==='reverse'){
       // Reverse without Flux resumes from the last audible backward position.
       deck.seek(Math.max(0,state.origin-Math.max(0,now-state.at)*state.rate));
