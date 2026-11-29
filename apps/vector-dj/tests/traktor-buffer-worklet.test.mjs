@@ -26,7 +26,7 @@ test('All seven specialty effects have independent real-time AudioWorklet modes'
    dsp.port.onmessage({data:{type:'configure',mode,params:[.5,.65,.82],bpm:300}});
    dsp.port.onmessage({data:{type:'trigger'}});
    let nonzero=0,different=0,checked=0;
-   for(let block=0;block<24;block++){
+   for(let block=0;block<64;block++){
      const input=[new Float32Array(128),new Float32Array(128)];
      const output=[new Float32Array(128),new Float32Array(128)];
      for(let i=0;i<128;i++){
@@ -39,7 +39,7 @@ test('All seven specialty effects have independent real-time AudioWorklet modes'
      for(let i=0;i<128;i++){
        assert.ok(Number.isFinite(output[0][i]),mode);
        assert.ok(Number.isFinite(output[1][i]),mode);
-       if(block>14){checked++;
+       if(block>40){checked++;
          if(Math.abs(output[0][i])>1e-4)nonzero++;
          if(Math.abs(output[0][i]-input[0][i])>.005)different++;
        }
