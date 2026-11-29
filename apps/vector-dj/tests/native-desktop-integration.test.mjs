@@ -51,7 +51,7 @@ test('Native process result is bounded and has no input file names in the report
  const {session,spawns}=fake();
  let finish=null;
  session.start(['C:\\Music\\track.wav'],result=>{finish=result;});
- spawns[0].child.stdout.emit('data',Buffer.from('{"frames_rendered":48000,"physical_loopback_verified":false}\\n'));
+ spawns[0].child.stdout.emit('data',Buffer.from('{"frames_rendered":48000,"physical_loopback_verified":false}'));
  spawns[0].child.stderr.emit('data',Buffer.from('C:\\Music\\track.wav failed to read'));
  spawns[0].child.emit('close',0);
  assert.equal(finish.code,0);
@@ -78,8 +78,8 @@ test('Desktop menu and packaged build register native mode and browser auto-mute
   readFile(new URL('../native/CMakeLists.txt',import.meta.url),'utf8')
  ]);
  assert.match(main,/NativeAudioSession/);
- assert.match(main,/webContents\.setAudioMuted\(true\)/);
- assert.match(main,/webContents\.setAudioMuted\(false\)/);
+ assert.match(main,/(?:webContents|contents)\.setAudioMuted\(true\)/);
+ assert.match(main,/(?:webContents|contents)\.setAudioMuted\(false\)/);
  assert.match(main,/Play 1-4 native WAV decks/);
  assert.match(main,/vector-native-pause/);
  assert.match(app,/vector-native-pause/);

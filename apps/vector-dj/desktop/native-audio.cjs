@@ -40,7 +40,9 @@ class NativeAudioSession {
     const seen=new Set();
     for(const file of files){
       if(typeof file!=='string'||file.length>32768||
-        !path.win32.isAbsolute(file)||!file.toLowerCase().endsWith('.wav')||
+        !path.win32.isAbsolute(file)||!(/^[A-Za-z]:[\\/]/.test(file))||
+        file.split(/[\\/]+/).includes('..')||file.includes('\0')||
+        !file.toLowerCase().endsWith('.wav')||
         seen.has(file.toLowerCase()))throw Error('Choose distinct absolute local WAV paths.');
       seen.add(file.toLowerCase());
       normalized.push(file);
