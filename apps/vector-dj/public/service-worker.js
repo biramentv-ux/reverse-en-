@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v11';
+const VERSION = 'vector-studio-shell-v13';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -40,7 +40,15 @@ const CACHEABLE_FILES = new Set([
   "performance.css",
   "pitch.js",
   "record-to-file.js",
+  "rekordbox-fx.js",
+  "rekordbox-fx-ui.js",
+  "rekordbox-performance.css",
+  "intelligent-cue.js",
+  "intelligent-cue-ui.js",
+  "rekordbox-library.js",
   "rekordbox-ui.js",
+  "rekordbox-workspace.css",
+  "rekordbox-workspace.js",
   "rekordbox-xml.js",
   "sampler-ui.js",
   "sampler.js",

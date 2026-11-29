@@ -1,0 +1,87 @@
+/* Stable visual presets. CSS never changes an AudioNode or reloads a track. */
+.dj-workspace{max-width:1660px;margin:auto;padding:12px 38px;background:#131b25;border-bottom:1px solid #344253;display:grid;gap:9px;color:#bdd0e4}
+.dj-workspace-options,.dj-workspace-filters{display:flex;align-items:center;flex-wrap:wrap;gap:9px 16px}
+.dj-workspace-title{font-size:12px;letter-spacing:1px;color:#e7f0fb;margin-right:auto}
+.dj-workspace-title span{color:#70bafb}
+.dj-workspace label{font-size:9px;letter-spacing:.6px;display:flex;align-items:center;gap:7px}
+.dj-workspace select,.dj-workspace input{background:#0d131b;color:#e3efff;border:1px solid #42536a;border-radius:3px;padding:7px 8px;font:11px OrbitText,Arial,sans-serif}
+.dj-workspace input[type=number]{width:75px}.dj-workspace input[type=search]{width:105px}
+.dj-workspace input[type=checkbox]{accent-color:#268cf2}
+.dj-workspace-filters>span{font-size:9px;letter-spacing:1px;color:#78bbfa}
+#dj-clear-filters{font-size:9px;padding:7px}
+#dj-match-count{font-size:10px;font-variant-numeric:tabular-nums;color:#bee0fe}
+#dj-workspace-note{font-size:10px;color:#acbdce;margin:0}
+#tracks tr[hidden]{display:none!important}
+/* rekordbox version 7 visual inspiration: darker panels, blue accents, dense browser and pads. */
+body[data-dj-skin="rekordbox"]{--bg:#0a0c0e;--panel:#111419;--surface:#20262d;--line:#303742;--muted:#98a4b3;--text:#dce6f2;--a:#278ff9;--b:#efa552;--c:#4accaa;--d:#bb8bea;background:#0a0d10}
+body[data-dj-skin="rekordbox"] .topbar{background:#101216;height:57px}
+body[data-dj-skin="rekordbox"] .brand{font-size:19px;letter-spacing:2px}
+body[data-dj-skin="rekordbox"] .brand-mark{color:#278ff9}
+body[data-dj-skin="rekordbox"] main{max-width:none;padding-top:15px}
+body[data-dj-skin="rekordbox"] .workspace-heading{margin-bottom:10px}
+body[data-dj-skin="rekordbox"] .workspace-heading h1{font-size:23px}
+body[data-dj-skin="rekordbox"] .console,body[data-dj-skin="rekordbox"] .library{border-radius:2px}
+body[data-dj-skin="rekordbox"] .deck{padding:12px}
+body[data-dj-skin="rekordbox"] .deck-a{--accent:#2992fa}
+body[data-dj-skin="rekordbox"] .deck-b{--accent:#e5a04b}
+body[data-dj-skin="rekordbox"] .deck-c{--accent:#49c9a4}
+body[data-dj-skin="rekordbox"] .deck-d{--accent:#b993f4}
+body[data-dj-skin="rekordbox"] .deck-display{background:#090b0e;padding:8px;margin:9px 0 7px;border-radius:1px;border-color:#2b3643}
+body[data-dj-skin="rekordbox"] .waveform{height:68px}
+body[data-dj-skin="rekordbox"] .detail-wave{background:#0a0d12;height:48px;border-radius:1px}
+body[data-dj-skin="rekordbox"] .track-header h2{font-size:15px}
+body[data-dj-skin="rekordbox"] .elapsed,body[data-dj-skin="rekordbox"] .bpm-input{font-size:19px}
+body[data-dj-skin="rekordbox"] .deck-label{margin-bottom:9px}
+body[data-dj-skin="rekordbox"] .pads{grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+body[data-dj-skin="rekordbox"] .pad{height:32px;padding:3px 4px;font-size:10px}
+body[data-dj-skin="rekordbox"] .pad span:first-child{font-size:0}
+body[data-dj-skin="rekordbox"] .pad span:first-child::after{font-size:11px}
+body[data-dj-skin="rekordbox"] .pad small{font-size:7px}
+body[data-dj-skin="rekordbox"] .mixer,body[data-dj-skin="rekordbox"] .library{background:#101317}
+body[data-dj-skin="rekordbox"] .library aside{background:#14181e}
+body[data-dj-skin="rekordbox"] .nav-item.selected{background:#172b45;border-color:#295c99;color:#a8d0fd}
+body[data-dj-skin="rekordbox"] .library thead{background:#1a2027}
+body[data-dj-skin="rekordbox"] .library td{padding:7px 9px}
+body[data-dj-skin="rekordbox"] .import-button{color:#fff;background:#155fa6;border-color:#2878c7}
+body[data-dj-skin="rekordbox"] .import-button:hover{background:#2179d0;border-color:#399bf0}
+/* Independent Traktor-themed preset, using the same DSP and MIDI state. */
+body[data-dj-skin="traktor"]{--a:#e5a53d;--b:#439cd9;--c:#c8cdd0;--d:#cf78a4;--bg:#101114;--panel:#17191d;--line:#383d45}
+body[data-dj-skin="traktor"] .topbar{background:#17191d}
+body[data-dj-skin="traktor"] .brand-mark{color:#f1b052}
+body[data-dj-skin="traktor"] .deck-display{background:#0b0d0f;border-color:#414952}
+body[data-dj-layout="focus"] .deck-c,body[data-dj-layout="focus"] .deck-d{padding:9px 13px;opacity:.89}
+body[data-dj-layout="focus"] .deck-c .waveform,body[data-dj-layout="focus"] .deck-d .waveform{height:42px}
+body[data-dj-layout="focus"] .deck-c .detail-wave,body[data-dj-layout="focus"] .deck-d .detail-wave{height:35px}
+body[data-dj-layout="vertical"] .console{grid-template-columns:minmax(0,1fr);grid-template-areas:"a" "b" "mixer" "c" "d"}
+body[data-dj-layout="vertical"] .mixer{border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+body[data-dj-layout="compact"] .deck{padding:8px}
+body[data-dj-layout="compact"] .deck-display{margin:5px 0;padding:6px}
+body[data-dj-layout="compact"] .deck .waveform{height:52px}
+body[data-dj-layout="compact"] .deck .detail-wave{height:35px}
+body[data-dj-layout="compact"] .deck-label{margin-bottom:6px}
+body[data-dj-layout="compact"] .loop-row{margin-top:6px;padding-top:6px}
+body[data-dj-layout="library"] main,body[data-dj-mode="prepare"] main{display:flex;flex-direction:column}
+body[data-dj-layout="library"] .library,body[data-dj-mode="prepare"] .library{order:-2;margin-top:0;margin-bottom:15px}
+body[data-dj-layout="library"] .console,body[data-dj-mode="prepare"] .console{order:-1}
+body[data-dj-mode="prepare"] .console .deck .waveform{height:48px}
+body[data-dj-mode="prepare"] .console .deck .detail-wave{height:34px}
+body[data-dj-mode="prepare"] .workspace-heading{display:none}
+@media(max-width:1100px){.dj-workspace{padding:9px 18px}}
+@media(max-width:650px){.dj-workspace{padding:8px 12px}.dj-workspace-options,.dj-workspace-filters{gap:8px}.dj-workspace-title{flex-basis:100%}.dj-workspace label{flex-wrap:wrap}.dj-workspace select{max-width:180px}body[data-dj-skin="rekordbox"] .pads{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+body[data-dj-skin="rekordbox"] .pad[data-cue="0"] span:first-child::after{content:"A"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="1"] span:first-child::after{content:"B"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="2"] span:first-child::after{content:"C"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="3"] span:first-child::after{content:"D"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="4"] span:first-child::after{content:"E"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="5"] span:first-child::after{content:"F"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="6"] span:first-child::after{content:"G"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="7"] span:first-child::after{content:"H"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="8"] span:first-child::after{content:"I"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="9"] span:first-child::after{content:"J"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="10"] span:first-child::after{content:"K"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="11"] span:first-child::after{content:"L"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="12"] span:first-child::after{content:"M"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="13"] span:first-child::after{content:"N"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="14"] span:first-child::after{content:"O"}
+body[data-dj-skin="rekordbox"] .pad[data-cue="15"] span:first-child::after{content:"P"}

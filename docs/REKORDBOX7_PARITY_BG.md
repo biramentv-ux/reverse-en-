@@ -1,0 +1,71 @@
+# VECTOR DJ × rekordbox 7: официална сравнителна матрица (29.11.2026)
+
+## Източници и граници
+
+Реализацията е самостоятелна и вдъхновена от потребителския интерфейс на rekordbox. Не използваме код, изображения, логотипи, шрифтове или частни хардуерни протоколи на AlphaTheta. Няма твърдение за официална съвместимост.
+
+Основни източници:
+- [Официално ръководство rekordbox 7.2.18 (266 стр.)](https://cdn.rekordbox.com/files/20260807093645/rekordbox7.2.18_manual_EN.pdf): Collection, стр. 7–61; EXPORT, стр. 62–125; PERFORMANCE, стр. 126–227.
+- [rekordbox 7 Overview](https://rekordbox.com/en/feature/overview/): пет официални оформления, Dual Player, Intelligent Cue Creation, промени във визията.
+- [Официални специализирани ръководства](https://rekordbox.com/en/download/): DVS, MIDI, LIGHTING, USB Export, PRO DJ LINK, Cloud, Video, EDIT.
+- [Планове и ограничения](https://rekordbox.com/en/plan/): не всяка функция е достъпна на всеки план или контролер.
+
+Към 29.11.2026 г. сайтът показва версия 7.2.20 от 19.11.2026 г., а свързаното ръководство е за 7.2.18.
+
+## Добавено в този клон
+
+- Три запазващи се визуални профила: VECTOR Original, Traktor-inspired, rekordbox-inspired 7.
+- Пет CSS подредби: четири дека, фокус върху два (C и D остават достъпни), вертикално, библиотека отпред, компактно.
+- Performance и Library preparation работни изгледи. Library preparation **не е официалният EXPORT** и **не подготвя Pioneer USB база**.
+- По-плътен тъмен интерфейс с основни сини акценти, по-компактни waveform/deck панели, 16 Hot Cues, изобразявани като A–P.
+- Реални допълнителни филтри за BPM от/до, музикален ключ и наличие на заредим аудиофайл; работят върху показаните редове и се обновяват при промяна на библиотеката.
+- Валидирани предпочитания в localStorage; без промяна на аудио графа, state на дековете, файловете или MIDI мапингите.
+- Новите JS/CSS файлове са включени в строго проверявания PWA offline shell; cache версия v12.
+
+## Матрица на функциите
+
+„Съществуващ код“ не е равнозначно на потвърдена работа с физически контролер.
+
+| Функция по официалната документация | VECTOR DJ | Остава |
+|---|---|---|
+| 4 Performance дека | Съществуващ код | реални аудио устройства, продължителен тест |
+| 5 екрани / оформлениe | Нови 5 вдъхновени, не идентични подредби | зрителна регресия с еталон |
+| Performance mode | Съществуващ код + нов изглед | hardware-unlock семантика |
+| EXPORT mode | Частично: подготовка и XML | Pioneer USB/OneLibrary export и PRO DJ LINK |
+| Collection / колонен браузър | Частично | редактиране/пренареждане на всички колони |
+| BPM/KEY филтри | Нов код | мащабируем DB филтър |
+| Playlists / папки | Crates и XML съществуват | Smart/Collaborative Playlists |
+| XML import/export | Съществуващ код | изисква връзка към локалните аудиофайлове |
+| Hot Cue A–P | Съществуващи 16 pad слота и нови букви | hardware banks / цветове |
+| Memory Cue / Loop | Съществуващ код | edge-case тестове |
+| Beat Jump / Beat Loop | Съществуващ код | реалновремеви тестове |
+| Beat Sync / Key Sync | Частично | идентичност на алгоритми не е потвърдена |
+| Dynamic beatgrid / key analysis | Частично/експериментално | accuracy test с реална музика |
+| Beat FX / Sound Color FX / Pad FX | Частично: собствен FX и Traktor FX | отделно съответствие на rekordbox FX |
+| Sampler / Sequencer / Slicer | Частично: sampler | останалите режими |
+| STEMS | Частично: 4 входни stems, опционален ONNX | модел, качество, latency |
+| Recording | Съществуващ Web Audio/браузърен запис | hardware capture/WAV QA |
+| MIDI Learn | Съществуващ код | физически Pioneer/AlphaTheta контролери |
+| DVS | Липсва | timecode, калибрация, phono/ASIO |
+| USB Export / PRO DJ LINK | Липсват | протоколи и физически тестове |
+| Стрийминг и CloudDirectPlay | Липсват | официални API, права и лицензи |
+| Intelligent Cue Creation | Липсва | алгоритъм и accuracy evaluation |
+| Dual Player EXPORT | Липсва | независим A/B preview |
+| Mix Point Link / Groove Circuit | Липсват | DSP + тайминг тестове |
+| LIGHTING / Video / EDIT | Липсват | отделни подсистеми |
+| Native Android/iOS | Само PWA | реални мобилни тестове |
+| Пълна функционална съвместимост | Не е постигната | tests + hardware certification |
+
+## Приемане преди release
+
+1. Пълният Node test suite минава, включително новите workspace, storage, collection-filter и offline-manifest тестове.
+2. В реален Chromium се сменят трите кожи и петте оформления по време на микс с 4 дека, cue, loop, FX, MIDI и запис, без прекъсване и без загуба на state.
+3. Визуална проверка на 1280, 1440, 1920 px и мобилен viewport, без изчезващи контроли.
+4. Продължителен тест поне 60 минути с реални аудио устройства, на Windows и macOS.
+5. Не се правят претенции за официален USB export, PRO DJ LINK, DRM/стрийминг, bit-exact ефекти или хардуерна съвместимост без отделни проверки.
+
+## Употреба
+
+Горе: STYLE → rekordbox-inspired 7. WORKFLOW → Library preparation премества библиотеката напред, без да изключва дековете. LAYOUT избира оформлението. COLLECTION FILTER добавя BPM, KEY и Ready to load критерии. Съществуващият панел за rekordbox XML остава отделно достъпен.
+
+Статусът тук е **source-implemented**. Никакви GUI/physical-device тестове не се заявяват като преминали без действителни резултати.
