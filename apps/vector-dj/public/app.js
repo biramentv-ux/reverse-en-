@@ -20,6 +20,8 @@ import {mountStemStage} from './stem-stage-ui.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
 import {mountTraktorFxPanel} from './traktor-fx-ui.js';
+import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
+import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -698,6 +700,19 @@ decks.forEach((entry,index)=>mountTraktorFxPanel({
   root:entry.root,letter:entry.id.toUpperCase(),ensureAudio:()=>engine.init(),
   getRack:()=>engine.decks[index]?.traktorFx,notify,onError:fail
 }));
+decks.forEach((entry,index)=>{
+  mountRekordboxFxPanel({root:entry.root,letter:entry.id.toUpperCase(),
+    ensureAudio:()=>engine.init(),getRack:()=>engine.decks[index]?.rekordboxFx,
+    notify,onError:fail});
+  mountCueAssistant({root:entry.root,letter:entry.id.toUpperCase(),
+    getTrack:()=>entry.track,getLibraryTracks:()=>tracks,
+    onApplied:async track=>{
+      decks.filter(deck=>deck.track===track).forEach(deck=>{
+        updatePads(deck);refreshMemory(deck);
+      });
+      if(!await persist(track))throw Error('Cue changes could not be saved to browser storage. Keep a backup.');
+    },notify,onError:fail});
+});
 samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail});
 mountStemStage({engine,notify,onError:fail});
 mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail});
