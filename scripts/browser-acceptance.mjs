@@ -293,6 +293,51 @@ async function main(){
           compact,touch,high,safe,restored,studioPadding:before,compactPadding:after};
       });
     });
+    await check(report,'Traktor screenshot cockpit renders real FX proxies, master sync, 2x2 decks and compact/advanced mode',async()=>{
+      return devtools.evaluate(async function(){
+        const skin=document.querySelector('#dj-skin'),cockpit=document.querySelector('#traktor-cockpit');
+        if(!skin||!cockpit)return {pass:false,reason:'Traktor cockpit not initialized'};
+        const savedSkin=skin.value,details=document.querySelector('#tc-details');
+        const originalDetail=document.body.dataset.traktorDetail||'performance';
+        const fx=document.querySelector('#global-fx-units');
+        const fxWasOpen=fx?.open;
+        skin.value='traktor';skin.dispatchEvent(new Event('change',{bubbles:true}));
+        await new Promise(r=>setTimeout(r,70));
+        const active=getComputedStyle(cockpit).display==='grid';
+        const deckA=document.querySelector('#deck-a'),deckB=document.querySelector('#deck-b'),
+          deckC=document.querySelector('#deck-c'),deckD=document.querySelector('#deck-d'),
+          mixer=document.querySelector('.mixer');
+        const rectA=deckA.getBoundingClientRect(),rectB=deckB.getBoundingClientRect(),
+          rectC=deckC.getBoundingClientRect(),rectD=deckD.getBoundingClientRect(),
+          rectM=mixer.getBoundingClientRect();
+        const fullWidth=window.innerWidth>1100;
+        const arrangement=!fullWidth||rectA.x<rectM.x&&rectM.x<rectB.x&&
+          rectC.y>rectA.y&&rectD.y>rectB.y&&rectM.height>rectA.height*1.45;
+        const fxControls=[...document.querySelectorAll('.tc-fx-unit')];
+        const wired=fxControls.length===4&&
+          fxControls.every((unit,i)=>{
+            const original=fx?.querySelector('.gfu-unit[data-global-unit="'+i+'"] .gfu-effect');
+            return !!original&&unit.querySelector('.tc-fx-name').options.length===original.options.length;
+          });
+        const hidden=getComputedStyle(deckA.querySelector('.nudge-row')).display==='none';
+        if(document.body.dataset.traktorDetail!=='advanced')details.click();
+        const visible=getComputedStyle(deckA.querySelector('.nudge-row')).display!=='none';
+        if(document.body.dataset.traktorDetail!==originalDetail)details.click();
+        const savedFx=fx?.open||false;
+        document.querySelector('.tc-fx-unit .tc-fx-open')?.click();
+        const fxLinked=!!fx?.open;
+        if(fx)fx.open=fxWasOpen;
+        const nativeLeader=document.querySelector('#sync-master');
+        const masterMirror=document.querySelector('#tc-leader')?.value===nativeLeader?.value;
+        const originalMode=document.body.dataset.djMode;
+        skin.value=savedSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
+        const restored=skin.value===savedSkin&&document.body.dataset.traktorDetail===originalDetail&&
+          getComputedStyle(cockpit).display==='none'&&document.body.dataset.djMode===originalMode;
+        return {pass:active&&arrangement&&wired&&hidden&&visible&&fxLinked&&masterMirror&&restored,
+          active,arrangement,wired,hidden,visible,fxLinked,masterMirror,restored,
+          mixerWidth:Math.round(rectM.width),deckWidth:Math.round(rectA.width),savedFx};
+      });
+    });
     await check(report,'real Web Audio render and IndexedDB open',async()=>{
       return devtools.evaluate(async function(){
         const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();
