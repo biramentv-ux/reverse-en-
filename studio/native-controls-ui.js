@@ -16,6 +16,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
   const actions=document.createElement('div');actions.className='native-transport-actions';
   const buttons=[];
   const gains=[];
+  const timelines=[];
   for(let i=0;i<4;i++){
     const button=document.createElement('button');button.type='button';button.disabled=true;
     button.className='native-deck-toggle';button.dataset.deck=String(i);
@@ -38,7 +39,46 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
     };
     const wrapper=document.createElement('label');
     wrapper.textContent=String.fromCharCode(65+i)+' gain ';wrapper.append(gain);
-    actions.append(button,wrapper);buttons.push(button);gains.push(gain);
+    const advanced=document.createElement('details');
+    advanced.className='native-timeline';
+    const summary=document.createElement('summary');
+    summary.textContent='Deck '+String.fromCharCode(65+i)+' seek / loop / jog';
+    advanced.append(summary);
+    const makeNumber=(label,value)=>{
+      const wrap=document.createElement('label');
+      wrap.textContent=label+' (ms) ';
+      const input=document.createElement('input');
+      input.type='number';input.min='0';input.max='3600000';input.step='100';input.value=String(value);
+      input.disabled=true;wrap.append(input);advanced.append(wrap);
+      return input;
+    };
+    const seek=makeNumber('Seek',0);
+    const loopIn=makeNumber('Loop IN',0);
+    const loopOut=makeNumber('Loop OUT',4000);
+    const controls=[];
+    const makeControl=(cls,label,params)=>{
+      const control=document.createElement('button');
+      control.type='button';control.className=cls;control.dataset.deck=String(i);
+      control.textContent=label;control.disabled=true;
+      control.onclick=async()=>{
+        try{
+          const response=await bridge.control(params());
+          status.textContent=response?.accepted?
+            'Native transport command queued (no device acknowledgement yet).':
+            'Native transport rejected command.';
+        }catch(error){status.textContent='Native transport: '+(error?.message||'command failed');}
+      };
+      advanced.append(control);controls.push(control);return control;
+    };
+    makeControl('native-seek-button','SEEK',()=>({action:'seek',deck:i,value:Number(seek.value)}));
+    makeControl('native-loop-set','LOOP IN/OUT',()=>({
+      action:'loop',deck:i,startMs:Number(loopIn.value),endMs:Number(loopOut.value)
+    }));
+    makeControl('native-loop-off','LOOP OFF',()=>({action:'loopOff',deck:i}));
+    makeControl('native-jog-back','JOG −100ms',()=>({action:'jog',deck:i,value:-100}));
+    makeControl('native-jog-forward','JOG +100ms',()=>({action:'jog',deck:i,value:100}));
+    actions.append(button,wrapper,advanced);buttons.push(button);gains.push(gain);
+    timelines.push({controls,inputs:[seek,loopIn,loopOut]});
   }
   const fade=document.createElement('input');
   fade.type='range';fade.className='native-crossfade';fade.min='-1';fade.max='1';fade.step='0.05';fade.value='0';
@@ -74,6 +114,8 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
     for(let i=0;i<4;i++){
       buttons[i].disabled=!last.running||i>=last.deckCount;
       gains[i].disabled=!last.running||i>=last.deckCount;
+      for(const item of timelines[i].controls)item.disabled=!last.running||i>=last.deckCount;
+      for(const item of timelines[i].inputs)item.disabled=!last.running||i>=last.deckCount;
       buttons[i].textContent='Deck '+String.fromCharCode(65+i)+' · '+
         (!last.running||i>=last.deckCount?'unavailable':last.playing[i]?'Pause':'Play');
     }
