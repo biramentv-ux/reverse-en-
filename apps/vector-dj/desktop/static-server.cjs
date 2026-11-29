@@ -12,7 +12,7 @@ function createLocalServer(root){
       if(!req.url.startsWith('/')){res.writeHead(400).end('Bad request');return;}
       const pathname=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname),relative=pathname==='/'?'index.html':pathname.replace(/^\/+/,''),target=path.resolve(root,relative);
       if(!target.startsWith(root+path.sep)||relative.split(/[\\/]/).some(p=>p.startsWith('.'))){res.writeHead(403).end('Forbidden');return;}
-      const body=await readFile(target);res.writeHead(200,{'Content-Type':(TYPES[path.extname(target)]||'application/octet-stream')+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':CSP,'Permissions-Policy':'camera=(), microphone=(), geolocation=()'});res.end(req.method==='HEAD'?undefined:body);
+      const body=await readFile(target);res.writeHead(200,{'Content-Type':(TYPES[path.extname(target)]||'application/octet-stream')+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':CSP,'Permissions-Policy':'camera=(), microphone=(self), geolocation=()'});res.end(req.method==='HEAD'?undefined:body);
     }catch(error){res.writeHead(error instanceof URIError?400:404).end(error instanceof URIError?'Bad request':'Not found');}
   });
 }
