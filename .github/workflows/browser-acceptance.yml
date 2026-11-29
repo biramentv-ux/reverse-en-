@@ -8,6 +8,7 @@ on:
       - 'site/**'
       - 'scripts/build-pages.mjs'
       - 'scripts/browser-acceptance.mjs'
+      - 'scripts/reference-visual-audit.mjs'
       - '.github/workflows/browser-acceptance.yml'
   pull_request:
     paths:
@@ -56,6 +57,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vector-real-chromium-acceptance
-          path: output/browser-acceptance/browser-acceptance.json
+          path: |
+            output/browser-acceptance/browser-acceptance.json
+            output/browser-acceptance/reference-*.png
           if-no-files-found: warn
           retention-days: 14
