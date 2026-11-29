@@ -87,3 +87,19 @@ test('DVS REL cannot arm a stopped deck or emulate reverse timecode scratching',
   deck.keyLocked=true;
   assert.throws(()=>follow.arm(0),/Key Lock/);
 });
+
+test('DVS REL disarms rather than clearing newly scheduled tempo-follow events',()=>{
+  const engine=new AudioEngine();engine.buildGraph(new SchedulingContext());
+  const deck=engine.decks[0];deck.load(engine.ctx.createBuffer(1,48000*6,48000));deck.play();
+  let now=0;
+  const follow=new DvsTempoFollower({getDeck:i=>engine.decks[i],clock:()=>now});
+  follow.arm(0);
+  const scheduled={time:engine.ctx.currentTime+1,rate:1.04};
+  deck.scheduledRates.push(scheduled);
+  now=500;
+  assert.equal(follow.process({valid:true,direction:'forward',rate:1.05}),false);
+  assert.equal(follow.enabled,false);
+  assert.deepEqual(deck.scheduledRates,[scheduled],
+    'A newly requested sync schedule must not be erased by old DVS control');
+  assert.equal(deck.rate,1);
+});
