@@ -5,6 +5,7 @@ import { AudioEngine } from './engine.js';
 import { waveformBufferAsync, analyzeBpmAsync, synthesize } from './dsp.js';
 import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings } from './beatgrid.js';
 import {mountSampler} from './sampler-ui.js';
+import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountMidi} from './midi-ui.js';
 import {DECK_IDS} from './mixer-routing.js';
 import {renderMixerLayout} from './mixer-layout.js';
@@ -88,7 +89,7 @@ autoSyncButton.onclick=action(async()=>{
 window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
-let samplerUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
 const demos = [
@@ -602,7 +603,7 @@ $$('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;sort='default';r
 document.addEventListener('keydown',action(async e=>{
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]'))return;
   if(['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){e.preventDefault();await toggle(Number(e.code.slice(-1))-1);}
-  if(e.code==='Space'){e.preventDefault();engine.decks.forEach(d=>d.pause());samplerUI?.stopAll();}
+  if(e.code==='Space'){e.preventDefault();engine.decks.forEach(d=>d.pause());samplerUI?.stopAll();patternUI?.stopAll();}
 }));
 const heldSamplerKeys=new Set();
 document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i<0||e.repeat||e.ctrlKey||e.altKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]'))return;e.preventDefault();heldSamplerKeys.add(e.code);samplerUI?.trigger(i,'keyboard').catch(fail);});
@@ -715,6 +716,17 @@ decks.forEach((entry,index)=>{
     },notify,onError:fail});
 });
 samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail});
+patternUI=mountPatternPlayer({document,engine,ensureAudio:()=>engine.init(),
+  getMasterClock:()=>{
+    const index=decks.findIndex(d=>d.id===$('#sync-master').value);
+    const leader=decks[index],audioDeck=engine.decks[index];
+    if(!leader?.track?.bpm||!audioDeck?.playing||!engine.ctx)return null;
+    const position=audioDeck.position(),grid=trackGrid(leader.track,position);
+    const rate=audioDeck.rateAtTime(engine.ctx.currentTime);
+    const bpm=(grid.bpm||leader.track.bpm)*rate;
+    if(!Number.isFinite(bpm)||bpm<40||bpm>300)return null;
+    return {bpm,phaseTime:engine.ctx.currentTime-(position-grid.anchor)/rate};
+  },notify,onError:fail});
 mountStemStage({engine,notify,onError:fail});
 mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail});
 try { db=await openDb(); tracks=await dbTask('readonly',s=>s.getAll());for(const track of tracks)recordVersions.set(track.id,track.revision??null); }
