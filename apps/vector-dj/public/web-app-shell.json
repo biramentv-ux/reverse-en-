@@ -47,6 +47,7 @@
     "master-maximizer-ui.js",
     "master-maximizer.js",
     "memory-cues.js",
+    "midi-auto-map.js",
     "midi-connection.js",
     "midi-dialog.html",
     "midi-router.js",
