@@ -83,3 +83,16 @@ In the Audio dialog, **Check audio engine** reports sample rate and browser/Elec
 ## Измерване на FX звук срещу референтен Traktor WAV
 
 Команда: `npm.cmd run qa:fx-reference -- --reference "D:\\FX-QA\\Traktor.wav" --vector "D:\\FX-QA\\VECTOR.wav" --report-only`. Резултат: RMS error, max absolute error, correlation, alignment и exact sample match. Сравняването изисква собствени разрешени записи от Traktor Pro 4; **не обещава bit-identical звук без измерване**. [Ръководство](../../docs/FX_AUDIO_REFERENCE_QA_BG.md).
+
+
+## Serato DJ Pro-oriented integration (2026-11-29)
+
+VECTOR DJ now has two **independently written**, browser-native workflows inspired by the official Serato DJ Pro manual. VECTOR is not Serato DJ Pro and this is not licensed Serato integration.
+
+**Scratch Banks:** Open **SCRATCH BANKS · SERATO-INSPIRED PERFORMANCE** above the library. Choose BANK 1–4 and PAD 1–8, assign a locally imported track, optionally choose its saved Hot Cue, Key Lock and Repeat. Click a pad in the Deck A or Deck B column to load the track. A **playing deck cannot be overwritten**; pause it first. Shift-click a pad or click RESTORE PREVIOUS to load the prior track and position. The assignments are local track references, not Serato scratch-bank files.
+
+**Cue Edits (Flip-inspired):** Each deck has a **VECTOR CUE EDITS** panel under Flux. Load and play a track, ARM, press a saved Hot Cue one or more times, then STOP EDIT, set NAME/LOOP and SAVE. START replays the cue edit automatically from its recorded audio-clock actions. LOOP SNAP rounds the captured sequence length to the next beat, not a proprietary variable-beatgrid implementation. Up to six local Cue Edits per track; only original VECTOR metadata is stored. There is **no recording of Censor actions, no Serato Flip file compatibility, and no sample-accurate guarantee for browser-frame scheduling**.
+
+Both data sets are included in the full local binary library backup. PWA shell v18 caches the new modules for offline use. Serato DVS, hardware activation, licensed FX, Pitch 'n Time and streaming integrations are **not** implemented.
+
+[Serato DJ Pro 5.1.0 comparison, official references, test matrix and known gaps](docs/SERATO_DJ_PRO_PARITY_BG_20261129.md).
