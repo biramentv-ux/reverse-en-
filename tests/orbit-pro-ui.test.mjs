@@ -37,12 +37,12 @@ test('ORBIT Pro is an actual CSS/DOM skin integrated with existing four-deck tra
 });
 test('ORBIT files are in the strict offline allowlist with an updated worker revision',async()=>{
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,117);
-  for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(shell.files.includes(name));
+  assert.equal(shell.files.length,119);
+  for(const name of ['orbit-pro.js','orbit-pro.css','native-controls-ui.js','native-controls.css'])assert.ok(shell.files.includes(name));
   assert.equal(shell.files.includes('service-worker.js'),false);
   const worker=await read('service-worker.js');
-  assert.match(worker,/vector-studio-shell-v30/);
-  for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(worker.includes('"'+name+'"'));
+  assert.match(worker,/vector-studio-shell-v31/);
+  for(const name of ['orbit-pro.js','orbit-pro.css','native-controls-ui.js','native-controls.css'])assert.ok(worker.includes('"'+name+'"'));
 });
 
 
