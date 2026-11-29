@@ -10,7 +10,7 @@ export const VISUAL_REFERENCE=Object.freeze({
   }),
   deckColors:Object.freeze({a:'#4b97ff',b:'#ff9639',c:'#3ce1e3',d:'#fa5967'})
 });
-const isFiniteRect=r=>r&&['x','y','width','height'].every(k=>Number.isFinite(r[k])&&r[k]>=0);
+const isFiniteRect=r=>r&&['x','y','width','height'].every(k=>Number.isFinite(r[k]))&&r.width>=0&&r.height>=0;
 export function assessReferenceLayout(payload){
   if(!payload||!Number.isInteger(payload.width)||payload.width<320||
       !Number.isInteger(payload.height)||payload.height<480)
