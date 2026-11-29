@@ -108,11 +108,17 @@ class NativeAudioSession {
       throw Error('Invalid native transport command.');
     const {action,deck,value}=request;
     let line;
-    if(['play','pause','gain','seek','loop','loopOff','jog','scratch','scratchOff'].includes(action)){
+    if(['play','pause','gain','seek','loop','loopOff','jog','scratch','scratchOff','absPosition'].includes(action)){
       if(!Number.isInteger(deck)||deck<0||deck>=this.deckCount)
         throw Error('Native deck must be a loaded A/B/C/D deck.');
       const letter=String.fromCharCode(65+deck);
-      if(action==='scratch'||action==='scratchOff'){
+      if(action==='absPosition'){
+        const {positionMs,rate}=request;
+        if(!Number.isSafeInteger(positionMs)||positionMs<0||positionMs>3600000||
+           typeof rate!=='number'||!Number.isFinite(rate)||rate<-2||rate>2)
+          throw Error('VECTOR ABS requires bounded position milliseconds and signed velocity.');
+        line='ABS '+letter+' '+positionMs+' '+rate.toFixed(3);
+      }else if(action==='scratch'||action==='scratchOff'){
         if(action==='scratchOff')line='SCRATCH '+letter+' OFF';
         else {
           if(typeof value!=='number'||!Number.isFinite(value)||value<-4||value>4)
