@@ -4,6 +4,7 @@ import {webcrypto} from 'node:crypto';
 import {IDBFactory} from 'fake-indexeddb';
 import {createFullBackup,restoreFullBackup,BACKUP_KEYS} from '../public/full-backup.js';
 import {CRATE_KEY} from '../public/crate-store.js';
+import {GLOBAL_FX_STORAGE_KEY,defaultGlobalFxState} from '../public/global-fx-matrix.js';
 
 class Storage{
   #values=new Map();
@@ -51,6 +52,10 @@ test('Complete archive roundtrip keeps original audio bytes, metadata, playlists
   oldStore.setItem(CRATE_KEY,sampleCrates);
   oldStore.setItem('vector-midi-mapping',JSON.stringify({version:1,mappings:[]}));
   oldStore.setItem('vector-sampler-state',JSON.stringify({slots:[null,null,null,null]}));
+  const globalPreset=defaultGlobalFxState();
+  globalPreset.units[0].decks=[true,false,true,false];
+  globalPreset.units[0].routing='post-fader';
+  oldStore.setItem(GLOBAL_FX_STORAGE_KEY,JSON.stringify(globalPreset));
   const {file,trackCount,audioBytes}=await createFullBackup(source,oldStore,opts);
   assert.equal(trackCount,1);assert.equal(audioBytes,originalAudio.length);
   assert.ok(file.size>originalAudio.length);
@@ -63,7 +68,9 @@ test('Complete archive roundtrip keeps original audio bytes, metadata, playlists
   assert.deepEqual(new Uint8Array(await row.blob.arrayBuffer()),originalAudio);
   assert.deepEqual(row.peaks,[.1,.3,-.5].map(n=>Math.fround(n)));
   assert.deepEqual(newStore.snapshot(),oldStore.snapshot());
-  assert.equal(BACKUP_KEYS.length,5);
+  assert.equal(BACKUP_KEYS.length,6);
+  assert.deepEqual(JSON.parse(newStore.getItem(GLOBAL_FX_STORAGE_KEY)).units[0].decks,
+    [true,false,true,false]);
 });
 test('Archive refuses modified audio before changing any records or settings',async()=>{
   const from=await database(),target=await database(),store=new Storage();
@@ -101,4 +108,19 @@ test('Malformed archive and storage quota failures do not partially import audio
   const containingSettings=(await createFullBackup(from,saved,opts)).file;
   await assert.rejects(restoreFullBackup(target,failing,containingSettings,opts),/QuotaExceeded/);
   assert.equal((await readRecords(target)).length,0);
+});
+
+test('Backup rejects malformed global FX settings instead of serializing unsafe presets',async()=>{
+ const source=await database(),storage=new Storage();
+ const preset=defaultGlobalFxState();
+ preset.units[0].slots[0].name='<script>alert(1)</script>';
+ storage.setItem(GLOBAL_FX_STORAGE_KEY,JSON.stringify(preset));
+ await assert.rejects(createFullBackup(source,storage,opts),/invalid global FX routing preset/);
+ const valid=defaultGlobalFxState();
+ valid.units[0].decks=[true,false,false,false];
+ storage.setItem(GLOBAL_FX_STORAGE_KEY,JSON.stringify(valid));
+ const archive=await createFullBackup(source,storage,opts);
+ const destination=await database(),restored=new Storage();
+ await restoreFullBackup(destination,restored,archive.file,opts);
+ assert.deepEqual(JSON.parse(restored.getItem(GLOBAL_FX_STORAGE_KEY)),valid);
 });
