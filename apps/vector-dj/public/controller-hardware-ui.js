@@ -1,5 +1,5 @@
 import {learnedLedProfile,validateLedProfile,MidiLedFeedback,
-  NativeInstrumentsHidProbe} from './controller-hardware.js';
+  NativeInstrumentsHidProbe,AlphaThetaHidProbe} from './controller-hardware.js';
 
 export function mountControllerHardware({document,router,connection,clock,onError=()=>{}}){
   if(!document?.createElement||!router||!connection)throw Error('Hardware panel requires MIDI controls');
@@ -30,7 +30,66 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       '<output id="vector-hid-last" aria-label="Last sampled HID report">No input reports captured.</output>'+
     '</details>';
   anchor.after(root);
+  // Separate opt-in Pioneer DJ / AlphaTheta read-only hardware capture.
+  // Never merge this with the Native Instruments vendor filter.
+  const alphaPanel=document.createElement('details');
+  alphaPanel.id='alphatheta-hid-lab';alphaPanel.className='traktor-preset-library';
+  alphaPanel.innerHTML='<summary>Pioneer DJ / AlphaTheta · USB HID READ-ONLY LAB</summary>'+
+    '<p>Only USB vendor IDs 0x2B73 (AlphaTheta) or 0x08E4 (legacy Pioneer). Click to grant access in your browser; never scans devices or network automatically. Maximum 128 reports, 64 bytes each. No outgoing HID reports, file transfer, LAN discovery or PRO DJ LINK commands.</p>'+
+    '<p>Hardware support is NOT certified. Follow current vendor firmware security notices before attempting PRO DJ LINK outside VECTOR. Capture only equipment you own or administer.</p>'+
+    '<div class="traktor-pack-actions">'+
+    '<button id="alphatheta-hid-open" type="button">Choose Pioneer DJ / AlphaTheta HID</button>'+
+    '<button id="alphatheta-hid-close" type="button" disabled>Disconnect</button>'+
+    '<button id="alphatheta-hid-export" type="button" disabled>Export read-only JSON</button></div>'+
+    '<p id="alphatheta-hid-status" role="status" aria-live="polite">No access requested · read-only</p>'+
+    '<output id="alphatheta-hid-last" aria-label="Most recent AlphaTheta HID report">No captured input reports.</output>';
+  root.after(alphaPanel);
   const $=selector=>root.querySelector(selector);
+  const a$=selector=>alphaPanel.querySelector(selector);
+  const alphaStatus=message=>{a$('#alphatheta-hid-status').textContent=message;};
+  const alphaProbe=new AlphaThetaHidProbe({
+    hid:document.defaultView?.navigator?.hid||globalThis.navigator?.hid,
+    onRecord:(record,count)=>{
+      a$('#alphatheta-hid-last').textContent='Input #'+count+' · Report '+record.reportId+
+        ' · '+record.bytes.map(x=>x.toString(16).padStart(2,'0')).join(' ')+
+        (record.truncated?' · TRUNCATED':'');
+      alphaStatus('Read-only input capture '+count+'/128. No output reports sent.');
+    }
+  });
+  let alphaDownload=null;
+  a$('#alphatheta-hid-open').addEventListener('click',async()=>{
+    try{
+      if(globalThis.isSecureContext===false)throw Error('WebHID requires HTTPS or localhost.');
+      // Calling connect() synchronously from this click preserves user gesture.
+      const device=await alphaProbe.connect();
+      if(!device){alphaStatus('No device selected. No access granted.');return;}
+      a$('#alphatheta-hid-open').disabled=true;
+      a$('#alphatheta-hid-close').disabled=false;
+      a$('#alphatheta-hid-export').disabled=false;
+      alphaStatus('READ ONLY · '+device.name+' · VID '+device.vendorId.toString(16)+
+        ' PID '+device.productId.toString(16)+' · Unverified hardware.');
+    }catch(error){alphaStatus(error.message);onError(error);}
+  });
+  a$('#alphatheta-hid-close').addEventListener('click',async()=>{
+    try{
+      await alphaProbe.disconnect();
+      a$('#alphatheta-hid-open').disabled=false;
+      a$('#alphatheta-hid-close').disabled=true;
+      alphaStatus('Disconnected. Captured input reports remain local until page closes.');
+    }catch(error){alphaStatus(error.message);onError(error);}
+  });
+  a$('#alphatheta-hid-export').addEventListener('click',()=>{
+    try{
+      if(alphaDownload)URL.revokeObjectURL(alphaDownload);
+      alphaDownload=URL.createObjectURL(new Blob([alphaProbe.exportText()],
+        {type:'application/json'}));
+      const a=document.createElement('a');
+      a.href=alphaDownload;a.download='vector-alphatheta-hid-inputs.json';
+      document.body.append(a);a.click();a.remove();
+      alphaStatus('Raw input reports saved locally. No upload or hardware certification.');
+    }catch(error){alphaStatus(error.message);onError(error);}
+  });
+
   const status=msg=>{$('#vector-led-status').textContent=msg;};
   const hidStatus=msg=>{$('#vector-hid-status').textContent=msg;};
   const feedback=new MidiLedFeedback({document,onError});
@@ -138,10 +197,12 @@ export function mountControllerHardware({document,router,connection,clock,onErro
     get outputId(){return feedback.outputId;},
     stop:async()=>{await feedback.stop();refresh();},
     async close(){
-      await feedback.stop();await probe.disconnect();
+      await feedback.stop();await probe.disconnect();await alphaProbe.disconnect();
+      if(alphaDownload)URL.revokeObjectURL(alphaDownload);
+      alphaPanel.remove();
       if(ledObjectUrl)URL.revokeObjectURL(ledObjectUrl);
       if(hidObjectUrl)URL.revokeObjectURL(hidObjectUrl);
     },
-    probe,feedback
+    probe,alphaProbe,feedback
   };
 }
