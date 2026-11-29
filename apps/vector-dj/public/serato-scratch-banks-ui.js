@@ -109,7 +109,7 @@ export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,
     if(!track||!track.blob&&!track.seed){
       status('Source audio is missing. Re-link the original music file.');return false;
     }
-    const deck=getDeck(index),was=getDeckTrack(index);
+    const deck=getDeck(index),was=getDeckTrack(index),previousPosition=deck?.position?.()??0;
     if(!deck||deck.playing){status('Pause deck '+(index===0?'A':'B')+' before Scratch Bank loading.');return false;}
     let start;
     try{start=scratchStartPosition(track,assignment);}
@@ -122,7 +122,7 @@ export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,
       if(deck.keyLocked!==assignment.keyLock)
         await deck.setKeyLock(assignment.keyLock);
       deck.seek(start);
-      session.load(index,assignment,was?{trackId:was.id,position:deck.lastScratchPosition??0}:null);
+      session.load(index,assignment,was?{trackId:was.id,position:previousPosition}:null);
       status('Loaded '+track.title+' into deck '+(index===0?'A':'B')+
         ' at '+start.toFixed(2)+'s. Press PLAY to scratch.');
       return true;
