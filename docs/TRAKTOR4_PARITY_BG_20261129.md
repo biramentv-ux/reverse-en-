@@ -104,3 +104,31 @@
 ### Release gates
 
 Изискват се Node unit/DOM suites на Windows/Linux, действително Chromium аудио рендериране на Remix vs. master, работещ offline PWA cache v16 (86 строго allowlisted assets), тестове за gated pointer release, както и физическа DJ interface QA. Кодът сам не доказва 100% паритет.
+
+
+## Инкремент: Stem Filter / FX Send + Waveform Controls (официална сверка, 29.11.2026)
+
+### Официални нормативни функционални източници
+
+1. [Native Instruments, Traktor Pro 4 product comparison](https://www.native-instruments.com/products/traktor-pro/): 4 дека, 4 waveform color modes, 43 ефекта, 9 Mixer FX, 4 Pattern единици, stems, Flexible Beatgrids, DVS, External Sync.
+2. [Traktor Overview / Multi-Track Waveform](https://docs.native-instruments.com/online-guides/traktor-pro-manual/en/traktor-overview.html): всеки от четирите stems има Volume/Mute, Filter ON + filter amount/type и FX Send ON + send amount. Traktor използва Stem Deck; VECTOR използва **отделен** независим 4-stem stage.
+3. [Basic Usage Tutorials / Waveform and Stripe](https://docs.native-instruments.com/online-guides/traktor-pro-manual/en/basic-usage-tutorials.html): Ultraviolet, Infrared, X-Ray, Spectrum; waveform zoom +/- и reset; цялостен stripe view.
+4. [Preferences / Track Decks](https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/preferences): 0–120 секунди конфигурируем Track End Warning, маркиращ края на песента; ограничения и други Transport настройки.
+
+### Реално добавени модули
+
+| Сверена функция | ORBIT интеграция и тест | Ограничение |
+| --- | --- | --- |
+| Четири stem Filter amount + ON/OFF | Реален за всеки stem Web Audio BiquadFilter с true dry bypass, low-pass при отрицателна и high-pass при положителна стойност, ±1 нормализиран диапазон | Няма идентичен NI filter response; standalone stage, не Stem Deck flavor |
+| Четири stem FX Send amount + ON/OFF | Реален post-fader send след level/mute/solo, общ ограничен feedback delay return към master/recording; FX OFF = zero send | Не е NI FX Unit 1–4 assignment/sends; изходът не е независимо routable чрез Deck A–D |
+| Увеличаване и намаляване на waveform | Истинско canvas crop от заредената песен, zoom 1×/2×/4×/8×; позицията за seek се преизчислява точно спрямо видимия прозорец | Не променя аудио обработката или основния detail-wave renderer; zoom е за ORBIT overview |
+| Ултравиолетов/Инфрачервен/X-Ray/Spectrum облик | Четири палитри в ORBIT Pro. Визуалните цветови преобразувания се прилагат на живо върху съществуващите waveform canvas; настройката е локална | **Не** е реална многолентова спектрална честотна карта, нито NI waveform rendering |
+| Track End Warning | 0/15/30/60/90/120 s; червен END статус при пуснат deck с действителна оставаща продължителност; без мрежови заявки | Няма автоматичен микс или автоматичен fade, само визуално предупреждение |
+| Offline/web safe | Същите файлове и сигурен allowlist 100; Service Worker cache v23; без кеширане на локалното аудио | Браузърната версия не е native/ASIO |
+| Реални regression gates | Stem audio graph routing, invalid input guards, waveform zoom/click mapping, Chromium UI controls, PWA and public HTTPS smoke | Това са source/CI и browser тестове, не физически DVS/контролер QA |
+
+### Важни оставащи съществени ограничения
+
+**Непотвърдени или отсъстващи от browser parity:** напълно интегрирани Stem Deck flavors с темпо/cue/loop връзка към всеки дек; лицензираният RX separator и NI stem quality; DVS timecode, CDJ HID и factory mappings; ASIO/multichannel external mixer; Link и MIDI Clock peer sync; лицензираните 17 Pattern Player kits; реална Beatport subscription авторизация/streaming; оригинален NI Ozone DSP; точни NI FX algorithms/пресети; независим hardware/long-run QA. Пълна 100% идентичност **не е потвърдена**.
+
+**Release правило:** сливане в main само след успешни unit/integration (Windows + Ubuntu), Chromium browser acceptance, PWA/static builder, production deployment и анонимен HTTPS smoke test на точно **https://orbit-dj-studio.vercel.app/studio/**. Не се променят DNS записи или настройките за други проекти.

@@ -227,6 +227,49 @@ async function main(){
           skin:document.body.dataset.djSkin};
       });
     });
+    await check(report,'Documented waveform zoom, palette and four real stem controls respond to inputs',async()=>{
+      return devtools.evaluate(async function(){
+        const colors=document.querySelector('#orbit-wave-colors'),
+          warning=document.querySelector('#orbit-track-end'),
+          zoom=document.querySelector('#orbit-zoom-value');
+        if(!colors||!warning||!zoom)return {pass:false,reason:'Missing official-reference controls'};
+        colors.value='infrared';colors.dispatchEvent(new Event('change',{bubbles:true}));
+        const palette=document.body.dataset.orbitWaveColor==='infrared';
+        document.querySelector('#orbit-zoom-reset').click();
+        document.querySelector('#orbit-zoom-in').click();
+        const factor=zoom.textContent==='2×';
+        const seek=document.querySelector('#deck-a .seek');
+        const canvas=document.querySelector('#orbit-overview .orbit-lane[data-deck="a"] canvas');
+        const duration=Number(seek.max);
+        const before=Number(seek.value),span=.5;
+        const start=Math.max(0,Math.min(.5,before/duration-.25));
+        const rect=canvas.getBoundingClientRect();
+        canvas.dispatchEvent(new MouseEvent('click',{bubbles:true,
+          clientX:rect.left+rect.width*.25,clientY:rect.top+rect.height/2}));
+        await new Promise(resolve=>setTimeout(resolve,180));
+        const zoomSeek=Math.abs(Number(seek.value)-(start+span*.25)*duration)<duration*.04;
+        seek.value=String(before);seek.dispatchEvent(new Event('input',{bubbles:true}));
+        warning.value='60';warning.dispatchEvent(new Event('change',{bubbles:true}));
+        const endSetting=localStorage.getItem('orbit.pro.track.end.warning')==='60';
+        const stem=[...Array(4)].map((_,i)=>{
+          const filter=document.querySelector('[data-stem-filter-toggle="'+i+'"]'),
+            fx=document.querySelector('[data-stem-send-toggle="'+i+'"]'),
+            filterSlider=document.querySelector('[data-stem-filter="'+i+'"]'),
+            sendSlider=document.querySelector('[data-stem-send="'+i+'"]');
+          if(!filter||!fx||!filterSlider||!sendSlider)return false;
+          filter.click();fx.click();
+          const live=filter.getAttribute('aria-pressed')==='true'&&
+            fx.getAttribute('aria-pressed')==='true';
+          filter.click();fx.click();
+          return live&&filter.getAttribute('aria-pressed')==='false';
+        });
+        document.querySelector('#orbit-zoom-reset').click();
+        colors.value='spectrum';colors.dispatchEvent(new Event('change',{bubbles:true}));
+        warning.value='30';warning.dispatchEvent(new Event('change',{bubbles:true}));
+        return {pass:palette&&factor&&zoomSeek&&endSetting&&stem.every(Boolean),
+          palette,factor,zoomSeek,endSetting,stem};
+      });
+    });
     await check(report,'Web Audio transport and SYNC ALL',async()=>{
       return devtools.evaluate(async function(){
         document.querySelector('#deck-a .play').click();

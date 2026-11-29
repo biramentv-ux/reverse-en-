@@ -10,7 +10,7 @@ const content=new Map([
   ['/studio/','<!doctype html><title>VECTOR DJ</title>'],
   ['/studio/app.js',"import {AudioEngine} from './engine.js';"],
   ['/studio/engine.js','export class Deck {}'],
-  ['/studio/service-worker.js',"const VERSION='vector-studio-shell-v22';self.registration.scope;"],
+  ['/studio/service-worker.js',"const VERSION='vector-studio-shell-v23';self.registration.scope;"],
   ['/studio/web-app-shell.json',JSON.stringify({version:1,files:[
     ...Array.from({length:91},(_,i)=>'asset'+i+'.js'),
     'app.js','engine.js','dvs-worklet.js','web-pwa.js',

@@ -31,19 +31,19 @@
     <div class="stem-strip"><label for="stem-file-vocals">VOCALS</label><input id="stem-file-vocals" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose vocals stem">
     <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="0" aria-label="vocals stem volume"></label>
     <button type="button" data-stem-mute="0" aria-pressed="false">MUTE</button>
-    <button type="button" data-stem-solo="0" aria-pressed="false">SOLO</button></div>
+    <button type="button" data-stem-solo="0" aria-pressed="false">SOLO</button><div class="stem-effect-controls"><label>FILTER <input type="range" min="-1" max="1" step="0.01" value="0" data-stem-filter="0" aria-label="vocals filter amount"></label><button type="button" data-stem-filter-toggle="0" aria-pressed="false">FILTER OFF</button><label>FX SEND <input type="range" min="0" max="1" step="0.01" value="0.35" data-stem-send="0" aria-label="vocals FX send amount"></label><button type="button" data-stem-send-toggle="0" aria-pressed="false">FX OFF</button></div></div>
     <div class="stem-strip"><label for="stem-file-drums">DRUMS</label><input id="stem-file-drums" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose drums stem">
     <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="1" aria-label="drums stem volume"></label>
     <button type="button" data-stem-mute="1" aria-pressed="false">MUTE</button>
-    <button type="button" data-stem-solo="1" aria-pressed="false">SOLO</button></div>
+    <button type="button" data-stem-solo="1" aria-pressed="false">SOLO</button><div class="stem-effect-controls"><label>FILTER <input type="range" min="-1" max="1" step="0.01" value="0" data-stem-filter="1" aria-label="drums filter amount"></label><button type="button" data-stem-filter-toggle="1" aria-pressed="false">FILTER OFF</button><label>FX SEND <input type="range" min="0" max="1" step="0.01" value="0.35" data-stem-send="1" aria-label="drums FX send amount"></label><button type="button" data-stem-send-toggle="1" aria-pressed="false">FX OFF</button></div></div>
     <div class="stem-strip"><label for="stem-file-bass">BASS</label><input id="stem-file-bass" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose bass stem">
     <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="2" aria-label="bass stem volume"></label>
     <button type="button" data-stem-mute="2" aria-pressed="false">MUTE</button>
-    <button type="button" data-stem-solo="2" aria-pressed="false">SOLO</button></div>
+    <button type="button" data-stem-solo="2" aria-pressed="false">SOLO</button><div class="stem-effect-controls"><label>FILTER <input type="range" min="-1" max="1" step="0.01" value="0" data-stem-filter="2" aria-label="bass filter amount"></label><button type="button" data-stem-filter-toggle="2" aria-pressed="false">FILTER OFF</button><label>FX SEND <input type="range" min="0" max="1" step="0.01" value="0.35" data-stem-send="2" aria-label="bass FX send amount"></label><button type="button" data-stem-send-toggle="2" aria-pressed="false">FX OFF</button></div></div>
     <div class="stem-strip"><label for="stem-file-other">OTHER</label><input id="stem-file-other" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff" aria-label="Choose other stem">
     <label>LEVEL <input type="range" min="0" max="1" step="0.01" value="1" data-stem-level="3" aria-label="other stem volume"></label>
     <button type="button" data-stem-mute="3" aria-pressed="false">MUTE</button>
-    <button type="button" data-stem-solo="3" aria-pressed="false">SOLO</button></div></div>
+    <button type="button" data-stem-solo="3" aria-pressed="false">SOLO</button><div class="stem-effect-controls"><label>FILTER <input type="range" min="-1" max="1" step="0.01" value="0" data-stem-filter="3" aria-label="other filter amount"></label><button type="button" data-stem-filter-toggle="3" aria-pressed="false">FILTER OFF</button><label>FX SEND <input type="range" min="0" max="1" step="0.01" value="0.35" data-stem-send="3" aria-label="other FX send amount"></label><button type="button" data-stem-send-toggle="3" aria-pressed="false">FX OFF</button></div></div></div>
   <div class="stem-transport"><button id="stem-load" class="import-button" type="button">Load four stems</button>
     <button id="stem-play" type="button" disabled>▶ PLAY</button>
     <button id="stem-pause" type="button" disabled>Ⅱ PAUSE</button>
