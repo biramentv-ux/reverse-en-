@@ -19,3 +19,5 @@
 - [Отстраняване на проблеми](Troubleshooting.md)
 - [Принос](Contributing.md)
 - [Публикуване на Wiki](Wiki-Publishing.md)
+
+- [Traktor Pro 4 FX reference](Traktor-Pro-4-FX.md)

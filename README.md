@@ -82,3 +82,9 @@ VECTOR DJ включва browser install manifest, икони, Service Worker с
 ### Реална браузърна проверка: 13/13 PASS
 
 [GitHub Actions #46204113633](https://github.com/biramentv-ux/reverse-en-/actions/runs/46204113633) успешно проверява статичния VECTOR DJ пакет в истински Chromium: четири дека, Web Audio, WAV и IndexedDB, пълен архив/restore, четири stems, MediaRecorder WebM/Opus, офлайн PWA и офлайн възпроизвеждане на внесено локално аудио. [Сценарии, JSON отчет и ограничения](docs/WEB_BROWSER_ACCEPTANCE_BG.md). **Този успех не удостоверява 100% платформи или реални ASIO/MIDI/DVS устройства.** GitHub Pages трябва да се активира отделно от Settings → Pages.
+
+## Traktor Pro 4 FX reference — 31 Deck FX + 9 Mixer FX
+
+VECTOR браузърното DJ приложение вече включва **31 документирани Deck FX** и **9 Mixer FX избора** като самостоятелни Web Audio/AudioWorklet **приблизителни** алгоритми; има `Single`, `Group (3 FX)`, Wet/Dry, основни параметри, Reset, отделни FX панели на четирите дека и MIDI targets. **Няма копирани NI DSP алгоритми и звукът не е доказано идентичен с Traktor Pro 4.** Оригиналните Freeze/Pattern/Insert/Send/Post-Fader поведения остават непълни.
+
+**[FX матрица и официални източници](docs/TRAKTOR_PRO_4_FX_MATRIX_BG.md)** · **[Реален Chromium browser acceptance: 15/15 PASS](https://github.com/biramentv-ux/reverse-en-/actions/runs/46205191112)**, включително активиране на всички 31+9 FX и измерена DSP промяна на 11 ефектни семейства.

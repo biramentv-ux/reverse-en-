@@ -67,3 +67,9 @@ In the Audio dialog, **Check audio engine** reports sample rate and browser/Elec
 - **Run device self-test:** реален browser IndexedDB и OfflineAudioContext smoke test, локален JSON отчет. Това не замества физическо iPhone/Android приемане.
 
 Виж [техническия отчет](../../docs/WEB_IMPLEMENTATION_2026-11-29_BG.md).
+
+## Traktor Pro 4 FX-reference rack
+
+Добавен е оригинален за VECTOR браузърен FX Rack, който има съпоставителен каталог от **31 Deck FX / 9 Mixer FX**, Single/Group режим, 3 последователни слота, Wet/Dry, 3 Single параметъра, ON, Reset и MIDI mapping. Буферните ефекти (Beatmasher, Reverse Grain, BeatSlicer, Turntable FX, Bouncer, Transpose Stretch, Auto Bouncer и Digital LoFi sample hold) са реализирани чрез AudioWorklet. Имената са взети от официалната документация, **но звукът е приблизителен, не идентичен с NI DSP**. Допълнителни Freeze/switches/специфични оригинални пресети и 4 глобални FX units с routing все още не са налице.
+
+[FX матрица и NI документация](../../docs/TRAKTOR_PRO_4_FX_MATRIX_BG.md) · [Wiki — Traktor Pro 4 FX](../../wiki/Traktor-Pro-4-FX.md) · [Chromium 15/15 PASS](https://github.com/biramentv-ux/reverse-en-/actions/runs/46205191112).
