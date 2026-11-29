@@ -23,6 +23,19 @@ Exit 0 означава точна RGBA pixel идентичност за кон
 3. Натисни бутони по устройството и наблюдавай raw hex input bytes. Не са фабрично декодирани mappings. USB HID интерфейс може да липсва, да е зает от драйвер или да се появи само в отделен режим.
 4. Използвай Export read-only JSON само след преглед на payload данните. Не се включват самостоятелно serial/path/MAC данни, но суровите bytes могат да съдържат собствена чувствителна информация. Disconnect затваря разрешената сесия.
 
+## Опционално управление на VECTOR чрез измерени HID input bits
+
+Сега има отделна, по подразбиране ИЗКЛЮЧЕНА секция за user-calibrated HID input buttons.
+След физическо измерване на report ID, offset и bit-mask можеш да приложиш собствен vector-hid-input-buttons-v1 JSON профил. Той е обвързан с точния VID/PID на избрания USB контролер и разрешава само allowlist от Deck A/B/C/D Play, Cue, Sync, PFL, Key, Loop и Hot Cue 1–16. Максимум 32 бутона, а не фабричен HID mapping.
+
+Примерен шаблон САМО за структура, НЕ съдържа реален фабричен репорт:
+
+    {"format":"vector-hid-input-buttons-v1","version":1,"vendorId":11123,"productId":291,"routes":[{"reportId":1,"byteOffset":0,"mask":4,"activeHigh":true,"target":"deck.a.play"}]}
+
+НЕ използвай демонстрационните числа, освен ако точно твоето устройство не е изпратило и валидирало тези input reports. Hardware Lab изисква допълнително ръчно потвърждение преди Arm, първият входен пакет само калибрира състоянието, повторните press packets не създават ново задействане, Disarm/Disconnect освобождават натиснатите виртуални бутони. Максимум 20 събития/секунда. Това управлява само реални VECTOR software targets, без нито един HID output report или PRO DJ LINK пакет.
+
+Не се поддържат фабричен multi-byte jog, motorized platter, LCD, RGB LED, аналогови регулатори или безконтролно пращане на команди. Физическо устройство е необходимо за проверка на всяка такава карта.
+
 ## PRO DJ LINK: ограничение и защита
 
 Официалният rekordbox списък различава LAN/Wi-Fi PRO DJ LINK, Link Export, USB MIDI/HID и USB Export. През 2026 AlphaTheta предупреди за сериозна уязвимост в PRO DJ LINK (8 август) и публикува актуализация (19 ноември). Не стартирай автоматично мрежов обмен, сканиране или достъп до файлове. Преди бъдещо физическо тестване: изолирана мрежа, актуален защитен firmware/софтуер за всеки модел, съгласие на собственика, специфични протоколни спецификации, fail-closed transport, реални USB/LAN acceptance тестове.
@@ -35,4 +48,4 @@ Exit 0 означава точна RGBA pixel идентичност за кон
 
 ## Честен статус
 
-PNG pixel comparator: source-implemented и synthetic-tested, очаква предоставен оригинален screenshot за реална оценка. WebHID: source-implemented и mock-tested, очаква съвместимо разрешено физическо устройство. PRO DJ LINK: няма мрежова интеграция. Сертифицирани Pioneer/AlphaTheta controllers: 0 от 43. Съществуващите DJ decks и MIDI Learn продължават да работят; DNS и други проекти остават без промени.
+PNG pixel comparator: source-implemented и synthetic-tested, очаква предоставен оригинален screenshot за реална оценка. WebHID read-only и опционална input-button карта: source-implemented и mock-tested, очакват съвместимо физическо устройство, реални report bytes и ръчна калибрация. PRO DJ LINK: няма мрежова интеграция. Сертифицирани Pioneer/AlphaTheta controllers: 0 от 43. Съществуващите DJ decks и MIDI Learn продължават да работят; DNS и други проекти остават без промени.
