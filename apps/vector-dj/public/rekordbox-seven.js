@@ -80,6 +80,21 @@ export function mountRb7Workspace({document:doc=document,window:win=doc.defaultV
     pads.append(button);
   }
   head.append(pads);
+  // Read-only visual FX1/FX2 status comes from the actual globally routed FX
+  // unit controls. Clicking opens and focuses the original DSP editing panel.
+  const fxRack=doc.createElement('div');
+  fxRack.id='rb7-live-fx';fxRack.setAttribute('role','group');
+  fxRack.setAttribute('aria-label','Real global FX units summary and editing shortcuts');
+  for(let index=0;index<2;index++){
+    const button=doc.createElement('button');button.type='button';
+    button.dataset.rb7Fx=String(index);button.className='rb7-fx-unit';
+    button.innerHTML='<strong>FX'+(index+1)+'</strong>'+
+      '<span class="rb7-fx-name">Open real FX unit</span>'+
+      '<span class="rb7-fx-wet">WET —</span>'+
+      '<small class="rb7-fx-state">DISABLED</small>';
+    fxRack.append(button);
+  }
+  pads.after(fxRack);
   const inspector=doc.createElement('aside');
   inspector.id='rb7-track-inspector';
   inspector.className='rb7-track-inspector';
@@ -191,6 +206,16 @@ export function mountRb7Workspace({document:doc=document,window:win=doc.defaultV
     target?.scrollIntoView?.({block:'start',behavior:'auto'});
     if(action==='fx')target?.querySelector('button,select')?.focus?.({preventScroll:true});
   });
+  listen(fxRack,'click',event=>{
+    const button=event.target.closest('[data-rb7-fx]');
+    if(!button)return;
+    const fx=doc.querySelector('#global-fx-units');
+    if(!fx)return;
+    fx.open=true;
+    const unit=fx.querySelector('[data-global-unit="'+button.dataset.rb7Fx+'"]');
+    fx.scrollIntoView?.({block:'start',behavior:'auto'});
+    unit?.querySelector('.gfu-effect')?.focus?.({preventScroll:true});
+  });
   listen(pads,'click',event=>{
     const button=event.target.closest('[data-rb7-deck]');
     if(!button)return;
@@ -244,6 +269,19 @@ export function mountRb7Workspace({document:doc=document,window:win=doc.defaultV
         bpm.toFixed(1)+' BPM':'—';
       button.querySelector('.rb7-deck-state').textContent=playing?'PLAY':ready?'READY':'EMPTY';
       button.dataset.playing=String(playing);
+    }
+    for(let index=0;index<2;index++){
+      const button=fxRack.querySelector('[data-rb7-fx="'+index+'"]');
+      const source=doc.querySelector('#global-fx-units [data-global-unit="'+index+'"]');
+      const first=source?.querySelector('.gfu-slot[data-slot="0"]');
+      const effect=first?.querySelector('.gfu-effect');
+      const enabled=first?.querySelector('.gfu-slot-on')?.checked===true;
+      const wet=Number(first?.querySelector('.gfu-slot-wet')?.value);
+      button.querySelector('.rb7-fx-name').textContent=effect?.selectedOptions?.[0]?.textContent||'Configure FX in the real rack';
+      button.querySelector('.rb7-fx-wet').textContent=Number.isFinite(wet)&&first?
+        'WET '+Math.round(wet*100)+'%':'WET —';
+      button.querySelector('.rb7-fx-state').textContent=enabled?'ON':'OFF';
+      button.dataset.enabled=String(enabled);
     }
     const palette=doc.querySelector('#orbit-wave-colors');
     if(palette&&q('#rb7-wave-color').value!==palette.value)q('#rb7-wave-color').value=palette.value;
