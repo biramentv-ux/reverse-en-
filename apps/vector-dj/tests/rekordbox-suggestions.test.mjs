@@ -120,12 +120,12 @@ test('Rekordbox suggestion assets stay on strict offline allowlist and audio is 
   const root=new URL('../public/',import.meta.url);
   const get=path=>readFile(new URL(path,root),'utf8');
   const shell=JSON.parse(await get('web-app-shell.json'));
-  assert.equal(shell.files.length,103);
+  assert.equal(shell.files.length,108);
   for(const path of ['rekordbox-suggestions.js','rekordbox-suggestions-ui.js','rekordbox-suggestions.css'])
     assert.ok(shell.files.includes(path));
   assert.equal(shell.files.includes('service-worker.js'),false);
   const [worker,app,html]=await Promise.all([get('service-worker.js'),get('app.js'),get('index.html')]);
-  assert.match(worker,/vector-studio-shell-v25/);
+  assert.match(worker,/vector-studio-shell-v26/);
   assert.match(worker,/value.files.length > 108/);
   assert.match(app,/mountRekordboxSuggestions/);
   assert.match(html,/rekordbox-suggestions\.css/);
