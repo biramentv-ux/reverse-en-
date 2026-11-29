@@ -1,0 +1,90 @@
+name: VECTOR Windows Authenticode signed release (manual, approval-gated)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign-windows-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: production-signing
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/vector-dj/package-lock.json
+      - name: Ensure signing prerequisites exist
+        shell: pwsh
+        env:
+          VECTOR_SIGNING_PFX_BASE64: ${{ secrets.VECTOR_SIGNING_PFX_BASE64 }}
+          VECTOR_SIGNING_PFX_PASSWORD: ${{ secrets.VECTOR_SIGNING_PFX_PASSWORD }}
+        run: |
+          if (!$env:VECTOR_SIGNING_PFX_BASE64 -or !$env:VECTOR_SIGNING_PFX_PASSWORD) {
+            throw 'Missing protected production signing PFX/password secrets. No unsigned fallback.'
+          }
+          if (!(Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
+            throw 'Authenticode verification unavailable'
+          }
+      - name: Install pinned Electron packages
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Root npm ci failed' }
+          node .\node_modules\electron\install.js
+          if ($LASTEXITCODE -ne 0) { throw 'Electron runtime unavailable' }
+          Push-Location .\apps\vector-dj
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'VECTOR npm ci failed' }
+          Pop-Location
+      - name: Build and independently verify unsigned Windows package
+        shell: pwsh
+        working-directory: apps/vector-dj
+        run: |
+          npm run pack:win
+          if ($LASTEXITCODE -ne 0) { throw 'Windows app integrity checks failed' }
+      - name: Sign application and installer without modifying unsigned source
+        shell: pwsh
+        working-directory: apps/vector-dj
+        env:
+          VECTOR_SIGNING_PFX_BASE64: ${{ secrets.VECTOR_SIGNING_PFX_BASE64 }}
+          VECTOR_SIGNING_PFX_PASSWORD: ${{ secrets.VECTOR_SIGNING_PFX_PASSWORD }}
+        run: |
+          $folder = Get-ChildItem .\dist -Directory -Filter 'windows-*' |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (!$folder) { throw 'No verified Windows package' }
+          $unsigned = Join-Path $folder.FullName 'VECTOR DJ Studio-win32-x64'
+          $manifest = Join-Path $folder.FullName 'build-manifest.json'
+          .\scripts\sign-windows-release.ps1 -UnsignedPackage $unsigned -UnsignedManifest $manifest -OutputDirectory .\release-signed
+      - name: Verify signed artifacts and independent SHA256
+        shell: pwsh
+        working-directory: apps/vector-dj
+        run: |
+          $attestation = Get-Content .\release-signed\SIGNING_ATTESTATION.json -Raw | ConvertFrom-Json
+          if ($attestation.installerSignature -ne 'Valid' -or !$attestation.unsignedSourceVerified) {
+            throw 'Signing attestation did not pass'
+          }
+          $files = @(Get-ChildItem .\release-signed\installer -Filter '*.exe' -File)
+          if ($files.Count -ne 1) { throw 'Exactly one signed release installer is required' }
+          $signature = Get-AuthenticodeSignature $files[0].FullName
+          if ($signature.Status -ne 'Valid') { throw 'Signed installer failed Authenticode verification' }
+          $digest = (Get-FileHash $files[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne $attestation.installerSha256) { throw 'Signed installer digest mismatch' }
+      - name: Upload signed release candidate with attestation (not auto-publish)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VECTOR-Windows-signed-release-candidate
+          path: |
+            apps/vector-dj/release-signed/installer/*.exe
+            apps/vector-dj/release-signed/SIGNING_ATTESTATION.json
+          if-no-files-found: error
+          retention-days: 14

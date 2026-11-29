@@ -1,0 +1,112 @@
+name: VECTOR iOS signed Ad Hoc IPA candidate (manual, approval-gated)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  ios-ipa:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    environment: production-signing
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fail closed when protected Apple signing material is unavailable
+        env:
+          P12: ${{ secrets.VECTOR_APPLE_DISTRIBUTION_P12_BASE64 }}
+          PASSWORD: ${{ secrets.VECTOR_APPLE_DISTRIBUTION_PASSWORD }}
+          PROFILE: ${{ secrets.VECTOR_APPLE_ADHOC_PROFILE_BASE64 }}
+          PROFILE_NAME: ${{ secrets.VECTOR_APPLE_ADHOC_PROFILE_NAME }}
+          TEAM: ${{ secrets.VECTOR_APPLE_TEAM_ID }}
+        shell: bash
+        run: |
+          for name in P12 PASSWORD PROFILE PROFILE_NAME TEAM; do
+            if [[ -z "${!name:-}" ]]; then echo "Missing Apple signing prerequisite: $name" >&2; exit 1; fi
+          done
+      - name: Bundle local VECTOR assets
+        run: node apps/vector-dj/scripts/build-ios-assets.mjs
+      - name: Install ephemeral signing identity and Ad Hoc device profile
+        env:
+          P12: ${{ secrets.VECTOR_APPLE_DISTRIBUTION_P12_BASE64 }}
+          PASSWORD: ${{ secrets.VECTOR_APPLE_DISTRIBUTION_PASSWORD }}
+          PROFILE: ${{ secrets.VECTOR_APPLE_ADHOC_PROFILE_BASE64 }}
+          PROFILE_NAME: ${{ secrets.VECTOR_APPLE_ADHOC_PROFILE_NAME }}
+          TEAM: ${{ secrets.VECTOR_APPLE_TEAM_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cert="$RUNNER_TEMP/vector-release.p12"
+          profile="$RUNNER_TEMP/vector.mobileprovision"
+          printf '%s' "$P12" | base64 -D > "$cert"
+          printf '%s' "$PROFILE" | base64 -D > "$profile"
+          security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist"
+          uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")
+          actual_name=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")
+          [[ "$actual_name" == "$PROFILE_NAME" ]] || { echo 'Provisioning profile mismatch'; exit 1; }
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$profile" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+          keychain="$RUNNER_TEMP/vector-release.keychain-db"
+          secret="$(openssl rand -hex 24)"
+          security create-keychain -p "$secret" "$keychain"
+          security unlock-keychain -p "$secret" "$keychain"
+          security set-keychain-settings -t 3600 -u "$keychain"
+          security import "$cert" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$secret" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          echo "VECTOR_SIGNED_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "VECTOR_PROFILE_UUID=$uuid" >> "$GITHUB_ENV"
+          echo "VECTOR_PROFILE_NAME=$actual_name" >> "$GITHUB_ENV"
+          rm -f "$cert" "$profile"
+      - name: Archive real iOS device app and export signed IPA
+        env:
+          TEAM: ${{ secrets.VECTOR_APPLE_TEAM_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=apps/vector-dj/mobile/ios/VectorMobile.xcodeproj
+          xcodebuild -project "$project" -scheme VectorMobile -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath output/vector-mobile.xcarchive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM" PROVISIONING_PROFILE_SPECIFIER="$VECTOR_PROFILE_NAME" CODE_SIGN_IDENTITY='Apple Distribution' archive > "$RUNNER_TEMP/archive.log" 2>&1 || {
+            tail -90 "$RUNNER_TEMP/archive.log"; exit 1;
+          }
+          app=output/vector-mobile.xcarchive/Products/Applications/VectorMobile.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          mkdir -p output/signed-ipa
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>method</key><string>ad-hoc</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>teamID</key><string>$TEAM</string>
+          <key>provisioningProfiles</key><dict>
+          <key>eu.dyrakarmy.vector.mobile</key><string>$VECTOR_PROFILE_NAME</string>
+          </dict>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath output/vector-mobile.xcarchive -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath output/signed-ipa > "$RUNNER_TEMP/export.log" 2>&1 || {
+            tail -90 "$RUNNER_TEMP/export.log"; exit 1;
+          }
+          files=(output/signed-ipa/*.ipa)
+          [[ -f "${files[0]}" && ${#files[@]} -eq 1 ]] || { echo 'Signed IPA missing'; exit 1; }
+          unzip -t "${files[0]}" | tail -1
+          shasum -a 256 "${files[0]}" > output/signed-ipa/SHA256SUMS.txt
+      - name: Upload signed Ad Hoc candidate only (not App Store distribution)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VECTOR-iOS-SIGNED-ADHOC-IPA
+          path: |
+            output/signed-ipa/*.ipa
+            output/signed-ipa/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove ephemeral signing keychain
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${VECTOR_SIGNED_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$VECTOR_SIGNED_KEYCHAIN" || true
+          fi

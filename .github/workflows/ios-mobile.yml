@@ -1,0 +1,61 @@
+name: VECTOR iOS Simulator source and offline asset build (not signed IPA)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ios-mobile.yml'
+      - 'apps/vector-dj/mobile/ios/**'
+      - 'apps/vector-dj/scripts/build-ios-assets.mjs'
+      - 'apps/vector-dj/public/**'
+      - 'scripts/build-pages.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-mobile.yml'
+      - 'apps/vector-dj/mobile/ios/**'
+      - 'apps/vector-dj/scripts/build-ios-assets.mjs'
+      - 'apps/vector-dj/public/**'
+      - 'scripts/build-pages.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-simulator:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build allowlisted offline iOS resources
+        run: |
+          node apps/vector-dj/scripts/build-ios-assets.mjs
+          test -s apps/vector-dj/mobile/ios/VectorMobile/www/studio/index.html
+          test -s apps/vector-dj/mobile/ios/VectorMobile/www/studio/traktor-reference.css
+          test -s apps/vector-dj/mobile/ios/VectorMobile/www/studio/mobile.html
+      - name: Check native project syntax
+        run: |
+          plutil -lint apps/vector-dj/mobile/ios/VectorMobile.xcodeproj/project.pbxproj
+          plutil -lint apps/vector-dj/mobile/ios/VectorMobile/Info.plist
+      - name: Compile iOS Simulator application without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -project apps/vector-dj/mobile/ios/VectorMobile.xcodeproj -scheme VectorMobile -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath output/ios-derived CODE_SIGNING_ALLOWED=NO build > output-ios-build.log 2>&1 || {
+            tail -150 output-ios-build.log
+            exit 1
+          }
+          app=output/ios-derived/Build/Products/Debug-iphonesimulator/VectorMobile.app
+          test -d "$app"
+          test -s "$app/www/studio/index.html"
+          mkdir -p output/ios-artifacts
+          ditto -c -k --sequesterRsrc --keepParent "$app" output/ios-artifacts/VectorMobile-iOS-Simulator-UNSIGNED.zip
+          shasum -a 256 output/ios-artifacts/*.zip > output/ios-artifacts/SHA256SUMS.txt
+      - name: Upload simulator-only test package (not an IPA)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VECTOR-iOS-Simulator-UNSIGNED
+          path: output/ios-artifacts/
+          if-no-files-found: error
+          retention-days: 14

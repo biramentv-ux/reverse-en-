@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildPages} from './build-pages.mjs';
+import {assessReferenceLayout} from './reference-visual-audit.mjs';
 
 const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const OUT=resolve(ROOT,'output/browser-acceptance');
@@ -370,6 +371,56 @@ async function main(){
         const loaded=[...'abcd'].map(x=>!document.querySelector('#deck-'+x+' .play')?.disabled);
         return {pass:loaded.every(Boolean),loaded};
       });
+    });
+    await check(report,'Reference visual geometry and reproducible screenshots (desktop, tablet, mobile)',async()=>{
+      const variants=[{width:1536,height:864,mobile:false,deviceScaleFactor:1},
+        {width:1024,height:768,mobile:false,deviceScaleFactor:1},
+        {width:390,height:844,mobile:true,deviceScaleFactor:2}];
+      const results=[];
+      try{
+        // Screenshot real rendered Web Audio demo decks, not a design preview.
+        const style=await devtools.evaluate(async function(){
+          const select=document.querySelector('#dj-skin');
+          if(!select)return {pass:false,reason:'No style switcher'};
+          select.value='traktor';
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+          return {pass:document.body.dataset.djSkin==='traktor'};
+        });
+        if(!style.pass)throw Error('Reference theme did not activate');
+        for(const v of variants){
+          await devtools.send('Emulation.setDeviceMetricsOverride',v);
+          await devtools.evaluate(async function(){window.scrollTo(0,0);return true;});
+          await delay(250);
+          const geometry=await devtools.evaluate(async function(){
+            const get=selector=>{
+              const node=document.querySelector(selector);
+              if(!node)return null;
+              const r=node.getBoundingClientRect();
+              return {x:r.x,y:r.y,width:r.width,height:r.height};
+            };
+            return {width:document.documentElement.clientWidth,
+              height:window.innerHeight,
+              laneCount:document.querySelectorAll('#orbit-overview .orbit-lane').length,
+              rects:{header:get('.topbar'),overview:get('#orbit-overview'),
+                console:get('.console'),mixer:get('.mixer'),
+                a:get('#deck-a'),b:get('#deck-b'),c:get('#deck-c'),
+                d:get('#deck-d'),library:get('.library')}};
+          });
+          const measured=assessReferenceLayout(geometry);
+          const captured=await devtools.send('Page.captureScreenshot',
+            {format:'png',captureBeyondViewport:false,fromSurface:true});
+          if(!captured.data)throw Error('Chromium screenshot is empty');
+          const filename='reference-'+v.width+'x'+v.height+'.png';
+          await writeFile(join(OUT,filename),Buffer.from(captured.data,'base64'));
+          results.push({...measured,screenshot:filename});
+        }
+      }finally{
+        await devtools.send('Emulation.setDeviceMetricsOverride',
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+      }
+      report.referenceVisual=results;
+      return {pass:results.length===variants.length&&results.every(x=>x.pass),
+        kind:'real-CSS-layout-check-and-captured-PNG-NOT-pixel-identity',results};
     });
     await check(report,'ORBIT Pro visual skin uses four real decks and live seek/FX controls',async()=>{
       return devtools.evaluate(async function(){
