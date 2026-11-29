@@ -1,0 +1,48 @@
+/* Independent rekordbox 7-inspired Related Tracks and Track Suggestion panel.
+   Kept adjacent to the real library; no vendor UI art or feature claims. */
+.rbx-track-suggestion{margin:10px 6px;border:1px solid #3d4758;border-radius:7px;
+  background:linear-gradient(180deg,#171c27,#0f141d);color:#e3ebf9;min-width:0;}
+.rbx-track-suggestion>summary{cursor:pointer;padding:11px 14px;font:700 11px "Segoe UI",Arial,sans-serif;
+  letter-spacing:.4px;color:#8ebcfa;user-select:none;}
+.rbx-track-suggestion[open]>summary{border-bottom:1px solid #3b475b;}
+.rbx-suggest-intro{font:11px/1.5 "Segoe UI",Arial,sans-serif;color:#a9b7c9;padding:10px 14px 5px;}
+.rbx-suggest-controls{padding:10px 14px;display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));
+  gap:8px 10px;border-bottom:1px solid #293548;align-items:end;}
+.rbx-suggest-controls label{display:flex;flex-direction:column;gap:4px;min-width:0;font:9px Arial,sans-serif;color:#aabbd1;}
+.rbx-suggest-controls select,.rbx-suggest-controls input[type=number]{width:100%;min-width:0;
+  color:#e7effb;background:#101927;border:1px solid #485872;border-radius:4px;
+  font:11px Arial,sans-serif;padding:7px;min-height:31px;}
+.rbx-suggest-controls label.rbx-suggest-checkbox{align-self:end;flex-direction:row;align-items:center;
+  min-height:31px;padding:4px 0;gap:7px;font-size:10px;}
+.rbx-suggest-controls input[type=checkbox]{accent-color:#81b9fa;}
+.rbx-suggest-controls button,.rbx-suggest-actions button,.rbx-match-row button{
+  min-height:28px;font:10px Arial,sans-serif;padding:5px 8px;background:#1c3049;
+  color:#c6defa;border:1px solid #4577a7;border-radius:4px;}
+.rbx-suggest-controls button:hover,.rbx-suggest-actions button:hover:not(:disabled),
+.rbx-match-row button:hover{background:#27527b;}
+.rbx-suggest-actions button:disabled{opacity:.48;cursor:not-allowed;}
+#rbx-suggest-status{display:block;padding:8px 14px;color:#a5c9f8;font:11px/1.5 Arial,sans-serif;}
+.rbx-suggest-results{max-height:330px;overflow-y:auto;padding:3px 12px 8px;}
+.rbx-suggest-item{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  border-bottom:1px solid #2b3444;padding:8px 4px;}
+.rbx-suggest-item:hover{background:#1c2636;}
+.rbx-suggest-label{min-width:0;max-width:550px;display:flex;flex-direction:column;gap:4px;}
+.rbx-suggest-label strong{font:600 11px "Segoe UI",Arial,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.rbx-suggest-label small{font:10px Arial,sans-serif;color:#9aabc2;line-height:1.4;}
+.rbx-suggest-actions{display:flex;flex-wrap:wrap;justify-content:end;gap:4px;}
+.rbx-suggest-actions button:last-child{background:#3d2c57;border-color:#8756b6;color:#e8d1ff;}
+.rbx-suggest-muted{padding:10px 5px;color:#a7b6c6;font:11px/1.5 Arial,sans-serif;}
+.rbx-match-section{margin:0 12px 10px;padding:10px 0 0;border-top:1px solid #344155;}
+.rbx-match-section h3{font:700 11px Arial,sans-serif;color:#bbccea;}
+.rbx-match-section>p{font:10px/1.5 Arial,sans-serif;color:#9baac0;margin:8px 0;}
+.rbx-match-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 3px;
+  border-bottom:1px solid #293449;font:11px Arial,sans-serif;}
+body[data-dj-skin="rekordbox"] .rbx-track-suggestion{border-color:#3e658c;}
+@media(max-width:1000px){.rbx-suggest-controls{grid-template-columns:repeat(2,minmax(120px,1fr));}}
+@media(max-width:650px){
+  .rbx-suggest-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:8px;}
+  .rbx-suggest-item{display:block;}
+  .rbx-suggest-actions{justify-content:flex-start;margin-top:7px;}
+  .rbx-suggest-label strong{white-space:normal;}
+}
+@media(prefers-reduced-motion:reduce){.rbx-track-suggestion *{scroll-behavior:auto!important;}}
