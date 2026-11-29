@@ -521,7 +521,13 @@ async function main(){
           await new Promise(resolve=>setTimeout(resolve,100));
         }
         const play=document.querySelector('#deck-a .play');
-        if(play.disabled)throw Error('Deck A cannot play after FX restore');
+        const decodeStarted=Date.now();
+        while(play.disabled){
+          if(Date.now()-decodeStarted>14000)
+            throw Error('Deck A audio decode failed after FX restore: '+
+              document.querySelector('#toast')?.textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
         play.click();
         await new Promise(resolve=>setTimeout(resolve,300));
         const saved=JSON.parse(localStorage.getItem('vector-dj-global-fx-v1'));
