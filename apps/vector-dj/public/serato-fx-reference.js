@@ -3,8 +3,8 @@
 // audio processing graph, NOT Serato Advanced FX or licensed algorithms.
 // Source: https://support.serato.com/hc/en-us/articles/10271055029263-DJ-FX-Channel-FX-list
 export const SERATO_FX_REFERENCE=Object.freeze([
-  {name:'HPF (High Pass Filter)',vector:'Filter',family:'filter',wet:.65},
-  {name:'LPF (Low Pass Filter)',vector:'Filter',family:'filter',wet:.65},
+  {name:'HPF (High Pass Filter)',vector:'Filter',family:'filter',wet:.65,params:[.76,.12,1]},
+  {name:'LPF (Low Pass Filter)',vector:'Filter',family:'filter',wet:.65,params:[0,.12,.58]},
   {name:'Flanger',vector:'Flanger',family:'modulation',wet:.48},
   {name:'Echo',vector:'Delay',family:'delay',wet:.45},
   {name:'Reverb',vector:'Reverb',family:'reverb',wet:.38},
@@ -53,6 +53,12 @@ export function mountSeratoFxReference({document:doc=document,onError=()=>{}}={}
     mode.value='single';mode.dispatchEvent(new win.Event('change',{bubbles:true}));
     fx.value=reference.vector;fx.dispatchEvent(new win.Event('change',{bubbles:true}));
     wet.value=String(reference.wet);wet.dispatchEvent(new win.Event('input',{bubbles:true}));
+    if(reference.params)for(const [i,value] of reference.params.entries()){
+      const control=slot.querySelector('.tfx-param[data-fx-param="'+i+'"]');
+      if(!control)continue;
+      control.value=String(value);
+      control.dispatchEvent(new win.Event('input',{bubbles:true}));
+    }
     on.checked=true;on.dispatchEvent(new win.Event('change',{bubbles:true}));
     $('.serato-fx-status').textContent=reference.name+' → VECTOR '+reference.vector+
       ' ('+reference.family+'). Approximate sound; not Serato DSP.';
