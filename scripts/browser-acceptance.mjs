@@ -172,9 +172,10 @@ async function main(){
         const bpm=document.querySelector('#midi-clock-bpm');
         const inbound=document.querySelector('#midi-clock-in');
         const status=document.querySelector('#midi-clock-status');
+        const follow=document.querySelector('#midi-clock-follow');
         const connected=!!window.navigator.requestMIDIAccess;
         return {pass:!!panel&&!!start?.disabled&&!!stop?.disabled&&
-          !!output?.disabled&&bpm?.value==='120'&&
+          !!output?.disabled&&bpm?.value==='120'&&follow?.checked===false&&
           status?.textContent?.includes('OFF')&&
           inbound?.textContent?.includes('listening only'),
           panel:!!panel,connected,outputDisabled:output?.disabled,
