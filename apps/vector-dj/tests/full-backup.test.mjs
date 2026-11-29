@@ -5,6 +5,8 @@ import {IDBFactory} from 'fake-indexeddb';
 import {createFullBackup,restoreFullBackup,BACKUP_KEYS} from '../public/full-backup.js';
 import {CRATE_KEY} from '../public/crate-store.js';
 import {GLOBAL_FX_STORAGE_KEY,defaultGlobalFxState} from '../public/global-fx-matrix.js';
+import {SCRATCH_BANKS_KEY,defaultScratchBanks} from '../public/serato-scratch-banks.js';
+import {VECTOR_FLIPS_KEY} from '../public/serato-cue-edits.js';
 
 class Storage{
   #values=new Map();
@@ -56,6 +58,13 @@ test('Complete archive roundtrip keeps original audio bytes, metadata, playlists
   globalPreset.units[0].decks=[true,false,true,false];
   globalPreset.units[0].routing='post-fader';
   oldStore.setItem(GLOBAL_FX_STORAGE_KEY,JSON.stringify(globalPreset));
+  const scratch=defaultScratchBanks();scratch.banks[0][0]={
+    trackId:'real-track-1',cueIndex:0,keyLock:false,repeat:true};
+  oldStore.setItem(SCRATCH_BANKS_KEY,JSON.stringify(scratch));
+  oldStore.setItem(VECTOR_FLIPS_KEY,JSON.stringify({version:1,tracks:[{
+    trackId:'real-track-1',edits:[{id:'original-edit',name:'Loop edit',length:2,loop:true,
+      events:[{at:0,target:.1,loop:{start:.1,end:1.1}}]}]
+  }]}));
   const {file,trackCount,audioBytes}=await createFullBackup(source,oldStore,opts);
   assert.equal(trackCount,1);assert.equal(audioBytes,originalAudio.length);
   assert.ok(file.size>originalAudio.length);
@@ -71,6 +80,9 @@ test('Complete archive roundtrip keeps original audio bytes, metadata, playlists
   assert.equal(BACKUP_KEYS.length,8);
   assert.deepEqual(JSON.parse(newStore.getItem(GLOBAL_FX_STORAGE_KEY)).units[0].decks,
     [true,false,true,false]);
+  assert.equal(JSON.parse(newStore.getItem(SCRATCH_BANKS_KEY)).banks[0][0].repeat,true);
+  assert.deepEqual(JSON.parse(newStore.getItem(VECTOR_FLIPS_KEY)).tracks[0].edits[0].events[0].loop,
+    {start:.1,end:1.1});
 });
 test('Archive refuses modified audio before changing any records or settings',async()=>{
   const from=await database(),target=await database(),store=new Storage();
