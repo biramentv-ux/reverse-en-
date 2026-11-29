@@ -12,7 +12,7 @@ export const BG_STRINGS=Object.freeze({
   'FOCUS DECK':'АКТИВЕН ДЕК',
   'Foreground deck in single-player layout':'Активен дек в еднодековия изглед',
   'MEMORY':'ПАМЕТ',
-  'COLLECTION':'КОЛЕКЦИЯ'
+  'COLLECTION':'КОЛЕКЦИЯ',
   'Interface language':'Език на интерфейса',
   'LOCAL SESSION':'ЛОКАЛНА СЕСИЯ',
   'OFF':'ИЗКЛ.',
