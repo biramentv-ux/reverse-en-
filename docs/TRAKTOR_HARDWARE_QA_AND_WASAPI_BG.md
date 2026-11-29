@@ -120,7 +120,7 @@ Native Instruments документира проблем с ASIO драйвер�
   реално изброяване и избор на Windows audio endpoint.
 - `desktop/native-audio.cjs`, `desktop/main.cjs`:
   защитен Electron диалог, без произволни shell команди.
-- `public/ni-hardware-qa.js`, `public/controller-hardware-ui.js`:
+- `public/ni-hardware-acceptance.js`, `public/controller-hardware-ui.js`:
   QA регистър, отделен модел/firmware/PID, виртуална обратна връзка.
 - `tests/wasapi-endpoints.test.mjs`,
   `tests/ni-hardware-qa.test.mjs`:
