@@ -765,7 +765,16 @@ patternUI=mountPatternPlayer({document,engine,ensureAudio:()=>engine.init(),
     return {bpm,phaseTime:engine.ctx.currentTime-(position-grid.anchor)/rate};
   },notify,onError:fail});
 mountStemStage({engine,notify,onError:fail});
-mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail});
+mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail,
+  getMasterTempo:()=>{
+    const index=decks.findIndex(d=>d.id===$('#sync-master').value);
+    const entry=decks[index],audio=engine.decks[index];
+    if(!engine.ctx||!entry?.track?.bpm||!audio?.playing)return null;
+    const position=audio.position(),grid=trackGrid(entry.track,position);
+    const bpm=(grid.bpm||entry.track.bpm)*audio.rateAtTime(engine.ctx.currentTime);
+    return Number.isFinite(bpm)&&bpm>=40&&bpm<=300?bpm:null;
+  }
+});
 try { db=await openDb(); tracks=await dbTask('readonly',s=>s.getAll());for(const track of tracks)recordVersions.set(track.id,track.revision??null); }
 catch { db?.close(); db=null; notify('Local storage is unavailable. Your library will last for this session.'); }
 for(const demo of demos) if(!tracks.some(t=>t.id===demo.id))tracks.push({...demo,cues:Array(16).fill(null),favorite:false});
