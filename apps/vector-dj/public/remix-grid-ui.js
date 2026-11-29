@@ -13,6 +13,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
   // Token per sample cell: preparing two different slots is truly independent.
   const cellLoads=new Map();
   const gateOwners=Array(4).fill(null);
+  const slotEpoch=Array(4).fill(0);
   const root=doc.createElement('section');
   root.className='traktor-remix-grid';root.id='traktor-remix-grid';
   root.setAttribute('aria-label','VECTOR Remix Deck four by sixteen sample grid');
@@ -65,6 +66,8 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
     if(!engine.remix)return false;
     if(!ready){
       engine.remix.setDeck(state.deck);
+      // Honor quantize selection made before the first Web Audio graph exists.
+      engine.remix.setQuantize(Number($('#remix-quantize').value));
       state.slots.forEach((slot,i)=>{
         engine.remix.setVolume(i,slot.volume);engine.remix.setMuted(i,slot.muted);
       });
@@ -153,15 +156,18 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
   async function trigger(slot,index,owner='click'){
     const descriptor=state.slots[slot].cells[index];
     if(!descriptor){selectCell(slot,index);return;}
+    const requestEpoch=++slotEpoch[slot];
+    const valid=()=>!disposed&&slotEpoch[slot]===requestEpoch&&
+      (owner==='click'||gateOwners[slot]===owner);
     try{
-      if(owner!=='click'&&gateOwners[slot]!==owner)return;
+      if(!valid())return;
       await ensureAudio();ensureState();
-      if(owner!=='click'&&gateOwners[slot]!==owner)return;
+      if(!valid())return;
       if(!engine.remix.cell(slot,index)?.audio){
         const ok=await loadCell(slot,index,{preserve:true});
         if(!ok)return;
       }
-      if(owner!=='click'&&gateOwners[slot]!==owner)return;
+      if(!valid())return;
       const beat=beatClock();
       engine.remix.setTempo(beat.bpm,beat.anchor);
       engine.remix.trigger(slot,index,{owner,bpm:beat.bpm,anchor:beat.anchor});
@@ -171,6 +177,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
   }
   const stopAll=()=>{
     resetEpoch++;cellLoads.clear();gateOwners.fill(null);
+    for(let slot=0;slot<4;slot++)slotEpoch[slot]++;
     engine.remix?.stopAll();render();message('Remix cells stopped.');
   };
   $('#remix-stop-all').onclick=stopAll;
@@ -191,6 +198,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
   };
   $('#remix-clear').onclick=()=>{
     cellLoads.delete(selectedSlot+':'+selectedCell);
+    slotEpoch[selectedSlot]++;
     gateOwners[selectedSlot]=null;
     engine.remix?.clear(selectedSlot,selectedCell);
     state.slots[selectedSlot].cells[selectedCell]=null;save();render();message('Cell cleared, audio library unchanged.');
@@ -221,6 +229,10 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       engine.remix?.setMuted(slot,e.target.checked);save();
     };
     col.querySelector('.remix-stop').onclick=()=>{
+      // STOP is final for this slot, even if the source is still decoding.
+      slotEpoch[slot]++;
+      for(const key of cellLoads.keys())if(key.startsWith(slot+':'))cellLoads.delete(key);
+      gateOwners[slot]=null;
       engine.remix?.stop(slot);render();
     };
     col.querySelectorAll('.remix-cell').forEach((button,index)=>{
