@@ -71,6 +71,8 @@ export function mountDjWorkspace({document:doc=document,storage=null}={}){
     }
     const total=tracks.querySelectorAll('tr').length;
     q('dj-match-count').textContent=valid?(count+' / '+total+' displayed'):'Invalid BPM range';
+    // Crate bulk selection must use exactly the rows that remain visible.
+    tracks.dispatchEvent(new doc.defaultView.Event('vector-library-visibility-changed'));
     return count;
   }
   for(const field of filters)field.addEventListener('input',filterRows);
