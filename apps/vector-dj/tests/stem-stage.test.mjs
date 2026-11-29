@@ -9,7 +9,7 @@ function fixture(){
     currentTime:1,
     createGain(){const node={gain:{value:1,events:[],
         setTargetAtTime(value,when){this.value=value;this.events.push({value,when});}},
-      connect(target){this.target=target;}};
+      connect(target){this.target=target;this.connections??=[];this.connections.push(target);}};
       nodes.push(node);return node;},
     createBiquadFilter(){const filter={type:'allpass',frequency:{value:1000,events:[],setTargetAtTime(value,when){this.value=value;this.events.push({value,when});}},Q:{value:1},connect(target){this.target=target;}};filters.push(filter);return filter;},
     createDelay(){const delay={delayTime:{value:0},connect(target){this.target=target;this.connections??=[];this.connections.push(target);}};delays.push(delay);return delay;},
@@ -76,7 +76,8 @@ test('Per-stem lowpass, highpass and FX send have real independent signal paths 
   t.stage.setFxSend(1,.6);
   t.stage.setFxSendEnabled(1,true);
   await t.stage.load(t.files,t.decode);
-  assert.equal(t.stage.inputs[1].target,t.stage.filterDry[1]);
+  assert.ok(t.stage.inputs[1].connections.includes(t.stage.filterDry[1]));
+  assert.ok(t.stage.inputs[1].connections.includes(t.stage.filters[1]));
   assert.equal(t.stage.filters[1].target,t.stage.filterWet[1]);
   assert.equal(t.stage.filterDry[1].target,t.stage.nodes[1]);
   assert.equal(t.stage.filterWet[1].target,t.stage.nodes[1]);
