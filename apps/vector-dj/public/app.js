@@ -372,7 +372,9 @@ function renderLibrary() {
   const keyFilter=$('#harmonic-match');keyFilter.classList.toggle('active',harmonicFilter);keyFilter.setAttribute('aria-pressed',String(harmonicFilter));
   if (sort === 'title') filtered.sort((a,b) => a.title.localeCompare(b.title));
   if (sort === 'bpm') filtered.sort((a,b) => (a.bpm || 0) - (b.bpm || 0));
-  crateUI?.render({tracks:filtered,sort,query:$('#search').value,filterActive:harmonicFilter});
+  // Smart rules can hide occurrences; never reuse full-crate row indexes then.
+  crateUI?.render({tracks:filtered,sort,query:$('#search').value,
+    filterActive:harmonicFilter||!!smartUI?.active()});
   $('#view-title').textContent=smartUI?.active()?.name||crate?.name||{all:'All tracks',favorites:'Favorites',demo:'Demo collection',history:'Played this session'}[view];
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
   $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
@@ -712,6 +714,11 @@ fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.i
   getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail}));
 mixerModelsUI=mountMixerModels({document,engine,ensureAudio:()=>engine.init(),onError:fail});
 masterMaxUI=mountMasterMaximizer({document,engine,ensureAudio:()=>engine.init(),onError:fail});
+engine.onGraphReady=()=>{
+  mixerModelsUI?.apply();masterMaxUI?.apply();
+};
+// If another supported entry point already initialized Web Audio, restore now.
+if(engine.ctx)engine.onGraphReady();
 decks.forEach((entry,index)=>mountTraktorFxPanel({
   root:entry.root,letter:entry.id.toUpperCase(),ensureAudio:()=>engine.init(),
   getRack:()=>engine.decks[index]?.traktorFx,notify,onError:fail
