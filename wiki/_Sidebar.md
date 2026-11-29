@@ -4,6 +4,7 @@
 
 - [🎧 Публична бета и версии](Public-Beta-and-Releases.md)
 - [🎛️ Studio Pro дизайн + BG/EN](Studio-Pro-and-Localization.md)
+- [🎛️ Traktor Cockpit по визуални референции](Traktor-Cockpit-Design.md)
 - [🎚️ Rekordbox работни процеси](Rekordbox-Workflows.md)
 
 - [Начало](Home.md)

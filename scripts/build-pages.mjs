@@ -42,7 +42,7 @@ export async function buildPages({repoRoot=ROOT,outDir=path.join(repoRoot,'_site
     'web-pwa.js','web-pwa.css','service-worker.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'];
   for(const name of required)if(!assets.includes(name))throw new Error('Missing runtime asset: '+name);
   const shell=JSON.parse(await readFile(path.join(runtime,'web-app-shell.json'),'utf8'));
-  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>114)
+  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>120)
     throw new Error('Invalid offline web shell manifest');
   const declared=new Set();
   for(const filename of shell.files){
