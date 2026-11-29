@@ -53,7 +53,7 @@ export class BrowserFxProcessor {
     this.dry=gain(ctx,1);this.wet=gain(ctx,0);this.input.connect(this.dry);
     this.dry.connect(this.output);this.wet.connect(this.output);
     this.enabled=false;this.name='';this.amount=0;this.params=[.5,.5,.5];this.bpm=120;
-    this.audioNodes=[];this.sources=[];this.fxInput=null;this.fxOutput=null;
+    this.audioNodes=[];this.sources=[];this.fxInput=null;this.fxOutput=null;this.wetOnly=false;
   }
   select(name){
     const catalog=this.type==='mixer'?MIXER_FX_BY_NAME:DECK_FX_BY_NAME;
@@ -176,6 +176,7 @@ export class BrowserFxProcessor {
     if(this.fxOutput)this.fxOutput.connect(this.wet);
     this.apply();
   }
+  setWetOnly(value){this.wetOnly=!!value;this.apply();}
   setEnabled(value){
     const next=!!value;
     if(next!==this.enabled&&this.units?.processor)
@@ -192,7 +193,8 @@ export class BrowserFxProcessor {
   apply(){
     const ctx=this.ctx,p=this.params,w=this.enabled&&this.name?this.amount:0,u=this.units;
     // Linear mixing deliberately matches the rest of the existing FX chain.
-    set(this.dry.gain,1-w,ctx);set(this.wet.gain,w,ctx);
+    set(this.dry.gain,w>0&&this.wetOnly?0:1-w,ctx);
+    set(this.wet.gain,w,ctx);
     if(!this.name||!u)return;
     const kind=(this.type==='mixer'?MIXER_FX_BY_NAME:DECK_FX_BY_NAME).get(this.name).kind;
     if(kind==='delay'){
@@ -309,7 +311,17 @@ export class BrowserFxRack {
     let last=this.input;
     for(const slot of this.slots){last.connect(slot.input);last=slot.output;}
     last.connect(this.mixer.input);this.mixer.output.connect(this.output);
-    this.mode='single';
+    this.mode='single';this.sendOnly=false;
+  }
+  setSendOnly(enabled){
+    this.sendOnly=!!enabled;
+    for(const node of [...this.slots,this.mixer])node.setWetOnly(false);
+    if(this.sendOnly){
+      // Only the last enabled serial processor contributes processed audio.
+      // This prevents parallel AUX routing from doubling the original track.
+      const active=[...this.slots,this.mixer].filter(node=>node.enabled&&node.name);
+      if(active.length)active.at(-1).setWetOnly(true);
+    }
   }
   setMode(mode){
     if(!['single','group'].includes(mode))throw Error('FX mode must be single or group');
@@ -324,11 +336,12 @@ export class BrowserFxRack {
       throw Error('Additional FX slots require group mode');
     const slot=this.slots[index];
     slot.select(name);slot.setParameters(params);slot.setAmount(amount);slot.setEnabled(enabled);
+    this.setSendOnly(this.sendOnly);
   }
   configureMixer({name='Filter',enabled=false,amount=.5}={}){
     this.mixer.select(name);
     this.mixer.setParameters([amount,amount,amount]);this.mixer.setAmount(amount);
-    this.mixer.setEnabled(enabled);
+    this.mixer.setEnabled(enabled);this.setSendOnly(this.sendOnly);
   }
   setTempo(bpm){for(const effect of [...this.slots,this.mixer])effect.setTempo(bpm);}
   clear(){for(const slot of this.slots){slot.setEnabled(false);slot.setAmount(0);}this.mixer.setEnabled(false);}
