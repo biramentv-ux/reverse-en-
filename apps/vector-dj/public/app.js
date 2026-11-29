@@ -24,6 +24,7 @@ import {estimateMusicalKey} from './key-analysis.js';
 import {mountAudioOutputs} from './audio-outputs.js';
 import {mountDvsLab} from './dvs-lab-ui.js';
 import {mountM3ULibrary} from './m3u-library-ui.js';
+import {mountSeratoFxReference} from './serato-fx-reference.js';
 import {migrateLegacyHotLoops,recallHotCue as playHotCue} from './hot-loops.js';
 import {decodeAudio} from './audio-decode.js';
 import {SessionRecovery,captureSession} from './session-recovery.js';
@@ -737,6 +738,7 @@ decks.forEach((entry,index)=>mountTraktorFxPanel({
   root:entry.root,letter:entry.id.toUpperCase(),ensureAudio:()=>engine.init(),
   getRack:()=>engine.decks[index]?.traktorFx,notify,onError:fail
 }));
+mountSeratoFxReference({document,onError:fail});
 decks.forEach((entry,index)=>{
   mountRekordboxFxPanel({root:entry.root,letter:entry.id.toUpperCase(),
     ensureAudio:()=>engine.init(),getRack:()=>engine.decks[index]?.rekordboxFx,
