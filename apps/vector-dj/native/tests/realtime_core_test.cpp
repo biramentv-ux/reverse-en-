@@ -95,7 +95,7 @@ static void controller_test(){
   REQUIRE(backward&&backward->delta==-4);
   REQUIRE(!jog.observe(16382,1100000000));
   REQUIRE(!jog.observe(16384,1300000000));
-  REQUIRE(!jog.observe(500,1400000000));
+  REQUIRE(!jog.observe(800,1400000000));
   jog.reset();REQUIRE(!jog.observe(0,1500000000));
   QuadratureDirection q;
   REQUIRE(!q.observe(0,0));
