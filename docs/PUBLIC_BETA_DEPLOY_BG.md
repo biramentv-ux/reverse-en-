@@ -64,3 +64,15 @@
 GitHub Actions workflow **Public HTTPS smoke — VECTOR DJ** вече се стартира и при актуализация на самия workflow, и след успешно приключване на **Sync DyrakArmy Pages branch**. Той е независим клиент на GitHub runner и проверява анонимно **https://dyrakarmy.eu/** и **https://biramentv-ux.github.io/reverse-en-/**, без токени за достъп до сайта. Поне единият адрес трябва да премине HTTP/PWA/private-path проверките. DNS/TLS диагностиката за custom domain се публикува като отделна информационна проверка и не маскира резултата на реалното приложно съдържание.
 
 Ръчният workflow_dispatch остава наличен за Vercel адрес с избран provider и за бъдещ custom domain. Отчетите за HTTP са доказателство за достъп на GitHub runner; физически iOS/Android, MIDI и аудио хардуер остават отделни приемателни проверки.
+
+
+## Production Vercel public beta (нов отделен проект)
+
+- Публичен production alias: https://orbit-dj-studio.vercel.app/studio/
+- Начална страница: https://orbit-dj-studio.vercel.app/
+- Източник на първото публикуване: `main` commit `df3dbda9e73fca7c494d1e91d828b3e8e51c5526`; Vercel deployment `dpl_A6owRy7TmWK92b1RZwWLWrkGN4BY`.
+- Vercel build създава `_site/` с изрично одобрени статични файлове. Няма промяна по DNS, собствен домейн или достъп до други приложения.
+- Публичният `/studio/` адрес се проверява независимо чрез `scripts/check-public-release.mjs` с `--provider=vercel`: HTTPS, headers, JS/PWA и недостъпност на частните пътища.
+- GitHub Pages и `dyrakarmy.eu` остават отделен, незадължителен кандидат до потвърждение на собствеността/хостинга. Не настройвайте DNS автоматично.
+- Vercel GitHub integration все още не е установена. Първоначалната версия е публикувана с pin-нат Git commit през Vercel API; не приемайте, че следващите commit-и ще се публикуват автоматично.
+
