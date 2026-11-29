@@ -1,0 +1,114 @@
+name: Build and publish VECTOR DJ web package (GHCR)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/publish-ghcr-web.yml'
+      - '.dockerignore'
+      - 'deploy/**'
+      - 'site/**'
+      - 'apps/vector-dj/public/**'
+      - 'scripts/build-pages.mjs'
+      - 'tests/pages-build.test.mjs'
+      - 'tests/public-release.test.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-ghcr-web.yml'
+      - '.dockerignore'
+      - 'deploy/**'
+      - 'site/**'
+      - 'apps/vector-dj/public/**'
+      - 'scripts/build-pages.mjs'
+      - 'tests/pages-build.test.mjs'
+      - 'tests/public-release.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vector-dj-ghcr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-image:
+    name: Build image and test real HTTP endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build tested single-architecture image without publishing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: vector-dj-web:ci
+      - name: Smoke test container, PWA files and private-path isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name vector-dj-web-ci -p 127.0.0.1:18080:8080 vector-dj-web:ci
+          trap 'docker rm -f vector-dj-web-ci >/dev/null 2>&1 || true' EXIT
+          for i in {1..25}; do
+            if curl -fsS http://127.0.0.1:18080/studio/ >/dev/null; then break; fi
+            sleep 1
+          done
+          for path in / /studio/ /studio/app.js /studio/service-worker.js /studio/manifest.webmanifest /studio/web-app-shell.json; do
+            curl -fsS "http://127.0.0.1:18080${path}" -o /dev/null
+          done
+          curl -fsSI http://127.0.0.1:18080/studio/app.js | grep -qi 'content-type:.*javascript'
+          for path in /.env /CNAME /studio/qa.js /tools/catalog.json /apps/vector-dj/package.json; do
+            status="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:18080${path}")"
+            test "$status" = "404" || { echo "Private path ${path} returned ${status}"; exit 1; }
+          done
+          docker inspect --format='{{.State.Health.Status}}' vector-dj-web-ci
+  publish-ghcr:
+    name: Publish multi-arch GHCR package after successful checks
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: verify-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Login with short-lived GitHub Actions token
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set traceable container tags and source repository link
+        id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=edge
+            type=sha,format=long
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Allowlisted VECTOR DJ PWA /studio/ (no native ASIO/DVS or AI model weights)
+      - name: Publish tested source as linux/amd64 and linux/arm64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          provenance: true
+          sbom: true
