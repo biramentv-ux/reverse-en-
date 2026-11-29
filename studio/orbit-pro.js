@@ -11,6 +11,19 @@ export function formatRemaining(value) {
   const text=String(value||'').replace(/^\s*\/\s*/, '').trim();
   return text || 'NO TRACK';
 }
+export function overviewWindow(position,duration,zoom=1){
+  const z=[1,2,4,8].includes(zoom)?zoom:1;
+  const max=Number(duration);
+  if(!Number.isFinite(max)||max<=0)return {start:0,span:1,marker:0};
+  const fraction=clampSeek(position,max)/max,span=1/z;
+  const start=Math.max(0,Math.min(1-span,fraction-span/2));
+  return {start,span,marker:(fraction-start)/span};
+}
+export function isNearTrackEnd(position,duration,threshold,playing=true){
+  const d=Number(duration),p=Number(position),t=Number(threshold);
+  return !!playing&&Number.isFinite(d)&&d>0&&Number.isFinite(p)&&p>=0&&p<=d&&
+    Number.isFinite(t)&&t>0&&t<=120&&d-p<=t;
+}
 export function mountOrbitPro(doc=document,win=window) {
   const top=doc.querySelector('.topbar');
   const workspace=doc.querySelector('#dj-workspace');
@@ -76,6 +89,45 @@ export function mountOrbitPro(doc=document,win=window) {
 
   const overview=doc.createElement('section');overview.id='orbit-overview';
   overview.setAttribute('aria-label','Live overview waveforms and seek controls for all four decks');
+  const preference=(key,allowed,fallback)=>{
+    try{const value=win.localStorage?.getItem(key);return allowed.includes(value)?value:fallback;}
+    catch{return fallback;}
+  };
+  const paletteKey='orbit.pro.wave.palette',zoomKey='orbit.pro.wave.zoom',warningKey='orbit.pro.track.end.warning';
+  let zoom=Number(preference(zoomKey,['1','2','4','8'],'1'));
+  let warning=Number(preference(warningKey,['0','15','30','60','90','120'],'30'));
+  let palette=preference(paletteKey,['ultraviolet','infrared','xray','spectrum'],'spectrum');
+  const toolbar=doc.createElement('div');toolbar.className='orbit-wave-tools';
+  toolbar.innerHTML='<strong>WAVEFORM</strong>'+
+    '<label>COLOR <select id="orbit-wave-colors" aria-label="Waveform color mode"><option value="ultraviolet">Ultraviolet</option><option value="infrared">Infrared</option><option value="xray">X-Ray</option><option value="spectrum">Spectrum*</option></select></label>'+
+    '<button type="button" id="orbit-zoom-out" aria-label="Zoom waveform out">−</button>'+
+    '<output id="orbit-zoom-value" aria-label="Waveform zoom">1×</output>'+
+    '<button type="button" id="orbit-zoom-in" aria-label="Zoom waveform in">+</button>'+
+    '<button type="button" id="orbit-zoom-reset" aria-label="Reset waveform zoom">=</button>'+
+    '<label>END WARNING <select id="orbit-track-end" aria-label="Track end warning seconds"><option value="0">Off</option><option value="15">15s</option><option value="30">30s</option><option value="60">60s</option><option value="90">90s</option><option value="120">120s</option></select></label>';
+  overview.append(toolbar);
+  const remember=(key,value)=>{try{win.localStorage?.setItem(key,String(value));}catch{}};
+  const colorSelect=toolbar.querySelector('#orbit-wave-colors'),endSelect=toolbar.querySelector('#orbit-track-end');
+  colorSelect.value=palette;endSelect.value=String(warning);
+  doc.body.dataset.orbitWaveColor=palette;
+  colorSelect.addEventListener('change',()=>{
+    if(!['ultraviolet','infrared','xray','spectrum'].includes(colorSelect.value))return;
+    palette=colorSelect.value;doc.body.dataset.orbitWaveColor=palette;remember(paletteKey,palette);
+  });
+  const updateZoom=next=>{
+    zoom=Math.max(1,Math.min(8,next));zoom=2**Math.round(Math.log2(zoom));
+    toolbar.querySelector('#orbit-zoom-value').textContent=zoom+'×';
+    remember(zoomKey,zoom);
+  };
+  toolbar.querySelector('#orbit-zoom-out').addEventListener('click',()=>updateZoom(zoom/2));
+  toolbar.querySelector('#orbit-zoom-in').addEventListener('click',()=>updateZoom(zoom*2));
+  toolbar.querySelector('#orbit-zoom-reset').addEventListener('click',()=>updateZoom(1));
+  endSelect.addEventListener('change',()=>{
+    const n=Number(endSelect.value);
+    if(![0,15,30,60,90,120].includes(n))return;
+    warning=n;remember(warningKey,n);
+  });
+  updateZoom(zoom);
   const lanes=IDS.map((id,i)=>{
     const button=doc.createElement('button');button.className='orbit-lane';
     button.type='button';button.dataset.deck=id;button.dataset.live='false';
@@ -87,7 +139,8 @@ export function mountOrbitPro(doc=document,win=window) {
       const canvas=button.querySelector('canvas'),rect=canvas.getBoundingClientRect();
       if(!rect.width)return;
       const proportion=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
-      seek.value=String(clampSeek(proportion*Number(seek.max),seek.max));
+      const range=overviewWindow(seek.value,seek.max,zoom);
+      seek.value=String(clampSeek((range.start+proportion*range.span)*Number(seek.max),seek.max));
       seek.dispatchEvent(new win.Event('input',{bubbles:true}));
     });
     overview.append(button);return button;
@@ -164,17 +217,26 @@ export function mountOrbitPro(doc=document,win=window) {
         const seek=deck.querySelector('.seek'),loaded=seek&&!seek.disabled;
         lane.dataset.live=String(!!loaded);
         if(loaded&&source&&source.width>0&&source.height>0){
-          try{ctx.drawImage(source,0,0,width,height);}catch{}
-          const progress=Number(seek.value)/Number(seek.max);
-          if(Number.isFinite(progress)){
-            ctx.fillStyle='#fff9';ctx.fillRect(Math.round(width*progress),0,1,height);
-          }
+          const range=overviewWindow(seek.value,seek.max,zoom);
+          const sx=Math.min(source.width-1,Math.floor(source.width*range.start));
+          const sw=Math.max(1,Math.min(source.width-sx,Math.ceil(source.width*range.span)));
+          ctx.save();
+          ctx.filter=palette==='ultraviolet'?'hue-rotate(70deg) saturate(1.4)':
+            palette==='infrared'?'hue-rotate(-55deg) saturate(1.5)':
+            palette==='xray'?'grayscale(1) contrast(1.4) brightness(1.3)':'none';
+          try{ctx.drawImage(source,sx,0,sw,source.height,0,0,width,height);}catch{}
+          ctx.restore();
+          ctx.fillStyle='#fff9';ctx.fillRect(Math.round(width*range.marker),0,1,height);
         }else{
           ctx.strokeStyle='#33404e';ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
         }
         const title=deck.querySelector('.deck-title')?.textContent||'NO TRACK';
+        const ending=!!loaded&&isNearTrackEnd(seek.value,seek.max,warning,
+          deck.querySelector('.play')?.getAttribute('aria-pressed')==='true');
+        lane.dataset.ending=String(ending);
         const remaining=loaded?formatRemaining(deck.querySelector('.remaining')?.textContent):'NO TRACK';
-        const out=lane.querySelector('output');if(out.textContent!==remaining)out.textContent=remaining;
+        const shown=ending?'END · '+remaining:remaining;
+        const out=lane.querySelector('output');if(out.textContent!==shown)out.textContent=shown;
         lane.title='Deck '+IDS[i].toUpperCase()+': '+title+' | '+remaining+(loaded?' · click waveform to seek':'');
         lane.setAttribute('aria-label',lane.title);
         const jog=deck.querySelector('.orbit-jog');
@@ -203,6 +265,7 @@ export function mountOrbitPro(doc=document,win=window) {
   win.requestAnimationFrame(draw);
   return {overview,nav,shortcuts,preparation,destroy(){
     active=false;overview.remove();shortcuts.remove();preparation.remove();nav.remove();header.remove();advanced.remove();
+    delete doc.body.dataset.orbitWaveColor;
     doc.querySelectorAll('.orbit-jog').forEach(el=>el.remove());
     doc.body.classList.remove('orbit-advanced');
   }};

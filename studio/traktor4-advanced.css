@@ -47,3 +47,12 @@
 .vector-maximizer small,.vector-maximizer output{font:9px Consolas,monospace;color:#9cb7ce}
 @media(max-width:900px){.remix-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.traktor-remix-grid{padding:9px;margin:8px}.remix-columns{grid-template-columns:1fr}.remix-cells{grid-template-columns:repeat(4,minmax(0,1fr))}.remix-cell{flex-direction:column;min-height:44px}.flux-transport{padding:5px}}
+
+/* Manual four-stem stage: real filter/send controls for each uploaded/decoded stem. */
+.stem-effect-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:9px;padding-top:8px;border-top:1px solid #364354;}
+.stem-effect-controls label{display:flex;flex-direction:column;gap:4px;min-width:100px;flex:1;font-size:9px;color:#b0bdd0;letter-spacing:.4px;}
+.stem-effect-controls input[type=range]{width:100%;min-width:65px;accent-color:#b37be8;}
+.stem-effect-controls button{font-size:9px;padding:6px 8px;min-height:29px;background:#1b2430;color:#bac8db;border-color:#476079;}
+.stem-effect-controls button[aria-pressed="true"]{color:#fff;background:#563578;border-color:#b584ed;}
+.stem-effect-controls button:focus-visible{outline:2px solid #c4a2ff;outline-offset:2px;}
+@media(max-width:600px){.stem-effect-controls{gap:7px}.stem-effect-controls label{min-width:90px;flex-basis:34%;}}
