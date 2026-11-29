@@ -82,8 +82,11 @@ export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false}=
       check('PWA allowlist and local import boundaries',
         manifest.version===1&&Array.isArray(names)&&names.length>=90&&
         new Set(names).size===names.length&&
-        ['app.js','engine.js','dvs-worklet.js','web-pwa.js','service-worker.js',
+        // The Service Worker is fetched and updated separately. It must NOT
+        // be part of the offline shell's precached asset allowlist.
+        ['app.js','engine.js','dvs-worklet.js','web-pwa.js',
          'manifest.webmanifest'].every(x=>names.includes(x))&&
+        !names.includes('service-worker.js')&&
         names.every(x=>!x.includes('desktop/')&&!x.includes('.env')&&!x.includes('private')),
         'allowlisted '+(names?.length??0)+' static app assets');
       const {data:sw}=await request('/studio/service-worker.js');
