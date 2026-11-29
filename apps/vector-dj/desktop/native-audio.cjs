@@ -69,6 +69,8 @@ class NativeAudioSession {
     let out='',error='';
     const add=(current,chunk)=>current.length>=8192?current:
       (current+String(chunk)).slice(-8192);
+    // Broken pipes must never raise an unhandled error in Electron Main.
+    child.stdin?.on?.('error',()=>{});
     child.stdout?.on('data',chunk=>{out=add(out,chunk);});
     child.stderr?.on('data',chunk=>{error=add(error,chunk);});
     let notified=false;
@@ -115,7 +117,7 @@ class NativeAudioSession {
         line='GAIN '+String.fromCharCode(65+deck)+' '+value.toFixed(4);
       }else{
         line=(action==='play'?'PLAY':'PAUSE')+' '+String.fromCharCode(65+deck);
-        this.deckPlaying[deck]=action==='play';
+        // Update optimistic UI state only after the write has been queued.
       }
     }else if(action==='crossfade'||action==='master'){
       const min=action==='crossfade'?-1:0,max=action==='crossfade'?1:2;
@@ -124,6 +126,7 @@ class NativeAudioSession {
       line=(action==='crossfade'?'XFADE':'MASTER')+' '+value.toFixed(4);
     }else throw Error('Unknown native transport command.');
     this.child.stdin.write(line+'\n','ascii');
+    if(action==='play'||action==='pause')this.deckPlaying[deck]=action==='play';
     return {accepted:true,...this.snapshot()};
   }
   stop(){
