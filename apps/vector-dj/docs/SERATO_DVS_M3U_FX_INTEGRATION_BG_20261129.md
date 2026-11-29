@@ -75,10 +75,22 @@
 - \`tests/m3u-library.test.mjs\`: M3U parser, UTF-8, точен Artist+Title/filename matching, duplicate order, missing/ambiguous и remote URL отказ.
 - \`tests/serato-open-integration-ui.test.mjs\`: DOM/device permissions без подканване при mount; FX real rack events; M3U preview → confirm; MIDI targets.
 - \`scripts/browser-acceptance.mjs\`: истински Chromium UI проверява, че DVS е privacy opt-in, FX reference променя действителен DSP и M3U History създава crate; този тест не доказва работата на физически DVS вход.
-- PWA static shell версия **v20**, 98 изрично разрешени файлове. Декодирана музика и входен DVS сигнал никога не се кешират като ресурси.
+- PWA static shell версия **v21**, 98 изрично разрешени файлове. Декодирана музика и входен DVS сигнал никога не се кешират като ресурси.
 
 ## Какво остава за действителна професионална съвместимост
 
 **Serato Noisemap ABS/REL, пълно обратно scratch възпроизвеждане, патентовано Pitch ’n Time DJ, собственическите Serato бази/метаданни и лицензираните Advanced FX не са изпълнени.** Изискват собствена законна технологична реализация със специфични права и/или официална интеграция. Реалното устройствено потвърждение трябва да е по конкретен контролер, фирмуер, драйвер, звуков интерфейс и ОС. Разработените общи Web MIDI/Audio функции сами по себе си не са сертификация.
 
 Поддържай отделни доказателства за \`source-implemented\`, \`browser-tested\`, \`real device verified\` и \`official Serato-certified\`; последните две **не** се твърдят тук.
+
+
+## Поправки след одит на PR #15 (PR #16)
+
+- **Electron Windows:** HTTP permissions policy вече допуска само microphone=(self), camera=() и geolocation=() остават забранени. На всеки нов Electron session независимият DVS line input изисква изричен native диалог (Deny/Allow). Заявката трябва да е mediaTypes=['audio']; видео и display-capture се отхвърлят; разрешението не се пази между сесиите. Не е извършен физически USB/audio device QA.
+- **REL ↔ Tempo Automation:** ако след ARM се активира нова scheduled rate/tempo follow операция, DVS follow се самоизключва, без да отменя графика.
+- **M3U правилност:** символите # и ? са валидни буквални части от filesystem имена; file:/// URL query/fragment се премахват **преди** декодиране. Не съвпадат различни файлове само заради отпаднал суфикс.
+- **M3U async сигурност:** нов избор на файл прекъсва текущия preview token; късно завършилото четене на предишен файл не може да разреши бутона CREATE CRATE.
+- PWA offline cache е обновен до **v21**.
+- Chromium Global FX restore приемателният тест чака за IndexedDB песни след page reload, вместо да счита празна библиотека за неизправност на FX.
+
+**Важно:** Electron разработката съдържа разрешителния код, но без проверка на реално устройство и системни microphone permissions това не е доказателство за работещ DVS на Windows 11.
