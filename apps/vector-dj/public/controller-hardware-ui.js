@@ -1,5 +1,5 @@
 import {learnedLedProfile,validateLedProfile,MidiLedFeedback,
-  NativeInstrumentsHidProbe,AlphaThetaHidProbe} from './controller-hardware.js';
+  NativeInstrumentsHidProbe,AlphaThetaHidProbe,HidButtonBridge} from './controller-hardware.js';
 
 export function mountControllerHardware({document,router,connection,clock,onError=()=>{}}){
   if(!document?.createElement||!router||!connection)throw Error('Hardware panel requires MIDI controls');
@@ -42,11 +42,18 @@ export function mountControllerHardware({document,router,connection,clock,onErro
     '<button id="alphatheta-hid-close" type="button" disabled>Disconnect</button>'+
     '<button id="alphatheta-hid-export" type="button" disabled>Export read-only JSON</button></div>'+
     '<p id="alphatheta-hid-status" role="status" aria-live="polite">No access requested · read-only</p>'+
-    '<output id="alphatheta-hid-last" aria-label="Most recent AlphaTheta HID report">No captured input reports.</output>';
+    '<output id="alphatheta-hid-last" aria-label="Most recent AlphaTheta HID report">No captured input reports.</output>'+ 
+    '<details class="midi-clock-panel"><summary>OPTIONAL VERIFIED HID INPUT BUTTON MAPPING · OFF BY DEFAULT</summary>'+ 
+    '<p>Only report bits from your own measured hardware. Provide VID/PID, report ID, byte offset, single-bit mask, activeHigh and a VECTOR deck button target. This is not a factory map; no output is sent. First report calibrates baseline. Stop before changing hardware.</p>'+ 
+    '<label>User-created input mapping JSON<textarea id="alphatheta-hid-button-map" rows="7" spellcheck="false" placeholder="Paste vector-hid-input-buttons-v1 JSON after measuring your controller"></textarea></label>'+ 
+    '<div class="traktor-pack-actions"><button id="alphatheta-hid-arm" type="button" disabled>Arm user-calibrated HID buttons (confirm)</button>'+ 
+    '<button id="alphatheta-hid-disarm" type="button" disabled>Disarm HID mapping</button></div>'+ 
+    '<p id="alphatheta-hid-map-status" role="status" aria-live="polite">No HID actions armed. Capturing input does not affect music.</p></details>';
   root.after(alphaPanel);
   const $=selector=>root.querySelector(selector);
   const a$=selector=>alphaPanel.querySelector(selector);
   const alphaStatus=message=>{a$('#alphatheta-hid-status').textContent=message;};
+  const hidBridge=new HidButtonBridge({targets:[...router.targets.values()]});
   const alphaProbe=new AlphaThetaHidProbe({
     hid:document.defaultView?.navigator?.hid||globalThis.navigator?.hid,
     onRecord:(record,count)=>{
@@ -54,6 +61,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
         ' · '+record.bytes.map(x=>x.toString(16).padStart(2,'0')).join(' ')+
         (record.truncated?' · TRUNCATED':'');
       alphaStatus('Read-only input capture '+count+'/128. No output reports sent.');
+      if(hidBridge.armed)hidBridge.handle(record);
     }
   });
   let alphaDownload=null;
@@ -66,17 +74,40 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       a$('#alphatheta-hid-open').disabled=true;
       a$('#alphatheta-hid-close').disabled=false;
       a$('#alphatheta-hid-export').disabled=false;
+      a$('#alphatheta-hid-arm').disabled=false;
       alphaStatus('READ ONLY · '+device.name+' · VID '+device.vendorId.toString(16)+
         ' PID '+device.productId.toString(16)+' · Unverified hardware.');
     }catch(error){alphaStatus(error.message);onError(error);}
   });
   a$('#alphatheta-hid-close').addEventListener('click',async()=>{
     try{
+      hidBridge.disarm();
       await alphaProbe.disconnect();
+      a$('#alphatheta-hid-arm').disabled=true;
+      a$('#alphatheta-hid-disarm').disabled=true;
+      a$('#alphatheta-hid-map-status').textContent='Mapping disarmed.';
       a$('#alphatheta-hid-open').disabled=false;
       a$('#alphatheta-hid-close').disabled=true;
       alphaStatus('Disconnected. Captured input reports remain local until page closes.');
     }catch(error){alphaStatus(error.message);onError(error);}
+  });
+  a$('#alphatheta-hid-arm').addEventListener('click',()=>{
+    try{
+      if(!alphaProbe.device)throw Error('Select your own physical USB HID device first.');
+      if(typeof document.defaultView?.confirm!=='function'||
+         !document.defaultView.confirm(
+           'Arm HID input bits to control REAL deck actions? Only use a tested report/offset/mask from your own device, at zero master volume. No factory mapping has been verified. Continue?'))return;
+      const count=hidBridge.arm(a$('#alphatheta-hid-button-map').value,alphaProbe.device);
+      a$('#alphatheta-hid-arm').disabled=true;
+      a$('#alphatheta-hid-disarm').disabled=false;
+      a$('#alphatheta-hid-map-status').textContent='ARMED '+count+' explicit input buttons · First received report only calibrates. No HID output.';
+    }catch(error){a$('#alphatheta-hid-map-status').textContent=error.message;onError(error);}
+  });
+  a$('#alphatheta-hid-disarm').addEventListener('click',()=>{
+    hidBridge.disarm();
+    a$('#alphatheta-hid-arm').disabled=!alphaProbe.device;
+    a$('#alphatheta-hid-disarm').disabled=true;
+    a$('#alphatheta-hid-map-status').textContent='Input mapping disarmed; all held buttons released.';
   });
   a$('#alphatheta-hid-export').addEventListener('click',()=>{
     try{
@@ -197,12 +228,13 @@ export function mountControllerHardware({document,router,connection,clock,onErro
     get outputId(){return feedback.outputId;},
     stop:async()=>{await feedback.stop();refresh();},
     async close(){
+      hidBridge.disarm();
       await feedback.stop();await probe.disconnect();await alphaProbe.disconnect();
       if(alphaDownload)URL.revokeObjectURL(alphaDownload);
       alphaPanel.remove();
       if(ledObjectUrl)URL.revokeObjectURL(ledObjectUrl);
       if(hidObjectUrl)URL.revokeObjectURL(hidObjectUrl);
     },
-    probe,alphaProbe,feedback
+    probe,alphaProbe,hidBridge,feedback
   };
 }
