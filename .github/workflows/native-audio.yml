@@ -1,0 +1,33 @@
+name: Native C++20 / Windows WASAPI gates
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/vector-dj/native/**'
+      - '.github/workflows/native-audio.yml'
+  pull_request:
+    paths:
+      - 'apps/vector-dj/native/**'
+      - '.github/workflows/native-audio.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Configure C++20 native audio tests
+        run: cmake -S apps/vector-dj/native -B native-build -DCMAKE_BUILD_TYPE=Release
+      - name: Build strict warnings-as-errors core and Windows WASAPI utility
+        run: cmake --build native-build --config Release --parallel 2
+      - name: Synthetic CTest checks (not hardware certification)
+        run: ctest --test-dir native-build -C Release --output-on-failure
