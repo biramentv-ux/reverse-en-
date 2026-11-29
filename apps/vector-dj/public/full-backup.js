@@ -1,13 +1,15 @@
 import {validateCatalog,CRATE_KEY} from './crate-store.js';
 import {validateSession,SESSION_KEY} from './session-recovery.js';
 import {GLOBAL_FX_STORAGE_KEY,parseGlobalFxPreset} from './global-fx-matrix.js';
+import {SCRATCH_BANKS_KEY,validateScratchBanks} from './serato-scratch-banks.js';
+import {VECTOR_FLIPS_KEY,validateCueEditCollection} from './serato-cue-edits.js';
 
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const MAGIC=encoder.encode('VDJAR01\n');
 const CHUNK=1024*1024,MAX_AUDIO=256*1024*1024,MAX_TOTAL=8*1024*1024*1024,MAX_MANIFEST=16*1024*1024;
 export const BACKUP_KEYS=Object.freeze([
   CRATE_KEY,SESSION_KEY,SESSION_KEY+':backup','vector-midi-mapping','vector-sampler-state',
-  GLOBAL_FX_STORAGE_KEY
+  GLOBAL_FX_STORAGE_KEY,SCRATCH_BANKS_KEY,VECTOR_FLIPS_KEY
 ]);
 const isBlob=value=>value&&typeof value.size==='number'&&
   typeof value.slice==='function'&&typeof value.arrayBuffer==='function';
@@ -37,6 +39,10 @@ function validateSettings(value){
       bad('invalid session snapshot');
     if(key===GLOBAL_FX_STORAGE_KEY)
       try{parseGlobalFxPreset(raw);}catch{bad('invalid global FX routing preset');}
+    if(key===SCRATCH_BANKS_KEY)
+      try{validateScratchBanks(parsed);}catch{bad('invalid Scratch Banks data');}
+    if(key===VECTOR_FLIPS_KEY)
+      try{validateCueEditCollection(parsed);}catch{bad('invalid Cue Edit automation');}
   }
   return Object.fromEntries(BACKUP_KEYS.map(key=>[key,value[key]??null]));
 }
