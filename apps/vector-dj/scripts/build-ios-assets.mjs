@@ -9,11 +9,11 @@ export async function bundleIosAssets({root=repo,target=path.join(root,'apps/vec
   const built=await buildPages({repoRoot:root,outDir:output});
   const source=path.join(output,'studio');
   for(const name of ['index.html','mobile.html','app.js','traktor-reference.css',
-    'traktor-reference.js','remote-mobile.js','web-app-shell.json']){
+    'traktor-reference.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','remote-mobile.js','web-app-shell.json']){
     if(!(await stat(path.join(source,name))).isFile())throw Error('Missing iOS asset: '+name);
   }
   const manifest=JSON.parse(await readFile(path.join(source,'web-app-shell.json'),'utf8'));
-  if(manifest.files.length!==131)throw Error('Unexpected packaged shell: '+manifest.files.length);
+  if(manifest.files.length!==133)throw Error('Unexpected packaged shell: '+manifest.files.length);
   if(manifest.files.some(x=>x.includes('..')||x.startsWith('/')))
     throw Error('Unsafe file in iOS web shell');
   await rm(target,{recursive:true,force:true});

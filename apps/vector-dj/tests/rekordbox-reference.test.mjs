@@ -89,8 +89,8 @@ test('Production entrypoint, offline manifest and worker register the screenshot
     assert.ok(assets.includes(name),name);
     assert.ok(worker.includes('"'+name+'"'),name);
   }
-  assert.equal(assets.length,131);
-  assert.match(worker,/vector-studio-shell-v36/);
+  assert.equal(assets.length,133);
+  assert.match(worker,/vector-studio-shell-v37/);
   assert.match(css,/data-dj-skin="rekordbox"/);
   assert.match(css,/data-rb-view="vertical"/);
   assert.match(css,/data-rb-view="export"/);

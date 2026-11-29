@@ -77,6 +77,8 @@
     "rekordbox-local-modes-ui.js",
     "rekordbox-local-modes.css",
     "rekordbox-local-modes.js",
+    "rekordbox-mapping-packs.js",
+    "rekordbox-mapping-ui.js",
     "rekordbox-performance.css",
     "rekordbox-portable-export.js",
     "rekordbox-reference.css",
