@@ -194,6 +194,39 @@ async function main(){
         return {pass:loaded.every(Boolean),loaded};
       });
     });
+    await check(report,'ORBIT Pro visual skin uses four real decks and live seek/FX controls',async()=>{
+      return devtools.evaluate(async function(){
+        if(document.body.dataset.djSkin!=='orbit')
+          return {pass:false,reason:'New ORBIT Pro skin did not become the default'};
+        const overview=document.querySelector('#orbit-overview');
+        const lanes=overview?.querySelectorAll('.orbit-lane');
+        const fx=document.querySelector('#global-fx-units');
+        const mixer=document.querySelector('.console .mixer');
+        const order=[...'abcd'].map(x=>document.querySelector('#deck-'+x).getBoundingClientRect());
+        const mixRect=mixer?.getBoundingClientRect();
+        const layout=order[0].left<mixRect.left&&mixRect.right<order[1].right&&
+          order[2].top>order[0].top&&order[3].top>order[1].top;
+        const seek=document.querySelector('#deck-a .seek');
+        const before=Number(seek.value),duration=Number(seek.max);
+        const canvas=lanes?.[0]?.querySelector('canvas');
+        if(!canvas||!duration||seek.disabled)return {pass:false,reason:'Live deck A unavailable'};
+        const r=canvas.getBoundingClientRect();
+        canvas.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*.25,clientY:r.top+r.height/2}));
+        await new Promise(resolve=>setTimeout(resolve,160));
+        const moved=Math.abs(Number(seek.value)-duration*.25)<duration*.05;
+        seek.value=String(before);seek.dispatchEvent(new Event('input',{bubbles:true}));
+        const advanced=document.querySelector('#orbit-advanced');
+        advanced?.click();
+        const expanded=advanced?.getAttribute('aria-pressed')==='true'&&
+          getComputedStyle(document.querySelector('#deck-a .pad[data-cue="15"]')).display!=='none';
+        advanced?.click();
+        document.querySelector('#orbit-fx-shortcuts button')?.click();
+        return {pass:lanes?.length===4&&layout&&moved&&expanded&&!!fx?.open&&
+          getComputedStyle(overview).display!=='none',
+          lanes:lanes?.length,layout,moved,expanded,fxOpen:fx?.open,
+          skin:document.body.dataset.djSkin};
+      });
+    });
     await check(report,'Web Audio transport and SYNC ALL',async()=>{
       return devtools.evaluate(async function(){
         document.querySelector('#deck-a .play').click();
