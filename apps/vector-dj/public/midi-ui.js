@@ -4,11 +4,12 @@ import {midiTargets} from './midi-targets.js';
 import {mountTraktorMappingPacks} from './traktor-mapping-ui.js';
 import {mountRekordboxMappingPacks} from './rekordbox-mapping-ui.js';
 import {mountControllerHardware} from './controller-hardware-ui.js';
+import {mountMidiAutoDetect} from './midi-auto-ui.js';
 export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}){
   const $=s=>document.querySelector(s),targets=midiTargets(document),byId=new Map(targets.map(t=>[t.id,t]));let lastPaint=0,exportUrl=null;
   const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{ $('#midi-feedback').textContent=error.message;onError(error);renderConnection();});
-  let presets,rbxPresets,hardware;
-  const router=new MidiRouter(targets,{onMappings:()=>{save();renderMappings();renderLearn();hardware?.refresh();rbxPresets?.refresh();},onResult:result=>{
+  let presets,rbxPresets,hardware,autoDetect;
+  const router=new MidiRouter(targets,{onMappings:()=>{save();renderMappings();renderLearn();hardware?.refresh();rbxPresets?.refresh();autoDetect?.onMappings();},onResult:result=>{
     const name=byId.get(result.target)?.label||'';
     if(result.kind==='learned'){$('#midi-feedback').textContent=`Mapped ${name}. The learning message did not change the control.`;renderLearn();}
     if(result.kind==='learn-wait')$('#midi-feedback').textContent='Use a button for an action, or move a CC / pitch-bend control for a fader.';
@@ -25,10 +26,11 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
     const clockNow=performance.now();
     if(clockMonitor.observe(data,clockNow)&&clockNow-lastClockPaint>250){lastClockPaint=clockNow;renderClock();}
     try{const parsed=parseMidi(data);if(parsed&&performance.now()-lastPaint>32)$('#midi-last').textContent=`CH ${parsed.channel+1} · ${parsed.type==='pitchbend'?'Pitch bend':`${parsed.type.toUpperCase()} ${parsed.number}`} · ${parsed.raw}`;router.handle(device,data);}catch(error){onError(error);}
-  },onChange:()=>{renderConnection();hardware?.refresh();rbxPresets?.refresh();},onReset:id=>{presets?.cancel();rbxPresets?.cancel();hardware?.stop().catch(onError);router.resetInput(id);clockMonitor.reset();renderClock();renderLearn();},onError});
+  },onChange:()=>{renderConnection();hardware?.refresh();rbxPresets?.refresh();autoDetect?.onChange();},onReset:id=>{autoDetect?.onReset();presets?.cancel();rbxPresets?.cancel();hardware?.stop().catch(onError);router.resetInput(id);clockMonitor.reset();renderClock();renderLearn();},onError});
   presets=mountTraktorMappingPacks({document,router,connection,onError,onStart:()=>rbxPresets?.cancel()});
   rbxPresets=mountRekordboxMappingPacks({document,router,connection,onError,onStart:()=>presets?.cancel()});
   hardware=mountControllerHardware({document,router,connection,clock,onError});
+  autoDetect=mountMidiAutoDetect({document,router,connection,onError});
   const groups=new Map();for(const target of targets){if(!groups.has(target.group)){const group=document.createElement('optgroup');group.label=target.group;groups.set(target.group,group);$('#midi-target').append(group);}const option=document.createElement('option');option.value=target.id;option.textContent=target.label;groups.get(target.group).append(option);}
   function save(){try{localStorage.setItem('vector-midi-mapping',router.exportText());}catch{notify('MIDI mapping is available for this session; browser storage is unavailable.');}}
   function renderMappings(){
@@ -135,7 +137,7 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
   $('#midi-export').onclick=()=>{if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([router.exportText()],{type:'application/json'}));const link=document.createElement('a');link.href=exportUrl;link.download='vector-midi-mapping.json';link.click();};
   $('#midi-import').onclick=safe(()=>{const selected=connection.inputs().find(input=>input.id===connection.port?.id);if($('#midi-retarget').checked&&!selected)throw new Error('Select a connected MIDI input before retargeting.');router.importText($('#midi-json').value,$('#midi-retarget').checked?selected:null);$('#midi-feedback').textContent='Mapping imported and saved in this browser.';});
   try{const stored=localStorage.getItem('vector-midi-mapping');if(stored)router.importText(stored);}catch{notify('Saved MIDI mapping could not be loaded. Connect and learn controls again.');}
-  renderMappings();renderConnection();window.addEventListener('pagehide',()=>{hardware.close().catch(onError);presets.close();rbxPresets.close();clock.detach();connection.disconnect().catch(onError);if(exportUrl)URL.revokeObjectURL(exportUrl);});
+  renderMappings();renderConnection();window.addEventListener('pagehide',()=>{autoDetect.dispose();hardware.close().catch(onError);presets.close();rbxPresets.close();clock.detach();connection.disconnect().catch(onError);if(exportUrl)URL.revokeObjectURL(exportUrl);});
   return {disconnect:async()=>{presets.cancel();rbxPresets.cancel();await hardware.close();const port=clock.port;clock.detach();await port?.close?.();await connection.disconnect();},clock,clockMonitor};
 }
 
