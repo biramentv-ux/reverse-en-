@@ -261,6 +261,38 @@ async function main(){
         return {pass:bg&&dynamic&&untouched&&english,bg,dynamic,untouched,english};
       });
     });
+    await check(report,'Studio Pro visual density and high contrast visibly change real decks without changing transport',async()=>{
+      return devtools.evaluate(async function(){
+        const density=document.querySelector('#studio-density');
+        const contrast=document.querySelector('#studio-contrast');
+        const deck=document.querySelector('#deck-a');
+        if(!density||!contrast||!deck)return {pass:false,reason:'Missing Studio Pro design controls'};
+        const original={density:density.value,contrast:contrast.checked};
+        const seek=deck.querySelector('.seek');
+        const music=document.querySelector('#tracks')?.textContent;
+        const beforeSeek=seek?.value;
+        const before=window.getComputedStyle(deck).paddingTop;
+        density.value='compact';
+        density.dispatchEvent(new Event('change',{bubbles:true}));
+        const after=window.getComputedStyle(deck).paddingTop;
+        const compact=document.body.dataset.studioDensity==='compact'&&before!==after;
+        density.value='touch';density.dispatchEvent(new Event('change',{bubbles:true}));
+        const touch=document.body.dataset.studioDensity==='touch';
+        contrast.checked=true;contrast.dispatchEvent(new Event('change',{bubbles:true}));
+        const high=document.body.dataset.studioContrast==='high'&&
+          contrast.getAttribute('aria-label')==='Disable high contrast';
+        const safe=seek?.value===beforeSeek&&
+          document.querySelector('#tracks')?.textContent===music;
+        density.value=original.density;
+        density.dispatchEvent(new Event('change',{bubbles:true}));
+        contrast.checked=original.contrast;
+        contrast.dispatchEvent(new Event('change',{bubbles:true}));
+        const restored=document.body.dataset.studioDensity===original.density&&
+          document.body.dataset.studioContrast===(original.contrast?'high':'standard');
+        return {pass:compact&&touch&&high&&safe&&restored,
+          compact,touch,high,safe,restored,studioPadding:before,compactPadding:after};
+      });
+    });
     await check(report,'real Web Audio render and IndexedDB open',async()=>{
       return devtools.evaluate(async function(){
         const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();

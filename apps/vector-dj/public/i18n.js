@@ -1,8 +1,8 @@
-import {BG_STRINGS,BG_EXTRA,BG_HELP} from './i18n-bg.js';
+import {BG_STRINGS,BG_EXTRA,BG_HELP,BG_STUDIO_DESIGN} from './i18n-bg.js';
 
 export const LANGUAGE_STORAGE_KEY='orbit.ui.language.v1';
 export const SUPPORTED_LANGUAGES=Object.freeze(['bg','en']);
-const BG=Object.freeze({...BG_STRINGS,...BG_EXTRA,...BG_HELP});
+const BG=Object.freeze({...BG_STRINGS,...BG_EXTRA,...BG_HELP,...BG_STUDIO_DESIGN});
 const ATTRIBUTES=['aria-label','title','placeholder'];
 const SKIP='script,style,textarea,pre,code,[contenteditable="true"],#tracks,'+
   '#rbx-suggest-results,#rbx-match-list,#rbx-suggest-track,#rbx-export-playlist,'+
