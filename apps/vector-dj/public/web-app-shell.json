@@ -41,6 +41,8 @@
     "pitch.js",
     "record-to-file.js",
     "rekordbox-ui.js",
+    "rekordbox-workspace.css",
+    "rekordbox-workspace.js",
     "rekordbox-xml.js",
     "sampler-ui.js",
     "sampler.js",
