@@ -211,6 +211,33 @@ async function main(){
           cards:cards.length,persisted,disabled,loadControls:loadControls.length};
       });
     });
+    await check(report,'Local rekordbox EXPORT EDIT VIDEO LIGHTING controls are real and fail closed without media',async()=>{
+      return devtools.evaluate(async function(){
+        const panel=document.querySelector('#rbx-local-modes');
+        if(!panel)return {pass:false,reason:'No local rekordbox modes panel'};
+        panel.open=true;panel.dispatchEvent(new Event('toggle'));
+        const exp=document.querySelector('#rbx-export-preview');
+        const edit=document.querySelector('#rbx-edit-render');
+        const va=document.querySelector('#rbx-video-a');
+        const vb=document.querySelector('#rbx-video-b');
+        const follow=document.querySelector('#rbx-video-follow');
+        const light=document.querySelector('#rbx-light-scene');
+        exp?.click();await new Promise(r=>setTimeout(r,65));
+        const failClosed=document.querySelector('#rbx-export-status')?.textContent
+          ?.includes('Select songs with user-imported local audio');
+        const count=light?.options.length;
+        const color=document.querySelector('#rbx-light-preview');
+        document.querySelector('#rbx-light-export')?.click();
+        const exportJson=document.querySelector('#rbx-light-json')?.value||'';
+        const lighting=exportJson.includes('"format": "orbit-light-scenes"')&&count>=4&&
+          !!color?.style.backgroundColor;
+        const pass=!!exp&&!!edit?.disabled&&va?.muted&&vb?.muted&&
+          follow?.checked===false&&lighting&&failClosed;
+        panel.open=false;panel.dispatchEvent(new Event('toggle'));
+        return {pass,export:!!exp,editDisabled:edit?.disabled,
+          videoMuted:va?.muted&&vb?.muted,lighting,failClosed};
+      });
+    });
     await check(report,'real Web Audio render and IndexedDB open',async()=>{
       return devtools.evaluate(async function(){
         const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();
