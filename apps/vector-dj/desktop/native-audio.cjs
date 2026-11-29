@@ -17,6 +17,7 @@ class NativeAudioSession {
     this.child=null;
     this.onExit=null;
     this.lastReport=null;
+    this.stopping=false;
   }
   binaryPath(){
     if(this.platform!=='win32')return null;
@@ -54,6 +55,7 @@ class NativeAudioSession {
     if(!child||typeof child.once!=='function'||typeof child.kill!=='function')
       throw Error('Unable to launch native audio process.');
     this.child=child;
+    this.stopping=false;
     this.onExit=typeof onExit==='function'?onExit:null;
     this.lastReport=null;
     let out='',error='';
@@ -68,10 +70,13 @@ class NativeAudioSession {
       let report=null;
       if(out.trim())try{report=JSON.parse(out.trim().split('\n').at(-1));}catch{}
       this.lastReport=report;
+      const stoppedByUser=this.stopping;
+      this.stopping=false;
       this.onExit?.({
-        code,reason,
+        code:stoppedByUser?0:code,reason,
         // Never expose user file paths from the subprocess stderr.
-        message:code===0?'Playback completed':reason==='error'?'Native process failed':'Native playback stopped or failed',
+        message:stoppedByUser?'Playback stopped by operator':
+          code===0?'Playback completed':reason==='error'?'Native process failed':'Native playback stopped or failed',
         report
       });
       this.onExit=null;
@@ -82,6 +87,7 @@ class NativeAudioSession {
   }
   stop(){
     if(!this.child)return false;
+    this.stopping=true;
     this.child.kill();
     return true;
   }
