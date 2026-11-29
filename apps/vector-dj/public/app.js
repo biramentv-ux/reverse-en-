@@ -10,6 +10,8 @@ import {mountPreviewDeck} from './preview-deck-ui.js';
 import {mountSmartPlaylists} from './smart-playlists-ui.js';
 import {mountRemixGrid} from './remix-grid-ui.js';
 import {mountScratchBanks} from './serato-scratch-banks-ui.js';
+import {CueEditStore} from './serato-cue-edits.js';
+import {mountCueEdits} from './serato-cue-edits-ui.js';
 import {mountFluxReverse} from './flux-reverse-ui.js';
 import {mountMixerModels} from './mixer-models-ui.js';
 import {mountMasterMaximizer} from './master-maximizer-ui.js';
@@ -97,7 +99,7 @@ window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textCon
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,scratchBanksUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
-let fluxUI=[];
+let fluxUI=[],flipUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
 const demos = [
@@ -274,7 +276,7 @@ function renderDecks() {
       pad.onkeydown=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();if(e.repeat)return;try{if(!e.shiftKey&&hotCueMode()==='gate'&&beginHotCueGate(i,'keyboard'))return;pad.onclick({shiftKey:!!e.shiftKey});}catch(error){fail(error);}};
       pad.onkeyup=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();releaseHotCueGate('keyboard');};pad.onblur=()=>releaseHotCueGate('keyboard');
       pad.addEventListener('hotcue-start',e=>{try{if(hotCueMode()==='gate'&&beginHotCueGate(i,`midi:${e.detail}`))return;pad.click();}catch(error){fail(error);}});pad.addEventListener('hotcue-end',e=>releaseHotCueGate(`midi:${e.detail}`));
-      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
+      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
     });
     $('.hot-cue-mode',root).onchange=()=>releaseHotCueGate();
     $$('.beat-jump',root).forEach(button=>button.onclick=()=>{try{const deck=engine.decks[index],beats=Number(button.dataset.jumpBeats);if(deck.loop){const target=beatJumpLoop(d.track,deck.loop,deck.position(),beats,deck.buffer.duration);if(!deck.setLoopRegion(target.region,{position:target.position}))throw new Error('Could not move the loop.');d.loops=0;}else deck.seek(beatJumpPosition(d.track,deck.position(),beats,deck.buffer.duration));}catch(error){fail(error);}});
@@ -334,7 +336,8 @@ async function loadTrack(track, index) {
     if (!track.peaks || (buffer.numberOfChannels>1&&track.waveformVersion!==2)) { track.peaks = await waveformBufferAsync(buffer);track.waveformVersion=2;await persist(track); }
     const detailPeaks=await waveformBufferAsync(buffer,Math.max(1,Math.min(600000,Math.ceil(buffer.duration*100))));
     fluxUI[index]?.reset();
-    engine.decks[index].load(buffer); engine.decks[index].setCue(false); d.detailPeaks=detailPeaks;d.track = track; d.loops = 0; d.cuePoint=0;d.cueHold=null;d.taps = [];d.manualLoop.reset();
+    engine.decks[index].load(buffer); engine.decks[index].setCue(false); d.detailPeaks=detailPeaks;d.track = track;
+    flipUI[index]?.reset(); d.loops = 0; d.cuePoint=0;d.cueHold=null;d.taps = [];d.manualLoop.reset();
     $('.pfl', d.root).classList.remove('active'); $('.pfl', d.root).setAttribute('aria-pressed', 'false');
     $('.key-lock',d.root).classList.toggle('active',engine.decks[index].keyLocked);$('.key-lock',d.root).setAttribute('aria-pressed',String(engine.decks[index].keyLocked));
     d.keySuggestion=null;$('.key-suggestion',d.root).textContent='';$('.key-apply',d.root).hidden=true;$('.musical-key',d.root).value=musicalKey(track);
@@ -390,7 +393,7 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
@@ -498,6 +501,7 @@ function frame() {
   if(recorder?.state==='recording') {
     $('#record-label').textContent=`Stop · ${time((performance.now()-recordStarted)/1000)}`;
   }
+  flipUI.forEach(panel=>panel.tick());
   samplerUI?.render();
   requestAnimationFrame(frame);
 }
@@ -714,6 +718,9 @@ window.addEventListener('beforeunload',saveRecoveryPoint);
 renderDecks();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
   getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail}));
+let cueEditStore;try{cueEditStore=new CueEditStore(localStorage);}catch{cueEditStore=new CueEditStore();}
+flipUI=decks.map((entry,index)=>mountCueEdits({root:entry.root,letter:entry.id.toUpperCase(),
+  getDeck:()=>engine.decks[index],getTrack:()=>entry.track,store:cueEditStore,onError:fail}));
 mixerModelsUI=mountMixerModels({document,engine,ensureAudio:()=>engine.init(),onError:fail});
 masterMaxUI=mountMasterMaximizer({document,engine,ensureAudio:()=>engine.init(),onError:fail});
 engine.onGraphReady=()=>{
