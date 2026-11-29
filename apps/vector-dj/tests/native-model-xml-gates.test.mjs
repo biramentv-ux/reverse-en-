@@ -70,7 +70,7 @@ test('Native controls are Electron-only, fail closed in browsers and offer MIDI-
  };
  const output=mountNativeControls({document:doc,bridge});
  assert.ok(output);
- await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve)); // Wait for snapshot() and async view update.
  const buttons=[...doc.querySelectorAll('.native-deck-toggle')];
  assert.equal(buttons.length,4);
  assert.equal(buttons[2].disabled,true);
