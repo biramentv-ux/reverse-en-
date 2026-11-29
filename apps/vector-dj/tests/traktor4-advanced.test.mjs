@@ -181,3 +181,27 @@ test('Flux does not restart a deck intentionally paused by its operator',()=>{
   assert.equal(flux.release(),true);
   assert.equal(deck.playing,false,'Manual pause must remain respected');
 });
+
+test('Reverse without Flux resumes at audible backward position after forward source ends',()=>{
+  const e=engine(),deck=e.decks[0],audio=e.ctx.createBuffer(1,48000*10,48000);
+  deck.load(audio);deck.play();e.ctx.currentTime=9;
+  const reverse=new FluxReverseController(()=>deck);
+  assert.equal(reverse.beginReverse('pointer:9'),true);
+  const endedForward=deck.source;
+  e.ctx.currentTime=10.1;
+  endedForward.onended();
+  assert.equal(deck.endedSource,endedForward);
+  assert.equal(deck.playing,false);
+  assert.equal(reverse.release('pointer:9'),true);
+  assert.equal(deck.playing,true,'Audible reverse should not silence when forward source ended');
+  assert.ok(Math.abs(deck.position()-7.9)<.03);
+});
+test('Explicit manual pause during Reverse is respected even when reverse is released',()=>{
+  const e=engine(),deck=e.decks[0],audio=e.ctx.createBuffer(1,48000*10,48000);
+  deck.load(audio);deck.play();e.ctx.currentTime=9;
+  const reverse=new FluxReverseController(()=>deck);
+  assert.equal(reverse.beginReverse(),true);
+  deck.pause();e.ctx.currentTime=9.5;
+  assert.equal(reverse.release(),true);
+  assert.equal(deck.playing,false);
+});

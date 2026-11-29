@@ -87,17 +87,23 @@ export class FluxReverseController{
     if(deck?.buffer!==state.buffer)return true;
     // Natural source end sets endedSource, while user pause() clears it.
     // A near-end temporary cue must not silence a still-running virtual playhead.
-    const endedCue=state.type==='cue'&&this.flux&&!deck.playing&&!!deck.endedSource;
-    if(!deck.playing&&!endedCue)return true;
+    // Natural end is distinguishable from manual pause by endedSource.
+    // Restore Reverse too, even if Flux is disabled and the muted forward
+    // transport reached the end while reverse audio was still audible.
+    const endedHeld=!deck.playing&&!!deck.endedSource&&
+      (state.type==='reverse'||state.type==='cue'&&this.flux);
+    if(!deck.playing&&!endedHeld)return true;
     if(this.flux){
       // Move to virtual timeline position regardless of temporary cue/reverse.
       const target=fluxReturnPosition(state.origin,Math.max(0,now-state.at),
         state.rate,deck.buffer.duration);
       deck.seek(target);
-      if(endedCue&&target<deck.buffer.duration-.005)deck.play();
+      if(endedHeld&&target<deck.buffer.duration-.005)deck.play();
     }else if(state.type==='reverse'){
       // Reverse without Flux resumes from the last audible backward position.
-      deck.seek(Math.max(0,state.origin-Math.max(0,now-state.at)*state.rate));
+      const target=Math.max(0,state.origin-Math.max(0,now-state.at)*state.rate);
+      deck.seek(target);
+      if(endedHeld&&target<deck.buffer.duration-.005)deck.play();
     }
     return true;
   }

@@ -209,3 +209,56 @@ test('Remix quantization locks to deck beatgrid phase rather than absolute audio
     'Remix trigger '+actual+' should follow grid phase at 1.46 rather than 1.50');
   ui.stopAll();ui.destroy();
 });
+
+test('Remix slot STOP cancels an in-flight first-load trigger before audio plays',async t=>{
+  const {$,document}=await domFixture(t,'<section class="sampler"></section>');
+  const engine=makeEngine(),song={id:'source',title:'Source',seed:1};
+  let finish;
+  const ui=mountRemixGrid({document,engine,getTracks:()=>[song],
+    ensureAudio:async()=>{},decodeTrack:()=>new Promise(resolve=>finish=resolve)});
+  const state=defaultRemixSet();
+  state.slots[0].cells[0]={
+    trackId:'source',name:'Source',start:0,duration:1,
+    mode:'loop',reverse:false,sync:false
+  };
+  $('#remix-json').value=JSON.stringify(state);$('#remix-import').click();
+  $('.remix-column[data-slot="0"] .remix-cell[data-cell="0"]').click();
+  await tick();await tick();
+  assert.equal(typeof finish,'function');
+  $('.remix-column[data-slot="0"] .remix-stop').click();
+  finish(engine.ctx.createBuffer(1,48000*3,48000));
+  await tick();await tick();await tick();
+  assert.equal(engine.remix.slots[0].active,null,
+    'A stopped slot must not play after pending decoding resolves');
+  ui.destroy();
+});
+test('Remix pre-interaction quantization applies when first Web Audio graph is initialized',async t=>{
+  const {$,document}=await domFixture(t,'<section class="sampler"></section>');
+  const engine=new AudioEngine(),song={id:'source',title:'Source',seed:1};
+  const ui=mountRemixGrid({document,engine,getTracks:()=>[song],
+    ensureAudio:async()=>{if(!engine.ctx)engine.buildGraph(new SchedulingContext());},
+    decodeTrack:async()=>engine.ctx.createBuffer(1,48000*3,48000)});
+  $('#remix-quantize').value='0';
+  $('#remix-quantize').dispatchEvent(new window.Event('change'));
+  assert.equal(engine.ctx,null);
+  $('#remix-assign').click();await tick();await tick();
+  assert.equal(engine.remix.quantize,0,'Selected OFF must survive delayed audio initialization');
+  $('.remix-cell').click();await tick();await tick();
+  assert.ok(engine.remix.slots[0].active.at<.02,
+    'OFF should start immediately rather than waiting for the default beat');
+  ui.destroy();
+});
+test('Graph-ready hook restores saved master maximizer without loading a track',async t=>{
+  const {$,document}=await domFixture(t,'<section class="mixer"><div class="master"></div></section>');
+  localStorage.setItem('vector-master-max-v1',JSON.stringify({
+    enabled:true,boost:6,character:'punch',ceiling:-.7
+  }));
+  const engine=new AudioEngine(),ui=mountMasterMaximizer({document,engine,ensureAudio:async()=>{}});
+  engine.onGraphReady=()=>ui.apply();
+  engine.buildGraph(new SchedulingContext());
+  assert.equal(engine.maximizer.state.enabled,true);
+  assert.equal(engine.maximizer.state.boost,6);
+  assert.equal(engine.maximizer.state.ceiling,-.7);
+  assert.ok(engine.master.gain.value>1,'Master gain must already reflect saved boost');
+  assert.equal(engine.decks.every(d=>!d.buffer),true);
+});
