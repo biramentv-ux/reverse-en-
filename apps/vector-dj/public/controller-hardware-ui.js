@@ -2,7 +2,7 @@ import {learnedLedProfile,validateLedProfile,MidiLedFeedback,
   NativeInstrumentsHidProbe,AlphaThetaHidProbe,HidButtonBridge,
   NativeTraktorHidBridge} from './controller-hardware.js';
 import {niHardwareCatalog,HARDWARE_GATES,NiHardwareQaStore,previewNativeFeedback}
-  from './ni-hardware-qa.js';
+  from './ni-hardware-acceptance.js';
 
 export function mountControllerHardware({document,router,connection,clock,onError=()=>{}}){
   if(!document?.createElement||!router||!connection)throw Error('Hardware panel requires MIDI controls');
@@ -136,7 +136,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       if(qaExportUrl)URL.revokeObjectURL(qaExportUrl);
       qaExportUrl=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
       const a=document.createElement('a');a.href=qaExportUrl;
-      a.download='vector-ni-hardware-qa.json';document.body.append(a);a.click();a.remove();
+      a.download='vector-ni-hardware-acceptance.json';document.body.append(a);a.click();a.remove();
       qaStatus('Exported operator QA report. Not hardware certified.');
     }catch(error){qaStatus(error.message);onError(error);}
   });
