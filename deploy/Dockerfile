@@ -3,6 +3,8 @@
 FROM node:22-alpine AS build
 WORKDIR /source
 COPY scripts/build-pages.mjs scripts/build-pages.mjs
+COPY scripts/check-public-release.mjs scripts/check-public-release.mjs
+COPY vercel.json vercel.json
 COPY tests/pages-build.test.mjs tests/pages-build.test.mjs
 COPY tests/public-release.test.mjs tests/public-release.test.mjs
 COPY site/ site/
