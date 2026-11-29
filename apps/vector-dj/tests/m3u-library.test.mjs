@@ -45,3 +45,19 @@ test('M3U import rejects remote URLs, unsafe oversized input and empty content',
   assert.equal(validateM3UPlaylistName('  My exported history  '),'My exported history');
   assert.throws(()=>validateM3UPlaylistName('  '),/1–52/);
 });
+
+test('M3U preserves literal and encoded # and ? in local filenames without false matches',()=>{
+  const entries=parseM3U('#EXTM3U\n/music/Set#1.mp3\n/music/Set?2.mp3');
+  assert.equal(entries[0].file,'set#1.mp3');
+  assert.equal(entries[1].file,'set?2.mp3');
+  const tracks=[
+    {id:'different',location:'file:///music/Set%233.mp3',title:'Other'},
+    {id:'exact',location:'file:///music/Set%231.mp3',title:'First'},
+    {id:'question',location:'file:///music/Set%3F2.mp3',title:'Second'}
+  ];
+  assert.deepEqual(matchM3U(entries,tracks).trackIds,['exact','question']);
+  assert.equal(trackFileBase('file:///music/Set%231.mp3'),'set#1.mp3');
+  assert.equal(trackFileBase('/music/Set#1.mp3'),'set#1.mp3');
+  assert.equal(trackFileBase('file:///music/Set%231.mp3?download=1'),'set#1.mp3',
+    'A true URL query may be stripped before decoding but not a filename hash');
+});
