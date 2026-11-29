@@ -1,0 +1,77 @@
+name: VECTOR DJ Android mobile preview APK
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-mobile.yml'
+      - 'apps/vector-dj/mobile/**'
+      - 'apps/vector-dj/public/**'
+      - 'apps/vector-dj/scripts/build-mobile-assets.mjs'
+      - 'apps/vector-dj/tests/remote-mobile.test.mjs'
+      - 'scripts/build-pages.mjs'
+      - 'tests/pages-build.test.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-mobile.yml'
+      - 'apps/vector-dj/mobile/**'
+      - 'apps/vector-dj/public/**'
+      - 'apps/vector-dj/scripts/build-mobile-assets.mjs'
+      - 'apps/vector-dj/tests/remote-mobile.test.mjs'
+      - 'scripts/build-pages.mjs'
+      - 'tests/pages-build.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Build and verify Android APK (debug preview, not Play Store signed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify remote protocol and static Pages packaging
+        run: |
+          node --test apps/vector-dj/tests/remote-mobile.test.mjs tests/pages-build.test.mjs
+          node apps/vector-dj/scripts/build-mobile-assets.mjs
+          test -s apps/vector-dj/mobile/android/app/src/main/assets/www/studio/mobile.html
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK platform from hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$manager" || { echo "Android sdkmanager unavailable"; exit 1; }
+          "$manager" 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile Android debug APK using bundled offline assets
+        run: gradle --no-daemon --project-dir apps/vector-dj/mobile/android :app:assembleDebug
+      - name: Verify APK archive and store checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output/mobile
+          apk=apps/vector-dj/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -t "$apk" | tail -1
+          cp "$apk" output/mobile/VECTOR-DJ-Mobile-Android-debug-preview.apk
+          ( cd output/mobile && sha256sum *.apk > SHA256SUMS.txt )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vector-android-debug-apk
+          path: output/mobile/
+          retention-days: 14
+          if-no-files-found: error

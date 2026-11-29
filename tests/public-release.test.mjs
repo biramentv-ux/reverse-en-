@@ -9,12 +9,14 @@ const content=new Map([
   ['/site.css',':root { color: red; }'],
   ['/studio/','<!doctype html><title>VECTOR DJ</title>'],
   ['/studio/app.js',"import {AudioEngine} from './engine.js';"],
+  ['/studio/mobile.html','<title>VECTOR DJ Mobile</title><textarea id="mobile-offer"></textarea>'],
+  ['/studio/remote-mobile.js',"import {RemotePeer} from './remote-peer.js';"],
   ['/studio/engine.js','export class Deck {}'],
   ['/studio/service-worker.js',"const VERSION='vector-studio-shell-v29';self.registration.scope;"],
   ['/studio/web-app-shell.json',JSON.stringify({version:1,files:[
     ...Array.from({length:91},(_,i)=>'asset'+i+'.js'),
-    'app.js','engine.js','dvs-worklet.js','web-pwa.js',
-    'manifest.webmanifest'
+    'app.js','engine.js','dvs-worklet.js','web-pwa.js','mobile.html','remote-mobile.js',
+    'remote-peer.js','remote-protocol.js','manifest.webmanifest'
   ]})],
   ['/studio/manifest.webmanifest','{"start_url":"./","scope":"./"}']
 ]);
@@ -88,10 +90,10 @@ test('Static hosting config deploys generated _site only, preserving local permi
   assert.match(global.headers.find(h=>h.key==='Permissions-Policy').value,/camera=\(\)/);
 });
 
-test('Public release checker accepts the real checked-in 119-asset PWA manifest',async()=>{
+test('Public release checker accepts the real checked-in 125-asset PWA manifest',async()=>{
   const actual=JSON.parse(await readFile(
     new URL('../apps/vector-dj/public/web-app-shell.json',import.meta.url),'utf8'));
-  assert.equal(actual.files.length,119);
+  assert.equal(actual.files.length,125);
   assert.equal(actual.files.includes('service-worker.js'),false,
     'The worker updates itself and must not be cached inside its own offline shell');
   const result=await checkPublicRelease('https://dj.example.com/',{

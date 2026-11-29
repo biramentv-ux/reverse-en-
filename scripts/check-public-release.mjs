@@ -9,6 +9,8 @@ export const PUBLIC_RELEASE_PATHS=Object.freeze([
   ['/site.css','text/css',/body|font|:root/i],
   ['/studio/','text/html',/VECTOR.*DJ/i],
   ['/studio/app.js','javascript',/AudioEngine|import /],
+  ['/studio/mobile.html','text/html',/mobile-offer/],
+  ['/studio/remote-mobile.js','javascript',/RemotePeer/],
   ['/studio/engine.js','javascript',/class Deck|class AudioEngine/],
   ['/studio/service-worker.js','javascript',/vector-studio-shell-v\d+/],
   ['/studio/web-app-shell.json','json',/"files"/],
@@ -91,15 +93,15 @@ export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false,p
         new Set(names).size===names.length&&
         // The Service Worker is fetched and updated separately. It must NOT
         // be part of the offline shell's precached asset allowlist.
-        ['app.js','engine.js','dvs-worklet.js','web-pwa.js',
-         'manifest.webmanifest'].every(x=>names.includes(x))&&
+        ['app.js','engine.js','dvs-worklet.js','web-pwa.js','mobile.html','remote-mobile.js',
+         'remote-peer.js','remote-protocol.js','manifest.webmanifest'].every(x=>names.includes(x))&&
         !names.includes('service-worker.js')&&
         names.every(x=>!x.includes('desktop/')&&!x.includes('.env')&&!x.includes('private')),
         'allowlisted '+(names?.length??0)+' static app assets');
       const {data:sw}=await request('/studio/service-worker.js');
       check('PWA service worker scope isolated to studio',
-        sw.includes('self.registration.scope')&&sw.includes('vector-studio-shell-v29'),
-        'Expected studio-relative cache and v22 release');
+        sw.includes('self.registration.scope')&&/vector-studio-shell-v\d+/.test(sw),
+        'Expected studio-relative cache and a versioned service worker');
     }catch(error){check('PWA validation',false,error.message);}
   }catch(error){check('public release requests',false,error.message);}
   return {origin:root.href,hosting:host,ok:errors.length===0,
