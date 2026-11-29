@@ -20,6 +20,7 @@ import {mountStemStage} from './stem-stage-ui.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
 import {mountTraktorFxPanel} from './traktor-fx-ui.js';
+import {mountGlobalFxUnits} from './global-fx-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -28,6 +29,7 @@ engine.onError=error=>fail(error);
 engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.decks.indexOf(link.follower)].toUpperCase(),source=DECK_IDS[engine.decks.indexOf(changed)].toUpperCase();notify(`Deck ${follower} tempo follow stopped: deck ${source} transport changed.`);};
 const decks = DECK_IDS.map(id=>({id,track:null,loading:false,taps:[],loops:0}));
 renderMixerLayout(document,DECK_IDS);
+mountGlobalFxUnits({document,engine,notify,onError:fail});
 $('#sync-master').addEventListener('change',()=>{if(engine.stopTempoFollow())notify('Tempo follow stopped after changing the sync leader.');if(harmonicFilter)renderLibrary();});
 $('#sync-all').onclick=action(async()=>{
   const leaderIndex=decks.findIndex(d=>d.id===$('#sync-master').value);

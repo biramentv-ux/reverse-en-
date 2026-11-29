@@ -3,6 +3,28 @@ export function midiTargets(document){
   const targets=[];
   function button(id,label,selector,group){const element=()=>document.querySelector(selector);targets.push({id,label,group,kind:'button',exists:()=>!!element(),available:()=>!!element()&&!element().disabled,run:()=>element()?.click()});}
   function range(id,label,selector,group){const element=()=>document.querySelector(selector);targets.push({id,label,group,kind:'continuous',exists:()=>!!element(),available:()=>!!element()&&!element().disabled,get:()=>{const e=element();return (Number(e.value)-Number(e.min))/(Number(e.max)-Number(e.min));},set:value=>{const e=element();if(!e)return;e.value=String(Number(e.min)+value*(Number(e.max)-Number(e.min)));e.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));}});}
+  for(let fx=1;fx<=4;fx++){
+    const unit='#global-fx-units .gfu-unit[data-global-unit="'+(fx-1)+'"]';
+    for(let d=0;d<4;d++)
+      button('fx.unit'+fx+'.deck'+DECK_IDS[d],
+        'Global FX '+fx+' assign Deck '+DECK_IDS[d].toUpperCase(),
+        unit+' .gfu-assign[data-deck="'+d+'"]','Global FX');
+    for(let slot=1;slot<=3;slot++){
+      const segment=unit+' .gfu-slot[data-slot="'+(slot-1)+'"]';
+      button('fx.unit'+fx+'.slot'+slot+'.on',
+        'Global FX '+fx+' slot '+slot+' ON',segment+' .gfu-slot-on','Global FX');
+      range('fx.unit'+fx+'.slot'+slot+'.wet',
+        'Global FX '+fx+' slot '+slot+' Wet',segment+' .gfu-slot-wet','Global FX');
+      for(let param=1;param<=3;param++)
+        range('fx.unit'+fx+'.slot'+slot+'.param'+param,
+          'Global FX '+fx+' slot '+slot+' parameter '+param,
+          segment+' .gfu-param[data-param="'+(param-1)+'"]','Global FX');
+    }
+    button('fx.unit'+fx+'.mixer.on','Global FX '+fx+' mixer FX ON',
+      unit+' .gfu-mixer-on','Global FX');
+    range('fx.unit'+fx+'.mixer.wet','Global FX '+fx+' mixer wet',
+      unit+' .gfu-mixer-wet','Global FX');
+  }
   range('mix.crossfade','Crossfader','#crossfade','Mixer');range('mix.master','Master volume','#master','Mixer');range('mix.cueMix','Headphone PFL / master mix','#cue-mix','Mixer');
   range('sampler.volume','Sampler level','#sampler-volume','Sampler');button('sampler.stop','Stop samples','#sampler-stop','Sampler');
   for(let i=1;i<=4;i++){button(`sampler.pad${i}`,`Sampler pad ${i}`,`.sample-pad:nth-child(${i})`,'Sampler');const pad=()=>document.querySelector(`.sample-pad:nth-child(${i})`);targets.at(-1).run=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-trigger',{detail:source}));targets.at(-1).release=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-release',{detail:source}));}

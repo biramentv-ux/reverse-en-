@@ -61,3 +61,32 @@
 .tfx-mixer{margin:8px 0;padding:8px;background:#202c37;border-radius:4px}
 .tfx-status{display:block;color:#dfff48;font-size:10px;min-height:1.5em;line-height:1.5}
 @media(max-width:600px){.tfx-params{grid-template-columns:repeat(3,minmax(0,1fr))}.tfx-row .tfx-select{flex-basis:110px}}
+
+/* GLOBAL FX UNITS: four shared configurations and 16 independent deck DSP paths */
+.global-fx-units{margin:16px 0;border:1px solid #597465;padding:12px;background:#131e22;border-radius:6px}
+.global-fx-units summary{font-size:12px;font-weight:800;letter-spacing:.075em;color:#dbff61;cursor:pointer}
+.global-fx-units .gfu-warning{font-size:11px;line-height:1.6;color:#b9c9c7}
+.gfu-units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.gfu-unit{min-width:0;background:#1d2b32;border:1px solid #465967;border-radius:6px;padding:12px}
+.gfu-unit>header{display:flex;align-items:center;gap:9px;justify-content:space-between;flex-wrap:wrap}
+.gfu-unit strong{font-size:12px;color:#e5fb9e;white-space:nowrap}
+.gfu-unit label{display:flex;gap:5px;align-items:center;flex-wrap:wrap;color:#d6e1e4;font-size:10px;min-width:0}
+.gfu-unit select{background:#273941;color:#fff;border:1px solid #607987;padding:6px;font-size:11px;max-width:100%;min-width:0}
+.gfu-unit input[type=range]{accent-color:#d9ff45;min-width:0;max-width:100%}
+.gfu-assignments{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;border-bottom:1px solid #52646b;padding-bottom:9px}
+.gfu-check{white-space:nowrap}
+.gfu-check input{accent-color:#d9ff45}
+.gfu-slots{display:grid;gap:7px}
+.gfu-slot{min-width:0;padding:8px;border:1px solid #344b52;border-radius:4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.gfu-slot>label:first-child{flex:1 1 140px}
+.gfu-slot>label:first-child select{flex:1 1 70px}
+.gfu-parameters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:1 1 170px}
+.gfu-parameters label{display:grid;gap:2px;min-width:0}
+.gfu-mixer{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:8px 0}
+.gfu-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.gfu-toolbar button{font-size:11px;border:1px solid #5d7a80;border-radius:4px;background:#304750;color:#fff;padding:7px}
+.gfu-toolbar input[type=file]{font-size:11px;max-width:180px}
+.gfu-toolbar label{font-size:11px}
+#gfu-status{display:block;color:#dfff49;font-size:11px;line-height:1.6;min-height:20px;margin:12px 0 0}
+@media(max-width:900px){.gfu-units{grid-template-columns:1fr}}
+@media(max-width:390px){.gfu-unit{padding:8px}.gfu-slot{padding:5px}.gfu-unit>header{display:grid}}
