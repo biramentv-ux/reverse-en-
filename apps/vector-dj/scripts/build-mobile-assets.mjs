@@ -10,7 +10,8 @@ export async function bundleAndroidAssets({root=repo,target=path.join(root,'apps
   const required=['studio/index.html','studio/mobile.html','studio/remote-mobile.js',
     'studio/remote-peer.js','studio/remote-protocol.js','studio/remote-desktop.js',
     'studio/traktor-reference.css','studio/traktor-reference.js',
-    'studio/rekordbox-seven.css','studio/rekordbox-seven.js'];
+    'studio/rekordbox-seven.css','studio/rekordbox-seven.js',
+    'studio/midi-auto-detect.js','studio/midi-auto-ui.js'];
   for(const filename of required){
     if(!(await stat(path.join(source,filename))).isFile())throw Error('Missing mobile asset: '+filename);
   }

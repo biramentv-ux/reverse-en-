@@ -93,7 +93,7 @@ test('Static hosting config deploys generated _site only, preserving local permi
 test('Public release checker accepts the real checked-in 135-asset PWA manifest',async()=>{
   const actual=JSON.parse(await readFile(
     new URL('../apps/vector-dj/public/web-app-shell.json',import.meta.url),'utf8'));
-  assert.equal(actual.files.length,135);
+  assert.equal(actual.files.length,137);
   assert.equal(actual.files.includes('service-worker.js'),false,
     'The worker updates itself and must not be cached inside its own offline shell');
   const result=await checkPublicRelease('https://dj.example.com/',{
