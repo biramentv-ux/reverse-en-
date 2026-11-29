@@ -57,7 +57,7 @@ test('Service Worker precaches only declared files and returns offline shell but
   };
   const caches={
     async open(name){opened.push(name);return cache;},
-    async keys(){return ['old-app-cache','vector-studio-shell-v0','vector-studio-shell-v1','vector-studio-shell-v2','vector-studio-shell-v3','vector-studio-shell-v4','vector-studio-shell-v5','vector-studio-shell-v6','vector-studio-shell-v7'];},
+    async keys(){return ['old-app-cache','vector-studio-shell-v0','vector-studio-shell-v1','vector-studio-shell-v2','vector-studio-shell-v3','vector-studio-shell-v4','vector-studio-shell-v5','vector-studio-shell-v6','vector-studio-shell-v7','vector-studio-shell-v8'];},
     async delete(name){opened.push('deleted:'+name);return true;}
   };
   const self={registration:{scope},clients:{claim:async()=>{}},
@@ -83,6 +83,7 @@ test('Service Worker precaches only declared files and returns offline shell but
   assert.ok(opened.includes('deleted:vector-studio-shell-v4'));
   assert.ok(opened.includes('deleted:vector-studio-shell-v5'));
   assert.ok(opened.includes('deleted:vector-studio-shell-v6'));
+  assert.ok(opened.includes('deleted:vector-studio-shell-v7'));
   assert.equal(opened.includes('deleted:old-app-cache'),false);
   online=false;
   let served=null;
