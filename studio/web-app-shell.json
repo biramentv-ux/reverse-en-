@@ -103,6 +103,8 @@
     "style.css",
     "sync-schedule.js",
     "traktor-buffer-worklet.js",
+    "traktor-cockpit.css",
+    "traktor-cockpit.js",
     "traktor-fx-catalog.js",
     "traktor-fx-ui.js",
     "traktor-fx-web.js",
