@@ -1,6 +1,6 @@
 # VECTOR Native Audio (C++20): independent development module
 
-This module is **not connected to the Electron/Web Audio transport**. It is not the production engine of ORBIT DJ Studio.
+Windows desktop Electron can control this native WAV engine through authenticated IPC. The native WAV transport remains **separate from the original Web Audio DJ deck clock** and is not a fully unified production engine.
 
 ## Delivered in this increment
 
@@ -42,3 +42,7 @@ Read the acceptance matrix at docs/NATIVE_REALTIME_HARDWARE_20261129_BG.md.
 ## Electron native WAV integration (PR #36)
 
 On Windows, File > Play 1-4 native WAV decks (WASAPI beta) starts up to four authorized, user-selected 48 kHz stereo WAV files through the C++ SPSC/realtime mixer and WASAPI Shared output. This is a separate opt-in Windows desktop playback path, not production scratch/transport parity. Read docs/ELECTRON_NATIVE_WASAPI_BG.md for verification gates and limitations.
+
+## Additional experimental capabilities (PR #41)
+
+Opt-in **licensed external SDK** ASIO 48 kHz stereo test-tone callback (not a production DJ backend), genuine disk-buffered reverse WAV scratch (non-real-time decoding, safe FIFO transition), user-armed generic quadrature REL input controlling native signed speed, and SHA-256/rights-JSON verification before WebGPU/WASM ONNX inference. See docs/NATIVE_ASIO_SCRATCH_DVS_AI_BG.md for exact limitations, build flags and hardware acceptance criteria.
