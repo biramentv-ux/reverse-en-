@@ -262,12 +262,24 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       hidStatus('Local diagnostic JSON downloaded. No automatic uploads or vendor commands.');}
     catch(error){hidStatus(error.message);onError(error);}
   });
+  // Never leave HID scratch or a held deck button active in a background tab.
+  // Visibility changes do not re-request USB permission or auto-rearm.
+  const onVisibility=()=>{
+    if(!document.hidden||!niBridge.armed)return;
+    niBridge.disarm();
+    $('#vector-ni-hid-arm').disabled=!probe.device;
+    $('#vector-ni-hid-disarm').disabled=true;
+    $('#vector-ni-hid-map-status').textContent=
+      'DISARMED automatically when the tab was hidden; re-arm manually.';
+  };
+  document.addEventListener('visibilitychange',onVisibility);
   refresh();
   return {
     refresh,
     get outputId(){return feedback.outputId;},
     stop:async()=>{await feedback.stop();refresh();},
     async close(){
+      document.removeEventListener('visibilitychange',onVisibility);
       hidBridge.disarm();niBridge.disarm();
       await feedback.stop();await probe.disconnect();await alphaProbe.disconnect();
       if(alphaDownload)URL.revokeObjectURL(alphaDownload);
