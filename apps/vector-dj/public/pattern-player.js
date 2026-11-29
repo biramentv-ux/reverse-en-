@@ -184,7 +184,9 @@ export class PatternPlayer {
     return voice;
   }
   tick(){
-    if(this.ctx.state!=='running')return 0;
+    // OfflineAudioContext starts suspended, but it accepts timestamped
+    // nodes before startRendering(). Live AudioContext must be running.
+    if(this.ctx.state!=='running'&&typeof this.ctx.startRendering!=='function')return 0;
     const now=this.ctx.currentTime,horizon=now+this.lookahead;
     let hits=0;
     for(let index=0;index<4;index++){
