@@ -7,6 +7,7 @@ import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopFor
 import {mountSampler} from './sampler-ui.js';
 import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
+import {mountSmartPlaylists} from './smart-playlists-ui.js';
 import {mountMidi} from './midi-ui.js';
 import {DECK_IDS} from './mixer-routing.js';
 import {renderMixerLayout} from './mixer-layout.js';
@@ -90,7 +91,7 @@ autoSyncButton.onclick=action(async()=>{
 window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
-let samplerUI=null,patternUI=null,previewUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
 const demos = [
@@ -360,6 +361,7 @@ function renderLibrary() {
   const leader=decks.find(deck=>deck.id===$('#sync-master').value),leaderKey=leader?.track?musicalKey(leader.track):'';
   if(harmonicFilter&&!parseMusicalKey(leaderKey)){harmonicFilter=false;notify('Set a recognized musical key on the sync leader to filter matches.');}
   if(harmonicFilter)filtered=filtered.filter(track=>isKeyMatch(leaderKey,musicalKey(track)));
+  if(smartUI)filtered=smartUI.filtered(filtered);
   const keyFilter=$('#harmonic-match');keyFilter.classList.toggle('active',harmonicFilter);keyFilter.setAttribute('aria-pressed',String(harmonicFilter));
   if (sort === 'title') filtered.sort((a,b) => a.title.localeCompare(b.title));
   if (sort === 'bpm') filtered.sort((a,b) => (a.bpm || 0) - (b.bpm || 0));
@@ -377,7 +379,7 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
@@ -784,6 +786,7 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,
   },onError:fail});
 previewUI=mountPreviewDeck({document,engine,getTracks:()=>tracks,
   decodeTrack,ensureAudio:()=>engine.init(),notify,onError:fail});
+smartUI=mountSmartPlaylists({document,getTracks:()=>tracks,onChange:renderLibrary,onError:fail});
 renderLibrary();restoreSessionButton.disabled=!sessionRecovery.read();requestAnimationFrame(frame);
 
 
