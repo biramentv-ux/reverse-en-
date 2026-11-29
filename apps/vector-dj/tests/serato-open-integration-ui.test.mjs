@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {domFixture,tick} from './helpers/dom.mjs';
+import {domFixture,tick,setFiles} from './helpers/dom.mjs';
 import {mountDvsLab} from '../public/dvs-lab-ui.js';
 import {mountM3ULibrary} from '../public/m3u-library-ui.js';
 import {mountSeratoFxReference,SERATO_FX_REFERENCE} from '../public/serato-fx-reference.js';
@@ -89,4 +89,31 @@ test('Standard MIDI Learn exposes unlicensed Scratch Bank and Cue Edit targets',
   let clicks=0;$('.scratch-pad').addEventListener('click',()=>clicks++);
   pad.run();assert.equal(clicks,1);
   assert.equal(targetMap.has('scratch.deck.b.pad8'),true);
+});
+
+test('M3U preview does not import old file A after selecting file B during text read',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const tracks=[
+    {id:'a',title:'Alpha',location:'file:///media/alpha.wav',seed:1},
+    {id:'b',title:'Beta',location:'file:///media/beta.wav',seed:1}
+  ];
+  const imported=[],ui=mountM3ULibrary({document,getTracks:()=>tracks,
+    importPlaylist:async item=>imported.push(item)});
+  const input=$('.m3u-file');
+  let finishOld;
+  const old={size:128,text:()=>new Promise(resolve=>finishOld=resolve)};
+  const replacement={size:128,text:async()=>'/media/beta.wav'};
+  setFiles(input,[old]);input.dispatchEvent(new window.Event('change'));
+  $('.m3u-preview').click();
+  await tick();assert.equal(typeof finishOld,'function');
+  setFiles(input,[replacement]);input.dispatchEvent(new window.Event('change'));
+  finishOld('/media/alpha.wav');
+  await tick();await tick();
+  assert.equal(ui.getPreview(),null,'Stale file A must not re-enable the commit button');
+  assert.equal($('.m3u-commit').disabled,true);
+  $('.m3u-preview').click();await tick();await tick();
+  assert.deepEqual(ui.getPreview()?.trackIds,['b']);
+  assert.equal(await ui.commit(),true);
+  assert.deepEqual(imported,[{name:'Imported DJ History',trackIds:['b']}]);
+  ui.destroy();
 });
