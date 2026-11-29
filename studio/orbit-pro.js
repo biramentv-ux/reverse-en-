@@ -205,7 +205,7 @@ export function mountOrbitPro(doc=document,win=window) {
   let lastFrame=0;let active=true;
   function draw(now){
     if(!active)return;
-    if(now-lastFrame>=140&&!doc.hidden&&doc.body.dataset.djSkin==='orbit'){
+    if(now-lastFrame>=140&&!doc.hidden&&['orbit','traktor'].includes(doc.body.dataset.djSkin)){
       lastFrame=now;
       for(let i=0;i<IDS.length;i++){
         const deck=doc.querySelector('#deck-'+IDS[i]);if(!deck)continue;
