@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v19';
+const VERSION = 'vector-studio-shell-v20';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -74,6 +74,13 @@ const CACHEABLE_FILES = new Set([
   "serato-cue-edits.js",
   "serato-cue-edits-ui.js",
   "serato-performance.css",
+  "dvs-lab.js",
+  "dvs-lab-ui.js",
+  "dvs-worklet.js",
+  "m3u-library.js",
+  "m3u-library-ui.js",
+  "serato-fx-reference.js",
+  "serato-open-integration.css",
   "sampler.js",
   "session-recovery.js",
   "stem-stage-ui.js",
