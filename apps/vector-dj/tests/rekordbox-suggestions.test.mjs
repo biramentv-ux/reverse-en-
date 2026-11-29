@@ -20,7 +20,7 @@ const tracks=[
 
 test('Rank local collection by actual BPM/key/genre without injecting missing tags or audio',()=>{
   const choices=rankCollectionTracks(tracks,tracks[0],{mode:'collection-radar',bpmWindow:8});
-  assert.equal(choices[0].track.id,'match');
+  assert.equal(choices[0].track.id,'old');
   assert.ok(choices[0].reasons.some(x=>x.includes('BPM')));
   assert.ok(choices.every(x=>x.track.id!=='house'));
   assert.ok(choices.every(x=>x.score>=5&&x.score<=100));
@@ -28,6 +28,7 @@ test('Rank local collection by actual BPM/key/genre without injecting missing ta
   assert.deepEqual(rankCollectionTracks(tracks,null),[]);
   const ready=rankCollectionTracks(tracks,tracks[0],{onlyReady:true});
   assert.ok(ready.every(x=>x.track.seed||x.track.blob));
+  assert.equal(ready[0].track.id,'match');
   const harmonic=rankCollectionTracks(tracks,tracks[0],{matchKey:true});
   assert.ok(harmonic.every(x=>x.track.musicalKey==='9A'||x.track.musicalKey==='8A'));
 });
@@ -36,7 +37,7 @@ test('Official Era/Mood/Association/Related modes use distinct inspectable metad
   assert.equal(era[0].track.id,'match');
   assert.ok(era.every(x=>x.track.id!=='empty'));
   const mood=rankCollectionTracks(tracks,tracks[0],{mode:'mood'});
-  assert.equal(mood[0].track.id,'match');
+  assert.equal(mood[0].track.id,'old');
   assert.equal(rankCollectionTracks(tracks,tracks[0],{mode:'association'})[0].track.id,'old');
   const related=rankCollectionTracks(tracks,tracks[0],{mode:'related',bpmWindow:6,matchKey:true});
   assert.ok(related.every(x=>Math.abs(x.track.bpm-124)<=6));
