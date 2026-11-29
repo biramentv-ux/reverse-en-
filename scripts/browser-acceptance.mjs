@@ -313,6 +313,8 @@ async function main(){
         const fullWidth=window.innerWidth>1100;
         const arrangement=!fullWidth||rectA.x<rectM.x&&rectM.x<rectB.x&&
           rectC.y>rectA.y&&rectD.y>rectB.y&&rectM.height>rectA.height*1.45;
+        const libraryDocked=document.querySelector('.console').nextElementSibling===
+          document.querySelector('.library');
         const fxControls=[...document.querySelectorAll('.tc-fx-unit')];
         const wired=fxControls.length===4&&
           fxControls.every((unit,i)=>{
@@ -333,8 +335,8 @@ async function main(){
         skin.value=savedSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
         const restored=skin.value===savedSkin&&document.body.dataset.traktorDetail===originalDetail&&
           getComputedStyle(cockpit).display==='none'&&document.body.dataset.djMode===originalMode;
-        return {pass:active&&arrangement&&wired&&hidden&&visible&&fxLinked&&masterMirror&&restored,
-          active,arrangement,wired,hidden,visible,fxLinked,masterMirror,restored,
+        return {pass:active&&arrangement&&libraryDocked&&wired&&hidden&&visible&&fxLinked&&masterMirror&&restored,
+          active,arrangement,libraryDocked,wired,hidden,visible,fxLinked,masterMirror,restored,
           mixerWidth:Math.round(rectM.width),deckWidth:Math.round(rectA.width),savedFx};
       });
     });
