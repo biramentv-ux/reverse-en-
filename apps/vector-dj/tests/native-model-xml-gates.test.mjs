@@ -77,7 +77,7 @@ test('Native controls are Electron-only, fail closed in browsers and offer MIDI-
  await buttons[0].onclick();
  assert.deepEqual(received[0],{action:'pause',deck:0});
  const fade=doc.querySelector('.native-crossfade');
- fade.value='-0.5';await fade.onchange();
+ fade.value='-0.5';await fade.oninput();
  assert.deepEqual(received[1],{action:'crossfade',value:-.5});
  callback({available:true,running:false,deckCount:0,playing:[]});
  assert.equal(buttons[0].disabled,true);

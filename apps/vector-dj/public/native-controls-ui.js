@@ -32,7 +32,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
     gain.dataset.deck=String(i);
     gain.min='0';gain.max='2';gain.step='0.05';gain.value='1';gain.disabled=true;
     gain.setAttribute('aria-label','Native deck '+String.fromCharCode(65+i)+' gain');
-    gain.onchange=async()=>{
+    gain.oninput=async()=>{
       try{await bridge.control({action:'gain',deck:i,value:Number(gain.value)});}
       catch(error){status.textContent='Gain failed: '+(error?.message||'device unavailable');}
     };
@@ -43,7 +43,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
   const fade=document.createElement('input');
   fade.type='range';fade.className='native-crossfade';fade.min='-1';fade.max='1';fade.step='0.05';fade.value='0';
   fade.setAttribute('aria-label','Native crossfader');fade.disabled=true;
-  fade.onchange=async()=>{
+  fade.oninput=async()=>{
     try{await bridge.control({action:'crossfade',value:Number(fade.value)});}
     catch(error){status.textContent='Crossfader failed: '+(error?.message||'device unavailable');}
   };
@@ -52,7 +52,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
   master.type='range';master.className='native-master-gain';
   master.min='0';master.max='2';master.step='0.05';master.value='0.55';master.disabled=true;
   master.setAttribute('aria-label','Native master gain');
-  master.onchange=async()=>{
+  master.oninput=async()=>{
     try{await bridge.control({action:'master',value:Number(master.value)});}
     catch(error){status.textContent='Master failed: '+(error?.message||'device unavailable');}
   };
