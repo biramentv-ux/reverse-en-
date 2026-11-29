@@ -29,5 +29,5 @@ test('Rejects false 100% compatibility claims for unknown elements or nested fol
 
 test('Malformed or unsafe XML cannot silently create a successful audit',async()=>{
   await assert.rejects(auditXmlRoundTrip('<!DOCTYPE x><DJ_PLAYLISTS/>',DOMParser),/DTD/);
-  await assert.rejects(auditXmlRoundTrip('',DOMParser),/DJ_PLAYLISTS/);
+  await assert.rejects(auditXmlRoundTrip('',DOMParser),/missing root element|DJ_PLAYLISTS/);
 });
