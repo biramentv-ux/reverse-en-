@@ -135,10 +135,11 @@ test('Windows signing gate PowerShell syntax parses without needing a certificat
  const source=new URL('../scripts/sign-windows-release.ps1',import.meta.url);
  const pathname=decodeURIComponent(source.pathname).replace(/^\/([A-Za-z]:)/,'$1')
    .replaceAll('/','\\');
+ const escaped=pathname.replaceAll("'","''");
  const expression='$errors=$null;'+
-   '[System.Management.Automation.Language.Parser]::ParseFile($args[0],[ref]$null,[ref]$errors)|Out-Null;'+
+   "[System.Management.Automation.Language.Parser]::ParseFile('"+escaped+"',[ref]$null,[ref]$errors)|Out-Null;"+
    'if($errors.Count -gt 0){$errors|Out-String|Write-Error;exit 2}';
- execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',expression,pathname],
+ execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',expression],
    {stdio:'pipe',timeout:15000});
 });
 
