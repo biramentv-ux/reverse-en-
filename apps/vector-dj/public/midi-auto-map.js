@@ -43,7 +43,7 @@ export class MidiAutoMapper{
   constructor({router,storage=globalThis.localStorage,onStatus=()=>{}}={}){
     if(!router)throw Error('MIDI auto mapping requires a router.');
     this.router=router;this.storage=storage;this.onStatus=onStatus;
-    this.bank=new Map();this.active=null;this.suspended=false;this.lastStatus=null;
+    this.bank=new Map();this.active=null;this.lastFingerprint=null;this.suspended=false;this.lastStatus=null;
     this.legacyMappings=this.router.mappings.map(mapping=>({...mapping}));
     this.readProfiles();this.migrateLegacyMappings();
   }
@@ -94,9 +94,15 @@ export class MidiAutoMapper{
   chooseInput(inputs,selectedId=''){
     if(!Array.isArray(inputs)||!inputs.length)return null;
     if(selectedId&&inputs.some(input=>input.id===selectedId))return selectedId;
-    if(inputs.length===1)return inputs[0].id;
+    if(selectedId&&this.lastFingerprint){
+      const matches=inputs.filter(input=>midiFingerprint(input)===this.lastFingerprint);
+      if(matches.length===1)return matches[0].id;
+    }
     const saved=inputs.filter(input=>
       (this.bank.get(midiFingerprint(input))?.mappings?.length||0)>0);
+    // Replugging never silently switches to an unrelated last remaining port.
+    if(selectedId)return saved.length===1?saved[0].id:null;
+    if(inputs.length===1)return inputs[0].id;
     // Never silently pick between two identical controllers or two profiles.
     return saved.length===1?saved[0].id:null;
   }
@@ -113,6 +119,7 @@ export class MidiAutoMapper{
     this.detach();
     const duplicate=inputs.filter(row=>midiFingerprint(row)===key).length>1;
     this.active={id:input.id,key,name:input.name,ambiguous:duplicate};
+    this.lastFingerprint=key;
     const detected=detectMidiController(input),stored=this.bank.get(key);
     const legacy=this.legacyMappings.filter(mapping=>mapping.deviceId===input.id);
     let restored=false,error=null;
@@ -154,7 +161,7 @@ export class MidiAutoMapper{
     }
   }
   detach(){
-    if(this.active)this.remember();
+    if(this.active){this.remember();this.lastFingerprint=this.active.key;}
     this.active=null;this.lastStatus=null;
   }
   statusText(status=this.lastStatus){
