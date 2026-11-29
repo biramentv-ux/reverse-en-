@@ -105,19 +105,44 @@ export function stemBuffers(ctx,result){
     return audio;
   });
 }
+// Mandatory self-declared weight-rights and model integrity gate. It checks
+// operator provenance but cannot adjudicate actual copyright/license rights.
+export async function verifyModelAttestation(bytes,attestation,{digest=globalThis.crypto?.subtle?.digest?.bind(globalThis.crypto.subtle)}={}){
+  if(!(bytes instanceof ArrayBuffer)||typeof digest!=='function')
+    throw Error('Secure WebCrypto SHA-256 is required for model verification.');
+  if(!attestation||attestation.schema!=='vector-model-attestation-v1'||
+     typeof attestation.model!=='string'||!attestation.model.trim()||
+     typeof attestation.sha256!=='string'||!/^[0-9a-f]{64}$/i.test(attestation.sha256)||
+     typeof attestation.weightsLicense!=='string'||!attestation.weightsLicense.trim()||
+     attestation.weightsLicense.toLowerCase()==='unknown'||
+     typeof attestation.licenseEvidence!=='string'||
+     !/^https:\/\/[^\s/]+\//.test(attestation.licenseEvidence)||
+     attestation.localUseAuthorized!==true||
+     typeof attestation.redistributionAuthorized!=='boolean')
+    throw Error('Provide a valid explicit ONNX weight-license attestation before inference.');
+  const hash=new Uint8Array(await digest('SHA-256',bytes));
+  const actual=Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+  if(actual!==attestation.sha256.toLowerCase())
+    throw Error('ONNX SHA-256 does not match the declared model hash.');
+  return {verifiedHash:true,weightsLicense:attestation.weightsLicense,
+    redistributionAttested:attestation.redistributionAuthorized,
+    licensingVerifiedByIndependentAuthority:false};
+}
+
 export async function createOnnxSession(modelFile,{loadRuntime=()=>import(AI_RUNTIME_URL),
-  preferWebGpu=true}={}){
+  preferWebGpu=true,attestation=null}={}){
   validateModelFile(modelFile);
+  const model=await modelFile.arrayBuffer();
+  const provenance=await verifyModelAttestation(model,attestation);
   const ort=await loadRuntime();
   if(!ort?.InferenceSession||!ort?.Tensor)throw Error('ONNX runtime could not be loaded');
   ort.env.wasm.wasmPaths=AI_WASM_URL;
   ort.env.wasm.numThreads=1; // Pages does not provide COOP/COEP shared-memory headers.
-  const model=await modelFile.arrayBuffer();
   let session,provider;
   if(preferWebGpu&&globalThis.navigator?.gpu){
     try{session=await ort.InferenceSession.create(model,{executionProviders:['webgpu']});provider='webgpu';}
     catch{/* Fallback below; report CPU/WASM accurately. */}
   }
   if(!session){session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});provider='wasm';}
-  return {ort,session,provider};
+  return {ort,session,provider,provenance};
 }
