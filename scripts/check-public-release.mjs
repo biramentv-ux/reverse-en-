@@ -27,19 +27,25 @@ export function validatePublicOrigin(value,{allowHttp=false}={}){
   try{uri=new URL(value);}catch{throw Error('Enter a complete HTTPS deployment URL');}
   if(uri.protocol!=='https:'&&!(allowHttp&&uri.protocol==='http:'))
     throw Error('Public deployment must be served over HTTPS');
-  if(uri.username||uri.password||uri.search||uri.hash||uri.pathname!=='/')
-    throw Error('Provide the public site origin with a trailing slash and no credentials, path, query or fragment');
+  if(uri.username||uri.password||uri.search||uri.hash||!uri.pathname.endsWith('/'))
+    throw Error('Provide the public site base URL with a trailing slash, without credentials, query or fragment');
   if(!allowHttp&&(/^(localhost|127\.0\.0\.1)$/.test(uri.hostname)))
     throw Error('Local addresses cannot be a public deployment target');
   return uri;
 }
 
-export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false}={}){
+export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false,provider='auto'}={}){
   const root=validatePublicOrigin(origin,{allowHttp});
-  const checks=[],errors=[];
-  const check=(label,ok,details='')=>{
-    const item={label,pass:!!ok,details:String(details).slice(0,400)};
-    checks.push(item);if(!ok)errors.push(label+': '+item.details);
+  if(!['auto','vercel','github-pages'].includes(provider))throw Error('Unsupported public hosting provider');
+  // GitHub Pages cannot set Permissions-Policy or X-Frame-Options. Report
+  // missing headers as WARN there, not as a false release failure.
+  // Custom Pages domains must be specified explicitly via --provider=github-pages.
+  const host=provider==='auto'?(root.hostname.endsWith('.github.io')?'github-pages':'vercel'):provider;
+  const warnings=[],checks=[],errors=[];
+  const check=(label,ok,details='',warnOnly=false)=>{
+    const item={label,pass:!!ok,warning:!ok&&warnOnly,details:String(details).slice(0,400)};
+    checks.push(item);
+    if(!ok)(warnOnly?warnings:errors).push(label+': '+item.details);
   };
   async function request(path){
     const uri=new URL(path.slice(1),root);
@@ -61,11 +67,12 @@ export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false}=
         if(path==='/'){
           for(const [name,value]of Object.entries(EXPECTED_HEADERS))
             check('HTTP security '+name,response.headers.get(name)===value,
-              'expected '+value+', found '+(response.headers.get(name)||'missing'));
+              'expected '+value+', found '+(response.headers.get(name)||'missing'),
+              host==='github-pages');
           const permissions=response.headers.get('permissions-policy')||'';
           check('browser microphone consent policy',
             permissions.includes('microphone=(self)')&&permissions.includes('camera=()'),
-            permissions||'missing');
+            permissions||'missing',host==='github-pages');
         }
       }catch(error){check('public '+path,false,error.message);}
     }
@@ -95,17 +102,19 @@ export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false}=
         'Expected studio-relative cache and v21 release');
     }catch(error){check('PWA validation',false,error.message);}
   }catch(error){check('public release requests',false,error.message);}
-  return {origin:root.origin,ok:errors.length===0,passed:checks.filter(x=>x.pass).length,
-    failed:errors.length,checks,errors};
+  return {origin:root.href,hosting:host,ok:errors.length===0,
+    passed:checks.filter(x=>x.pass).length,failed:errors.length,
+    warningCount:warnings.length,checks,errors,warnings};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const origin=process.argv[2];
-  if(!origin){console.error('Usage: node scripts/check-public-release.mjs https://PUBLIC-DEPLOYMENT-ORIGIN/');process.exitCode=2;}
-  else checkPublicRelease(origin).then(report=>{
-    for(const c of report.checks)console.log((c.pass?'PASS':'FAIL')+' '+c.label+' · '+c.details);
-    console.log('PUBLIC-DEPLOYMENT-REPORT '+JSON.stringify({origin:report.origin,passed:report.passed,
-      failed:report.failed,ok:report.ok}));
+  const provider=(process.argv[3]||'--provider=auto').replace(/^--provider=/,'');
+  if(!origin){console.error('Usage: node scripts/check-public-release.mjs https://PUBLIC-BASE-URL/ [--provider=vercel|github-pages]');process.exitCode=2;}
+  else checkPublicRelease(origin,{provider}).then(report=>{
+    for(const c of report.checks)console.log((c.pass?'PASS':c.warning?'WARN':'FAIL')+' '+c.label+' · '+c.details);
+    console.log('PUBLIC-DEPLOYMENT-REPORT '+JSON.stringify({origin:report.origin,hosting:report.hosting,passed:report.passed,
+      failed:report.failed,warnings:report.warningCount,ok:report.ok}));
     if(!report.ok)process.exitCode=1;
   }).catch(error=>{console.error('Public verification failed:',error.message);process.exitCode=1;});
 }
