@@ -486,6 +486,56 @@ async function main(){
           presetSaved:true,postFaderValidated:true,resetSaved:true};
       });
     });
+    await check(report,'global FX routing actually restores into live audio engine after reload',async()=>{
+      await devtools.evaluate(async function(){
+        const {defaultGlobalFxState,serializeGlobalFxState,
+          GLOBAL_FX_STORAGE_KEY}=await import('./global-fx-matrix.js');
+        const preset=defaultGlobalFxState();
+        preset.units[0].decks=[true,false,false,false];
+        preset.units[0].routing='post-fader';
+        preset.units[0].slots[0].amount=.72;
+        localStorage.setItem(GLOBAL_FX_STORAGE_KEY,serializeGlobalFxState(preset));
+        return true;
+      });
+      const loaded=devtools.waitForEvent('Page.loadEventFired',25000);
+      await devtools.send('Page.reload',{ignoreCache:false});
+      await loaded;
+      await eventually(async()=>devtools.evaluate(async function(){
+        return document.querySelectorAll('.gfu-unit').length===4&&
+          document.querySelectorAll('.deck .play').length===4;
+      }),18000);
+      return devtools.evaluate(async function(){
+        const ui=document.querySelector('#global-fx-units'),
+          card=ui.querySelector('.gfu-unit'),status=ui.querySelector('#gfu-status');
+        if(!card.querySelector('.gfu-assign[data-deck="0"]').checked||
+           card.querySelector('.gfu-routing').value!=='post-fader')
+          throw Error('Saved global FX preset did not appear after reload');
+        const row=document.querySelector('#tracks tr');
+        const load=row?.querySelector('.load-button[data-deck="0"]');
+        if(!load)throw Error('Cannot load test audio to exercise restored global FX');
+        load.click();
+        const started=Date.now();
+        while(!status.textContent.includes('Stored FX1–4 routing restored')){
+          if(Date.now()-started>16000)
+            throw Error('Saved unit not applied to live audio engine: '+status.textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        const play=document.querySelector('#deck-a .play');
+        if(play.disabled)throw Error('Deck A cannot play after FX restore');
+        play.click();
+        await new Promise(resolve=>setTimeout(resolve,300));
+        const saved=JSON.parse(localStorage.getItem('vector-dj-global-fx-v1'));
+        ui.querySelector('#gfu-defaults').click();
+        const reset=Date.now();
+        while(JSON.parse(localStorage.getItem('vector-dj-global-fx-v1')).units[0].decks[0]){
+          if(Date.now()-reset>12000)throw Error('FX state failed to clear after restart test');
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        return {pass:saved.units[0].decks[0]===true&&
+          saved.units[0].routing==='post-fader',
+          restoredFromLocalStorage:true,realEngineInitApplied:true,reset:true};
+      });
+    });
     await check(report,'measured pre-fader, post-fader and AUX send DSP routing with real audio',async()=>{
       return devtools.evaluate(async function(){
         const {GlobalFxMatrix,defaultGlobalFxState}=await import('./global-fx-matrix.js');
