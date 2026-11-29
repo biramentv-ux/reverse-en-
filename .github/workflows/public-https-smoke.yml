@@ -3,9 +3,18 @@ on:
   workflow_dispatch:
     inputs:
       site_url:
-        description: 'Public HTTPS site origin (must include trailing /; no login)'
+        description: 'Public HTTPS site base URL (trailing /, including github.io/repo/ if needed)'
         required: true
         type: string
+      provider:
+        description: 'Required headers on Vercel, advisories on GitHub Pages'
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - vercel
+          - github-pages
 
 permissions:
   contents: read
@@ -32,4 +41,5 @@ jobs:
       - name: Verify real production URL without credentials
         env:
           PUBLIC_SITE_URL: ${{ inputs.site_url }}
-        run: node scripts/check-public-release.mjs "$PUBLIC_SITE_URL"
+          PUBLIC_PROVIDER: ${{ inputs.provider }}
+        run: node scripts/check-public-release.mjs "$PUBLIC_SITE_URL" "--provider=$PUBLIC_PROVIDER"
