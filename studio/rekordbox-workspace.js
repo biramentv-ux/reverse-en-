@@ -1,7 +1,7 @@
 // An independent layout/skin layer. Does not mutate the audio graph or re-create decks.
-export const OPTIONS = Object.freeze({skin:['vector','traktor','rekordbox'],mode:['performance','prepare'],layout:['four','focus','vertical','library','compact']});
+export const OPTIONS = Object.freeze({skin:['vector','orbit','traktor','rekordbox'],mode:['performance','prepare'],layout:['four','focus','vertical','library','compact']});
 export const STORAGE_KEY='vector-dj.workspace.v1';
-const DEFAULTS={skin:'vector',mode:'performance',layout:'four'};
+const DEFAULTS={skin:'orbit',mode:'performance',layout:'four'};
 export function readWorkspacePreferences(storage){
   try {
     const found=JSON.parse(storage?.getItem(STORAGE_KEY)||'null');
@@ -19,7 +19,7 @@ export function mountDjWorkspace({document:doc=document,storage=null}={}){
   ui.setAttribute('aria-label','DJ workspace controls');
   ui.innerHTML='<div class="dj-workspace-options">'+
     '<strong class="dj-workspace-title">VECTOR <span>WORKSPACE</span></strong>'+
-    '<label>STYLE <select id="dj-skin" aria-label="DJ interface style"><option value="vector">VECTOR Original</option><option value="traktor">Traktor-inspired</option><option value="rekordbox">rekordbox-inspired 7</option></select></label>'+
+    '<label>STYLE <select id="dj-skin" aria-label="DJ interface style"><option value="vector">VECTOR Original</option><option value="orbit">ORBIT Pro · 4 Decks</option><option value="traktor">Traktor-inspired</option><option value="rekordbox">rekordbox-inspired 7</option></select></label>'+
     '<label>WORKFLOW <select id="dj-mode" aria-label="DJ workflow"><option value="performance">Performance</option><option value="prepare">Library preparation</option></select></label>'+
     '<label>LAYOUT <select id="dj-layout" aria-label="DJ workspace layout"><option value="four">4 decks + mixer</option><option value="focus">2-deck focus + decks C/D</option><option value="vertical">Vertical decks</option><option value="library">Library first</option><option value="compact">Compact 4-deck</option></select></label></div>'+
     '<div class="dj-workspace-filters" role="group" aria-label="Collection filters"><span>COLLECTION FILTER</span>'+

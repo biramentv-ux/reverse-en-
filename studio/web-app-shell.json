@@ -50,6 +50,8 @@
     "mixer-models-ui.js",
     "mixer-models.js",
     "mixer-routing.js",
+    "orbit-pro.css",
+    "orbit-pro.js",
     "pattern-player-ui.js",
     "pattern-player.css",
     "pattern-player.js",
