@@ -37,7 +37,7 @@
 | Remix Decks / Remix Sets | 4-slot sampler | multi-cell Remix deck 4×16 и import/export |
 | Flux, Reverse и Scratch | Частични transport контроли | независима slip/flux функция и reverse |
 | Playlist Favorites / Smart Playlists | Crates, favorite, history и филтри | persistent smart-rule engine |
-| Preview Deck | Няма независим output | Preview Bus с PFL и safe load |
+| Preview Deck | **Нов независим browser Preview Deck към headphone/PFL** | физически split/dual interface, latency и UI QA |
 | Ozone Maximizer | Master limiter | оригинален loudness maximizer и измерен true peak |
 | DVS / CDJ HID | Липсват потвърдени хардуерни тестове | timecode, phono, интерфейси и протоколи |
 | External MIDI Clock / Ableton Link | MIDI learn + вътрешен tempo sync | протоколи и съвместимост |
@@ -52,3 +52,12 @@
 3. Офлайн PWA тест, без user media в кеша.
 4. Продължителен тест с физически DJ контролер, отделен Master/Cue интерфейс, 60 минути без dropouts.
 5. Никога не твърдим 100% еквивалентност без независимо съпоставяне и физически измервания.
+
+## Втори етап: независим Preview Deck
+
+- Независим Preview AudioBufferSourceNode, transport Play/Pause/Stop/Seek и volume; **само към PFL/CueBus**, без master/recordBus връзка. Зареждането/слушането не заменя песните, транспортите, FX или sync на A–D.
+- Локални аудиофайлове и собствените demo tracks; XML записи без свързан audio файл не могат да се възпроизвеждат. Съществуващите browser permissions и codec support продължават да важат.
+- Пълният preview изисква split cable или два audio outputs в браузъра. При стандартен stereo master режим Preview съзнателно не е на master.
+- Валидация на sample position и volume, защита срещу асинхронно остарели load заявки и Stop при затваряне на страницата. Звукът не се пази в Service Worker, а новите модули са в offline PWA shell v15.
+- Node тестове за route/PFL, source voice, seek, липсващ XML audio и UI. Chromium acceptance проверява четири непроменени live дека плюс независими OfflineAudioContext рендери: силен headphone сигнал и нулев master сигнал.
+- **Не се твърди** Native Instruments Preview Deck DSP или проверена работа с реален hardware cue interface.
