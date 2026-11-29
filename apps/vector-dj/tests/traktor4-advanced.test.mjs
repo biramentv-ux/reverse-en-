@@ -32,6 +32,12 @@ test('Smart Playlists AND/OR support validated BPM, genre, rating and linked aud
   assert.throws(()=>validateSmartRule({field:'rating',op:'between',value:'5:2'}),/Invalid numeric/);
   assert.throws(()=>validateSmartCollection({version:1,playlists:[smart,smart]}),/Duplicate/);
   assert.throws(()=>validateSmartRule({field:'title',op:'equals',value:'A\nB'}),/printable/);
+  const imported={title:'Import',rekordbox:{attributes:{Tonality:'8A'}}};
+  const keyRule={id:'rekordbox_key',name:'Am',match:'all',
+    rules:[{field:'musicalKey',op:'equals',value:'8a'}]};
+  assert.ok(matchSmartPlaylist(imported,keyRule),
+    'Smart key rules must resolve Rekordbox Tonality like the main library');
+
 });
 test('Smart Playlist Store saves and imports atomically',()=>{
   const storage={raw:null,getItem(){return this.raw;},setItem(_,value){this.raw=value;}};
@@ -68,6 +74,10 @@ test('Remix Grid has four isolated slots with 16 real sample cells and quantized
   const at=r.trigger(0,5,{owner:'pointer:7',bpm:120}).at;
   assert.equal(at,.5);
   assert.equal(r.slots[0].active.source.loop,true);
+  const uninterrupted=r.slots[0].active;
+  r.assign(0,6,buffer,{trackId:'another',name:'Prepared',duration:.5});
+  assert.equal(r.slots[0].active,uninterrupted,
+    'Loading another sample cell must not interrupt a live Remix loop');
   assert.equal(r.stop(0),true);
   assert.equal(r.slots[0].active,null);
   assert.equal(r.snapshot().slots[0].cells[5].name,'Loop');
@@ -142,4 +152,32 @@ test('Flux cue returns to virtual playhead; reverse produces actual reversed PCM
   assert.equal(flux.release('keyboard'),true);
   assert.equal(deck.sourceGain.gain.value,1);
   flux.enable(false);flux.reset();
+});
+
+
+test('Flux restores the virtual timeline after temporary cue ends naturally',()=>{
+  const e=engine(),deck=e.decks[0],b=e.ctx.createBuffer(1,48000*6,48000);
+  deck.load(b);deck.play();
+  e.ctx.currentTime=1;
+  const flux=new FluxReverseController(()=>deck);
+  flux.enable(true);
+  assert.equal(flux.beginCue(5.95,'keyboard'),true);
+  e.ctx.currentTime=1.2;
+  const ended=deck.source;
+  ended.onended();
+  assert.equal(deck.playing,false);
+  assert.equal(deck.endedSource,ended);
+  e.ctx.currentTime=1.3;
+  assert.equal(flux.release('keyboard'),true);
+  assert.equal(deck.playing,true,'Flux must resume forward audio at its virtual position');
+  assert.ok(Math.abs(deck.position()-1.3)<.02);
+});
+test('Flux does not restart a deck intentionally paused by its operator',()=>{
+  const e=engine(),deck=e.decks[0],b=e.ctx.createBuffer(1,48000*6,48000);
+  deck.load(b);deck.play();e.ctx.currentTime=.5;
+  const flux=new FluxReverseController(()=>deck);flux.enable(true);
+  assert.equal(flux.beginCue(5.9),true);
+  deck.pause();
+  assert.equal(flux.release(),true);
+  assert.equal(deck.playing,false,'Manual pause must remain respected');
 });
