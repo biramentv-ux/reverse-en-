@@ -25,6 +25,8 @@
     <p>Separate one original song into four stems locally using an authorised HTDemucs 4-stem ONNX model. The model remains on your device. The ONNX runtime is fetched from a pinned CDN on first use. No audio is uploaded.</p>
     <label>Original audio (up to 120 seconds)<input type="file" id="ai-original-audio" accept="audio/*,.wav,.mp3,.flac,.aiff"></label>
     <label>4-stem HTDemucs model (.onnx, supplied by you)<input type="file" id="ai-onnx-model" accept=".onnx,application/octet-stream"></label>
+    <label>Weight-license declaration (.json, SHA-256 + local rights)<input type="file" id="ai-model-attestation" accept=".json,application/json"></label>
+    <p>Local inference is blocked unless the supplied model matches its operator-declared rights JSON. This is a hash/rights declaration check, not independent legal certification.</p>
     <button type="button" id="ai-separate" class="import-button">Separate locally with AI</button>
     <p id="ai-separate-status" role="status" aria-live="polite">Requires a compatible 4-stem ONNX model and enough CPU/GPU memory. This does not download any model automatically.</p>
   </details><div class="stem-strips">

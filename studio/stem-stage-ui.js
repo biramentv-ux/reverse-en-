@@ -19,6 +19,7 @@ export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
     let session=null;
     try{
       const input=$('#ai-original-audio').files?.[0],model=$('#ai-onnx-model').files?.[0];
+      const declaration=$('#ai-model-attestation').files?.[0];
       if(!input||!model)throw Error('Select both a song and an authorised ONNX model.');
       if(input.size<=0||input.size>96*1024*1024)
         throw Error('Original audio file must be between 1 byte and 96 MiB.');
@@ -29,7 +30,12 @@ export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
       const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
       const {left,right}=await resampleToModelRate(audio,Offline);
       aiStatus.textContent='Loading ONNX runtime and user-provided model locally…';
-      const result=await createOnnxSession(model);
+      if(!declaration||declaration.size<=0||declaration.size>32768)
+        throw Error('Select a small JSON weight-license declaration with exact ONNX SHA-256.');
+      let attestation;
+      try{attestation=JSON.parse(await declaration.text());}
+      catch{throw Error('Model rights JSON cannot be parsed.');}
+      const result=await createOnnxSession(model,{attestation});
       session=result.session;
       const started=performance.now();
       const separated=await separateWithOnnx({

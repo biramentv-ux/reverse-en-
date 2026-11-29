@@ -115,3 +115,57 @@ export class DvsTempoFollower {
     deck.setRate(rate);return true;
   }
 }
+
+
+// RELATIVE-only, user-armed generic quadrature signal to the genuine native
+// signed-speed scratch transport. Not a proprietary timecode/ABS decoder.
+// Never invokes browser subprocess APIs. Bridge must come from Electron preload.
+export class NativeQuadratureScratchFollower {
+  constructor({bridge,clock=()=>performance.now(),onStatus=()=>{}}={}){
+    if(typeof bridge?.snapshot!=='function'||typeof bridge?.control!=='function')
+      throw Error('Native relative scratch needs the Electron control bridge.');
+    this.bridge=bridge;this.clock=clock;this.onStatus=onStatus;
+    this.enabled=false;this.deck=-1;this.bad=0;this.last=-Infinity;this.busy=false;
+  }
+  async arm(deck,packet){
+    if(!Number.isInteger(deck)||deck<0||deck>3||!packet?.valid||
+       !Number.isFinite(packet.rate)||Math.abs(packet.rate)>.01&&Math.abs(packet.rate)>2)
+      throw Error('Use a readable quadrature input signal and valid native deck.');
+    const state=await this.bridge.snapshot();
+    if(!state?.available||!state.running||deck>=state.deckCount)
+      throw Error('Start the native WAV session before arming relative scratch.');
+    this.deck=deck;this.enabled=true;this.bad=0;this.last=-Infinity;
+    this.onStatus('Native REL signed-speed scratch armed. No absolute vinyl position.');
+    return true;
+  }
+  async disarm(reason='Native scratch released'){
+    const was=this.enabled;this.enabled=false;this.bad=0;
+    if(was){
+      try{await this.bridge.control({action:'scratchOff',deck:this.deck});}
+      catch{/* Native process may already be terminated. */}
+      this.onStatus(reason);
+    }
+    return was;
+  }
+  async process(packet){
+    if(!this.enabled||this.busy)return false;
+    if(!packet?.valid||!Number.isFinite(packet.rate)||
+       Math.abs(packet.rate)>2||packet.coherence<.91||packet.clipped!==0){
+      if(++this.bad>=3)await this.disarm('Native DVS input lost or invalid; scratch released.');
+      return false;
+    }
+    this.bad=0;
+    const now=this.clock();
+    if(!Number.isFinite(now)||now-this.last<40)return false;
+    this.last=now;
+    this.busy=true;
+    try{
+      await this.bridge.control({action:'scratch',deck:this.deck,
+        value:Math.round(packet.rate*1000)/1000});
+      return true;
+    }catch{
+      await this.disarm('Native session stopped; scratch released.');
+      return false;
+    }finally{this.busy=false;}
+  }
+}
