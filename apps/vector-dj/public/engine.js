@@ -10,6 +10,7 @@ import {Sampler} from './sampler.js';
 import {PatternPlayer} from './pattern-player.js';
 import {PreviewDeck} from './preview-deck.js';
 import {RemixGrid} from './remix-grid.js';
+import {MasterMaximizer} from './master-maximizer.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
 function levelValue(value) {
@@ -80,6 +81,7 @@ export class AudioEngine {
       this.sampler=new Sampler(this);
       this.pattern=new PatternPlayer(this);
       this.preview=new PreviewDeck(this);
+      this.maximizer=new MasterMaximizer(this);
        this.remix=new RemixGrid(this);
       this.setOutputMode(this.outputMode);
   }
@@ -119,7 +121,7 @@ export class AudioEngine {
   setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
   setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
   setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
-  setMaster(value) { this.masterLevel = levelValue(value); if (this.master) this.master.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.015); }
+  setMaster(value) { this.masterLevel = levelValue(value); if(this.maximizer)this.maximizer.apply();else if(this.master)this.master.gain.setTargetAtTime(this.masterLevel,this.ctx.currentTime,.015); }
   // Follow only while both transports remain unchanged. This deliberately
   // rejects unsupported transitions before changing either deck.
   startTempoFollow(index, followerGrid, leaderGrid, leaderIndex=index===0?1:0) {
