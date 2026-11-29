@@ -67,15 +67,15 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
         'Deck '+letter+' '+name+' '+param);
     });
     const macro=definition?.status==='historical-macro-approximation';
-    node.querySelectorAll('.tfx-param').forEach((input,i)=>{
-      if(macro&&i>0)input.disabled=true;
-    });
     node.querySelector('.tfx-mode-note').textContent=definition?
       definition.kind==='buffer'?'AudioWorklet capture / digital buffer DSP approximation; not Traktor-identical.':
+      macro?'Historical Macro FX candidate; one-knob approximation, not NI DSP.':
       'Original VECTOR approximation; not Traktor-identical.':'Bypassed';
     node.hidden=mode.value==='single'&&index>0;
     node.querySelectorAll('input,select').forEach(input=>{
-      input.disabled=mode.value==='single'&&index>0;
+      const reserved=macro&&input.classList.contains('tfx-param')&&
+        Number(input.dataset.fxParam)>0;
+      input.disabled=(mode.value==='single'&&index>0)||reserved;
     });
   }
   const applySlot=index=>withAudio(()=>{
