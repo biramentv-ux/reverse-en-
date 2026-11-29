@@ -53,7 +53,9 @@ export function readSmartCollection(storage){
 }
 export function matchSmartRule(track,rule){
   const r=validateSmartRule(rule);
-  const raw=r.field==='hasAudio'?!!(track?.blob||track?.seed):track?.[r.field];
+  const raw=r.field==='hasAudio'?!!(track?.blob||track?.seed):
+    r.field==='musicalKey'?(typeof track?.musicalKey==='string'?track.musicalKey:
+      String(track?.rekordbox?.attributes?.Tonality||'')):track?.[r.field];
   if(FLAGS.has(r.field))return r.op==='isTrue'?!!raw:!raw;
   if(NUMBERS.has(r.field)){
     if(raw===undefined||raw===null||raw==='')return false;
