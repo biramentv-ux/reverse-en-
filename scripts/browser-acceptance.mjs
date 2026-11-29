@@ -389,6 +389,7 @@ async function main(){
         if(!style.pass)throw Error('Reference theme did not activate');
         for(const v of variants){
           await devtools.send('Emulation.setDeviceMetricsOverride',v);
+          await devtools.evaluate(async function(){window.scrollTo(0,0);return true;});
           await delay(250);
           const geometry=await devtools.evaluate(async function(){
             const get=selector=>{
