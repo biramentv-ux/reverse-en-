@@ -182,6 +182,35 @@ async function main(){
           clockOff:status?.textContent?.includes('OFF')};
       });
     });
+    await check(report,'Official rekordbox Track Suggestion is local, ranked, and supports explicit Matching',async()=>{
+      return devtools.evaluate(async function(){
+        const panel=document.querySelector('#rbx-track-suggestion');
+        if(!panel)return {pass:false,reason:'Track Suggestion missing from real app'};
+        panel.open=true;
+        panel.dispatchEvent(new Event('toggle'));
+        const source=document.querySelector('#rbx-suggest-source');
+        source.value='list';source.dispatchEvent(new Event('change',{bubbles:true}));
+        await new Promise(r=>setTimeout(r,40));
+        const results=document.querySelector('#rbx-suggest-results');
+        const cards=results?.querySelectorAll('.rbx-suggest-item')||[];
+        const first=cards[0];
+        const match=[...(first?.querySelectorAll('button')||[])].find(b=>b.textContent==='MATCH');
+        const before=match?match.textContent:'';
+        match?.click();
+        await new Promise(r=>setTimeout(r,40));
+        const matching=document.querySelector('#rbx-match-list');
+        const unmatched=[...(results?.querySelectorAll('button')||[])].find(b=>b.textContent==='UNMATCH');
+        const persisted=!!unmatched&&!!matching?.textContent?.trim();
+        unmatched?.click();await new Promise(r=>setTimeout(r,40));
+        const disabled=!!document.querySelector('#rbx-suggest-mode option[value="streaming-radar"]')?.disabled;
+        const loadControls=[...(results?.querySelectorAll('.rbx-suggest-item button')||[])]
+          .filter(b=>/^LOAD [ABCD]$/.test(b.textContent));
+        panel.open=false;
+        return {pass:cards.length>=1&&before==='MATCH'&&persisted&&
+          disabled&&loadControls.length>=4,
+          cards:cards.length,persisted,disabled,loadControls:loadControls.length};
+      });
+    });
     await check(report,'real Web Audio render and IndexedDB open',async()=>{
       return devtools.evaluate(async function(){
         const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();
