@@ -98,8 +98,8 @@ export async function checkPublicRelease(origin,{fetcher=fetch,allowHttp=false,p
         'allowlisted '+(names?.length??0)+' static app assets');
       const {data:sw}=await request('/studio/service-worker.js');
       check('PWA service worker scope isolated to studio',
-        sw.includes('self.registration.scope')&&sw.includes('vector-studio-shell-v21'),
-        'Expected studio-relative cache and v21 release');
+        sw.includes('self.registration.scope')&&sw.includes('vector-studio-shell-v22'),
+        'Expected studio-relative cache and v22 release');
     }catch(error){check('PWA validation',false,error.message);}
   }catch(error){check('public release requests',false,error.message);}
   return {origin:root.href,hosting:host,ok:errors.length===0,
