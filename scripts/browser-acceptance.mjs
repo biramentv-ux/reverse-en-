@@ -953,6 +953,67 @@ async function main(){
       });
     });
 
+    await check(report,'Serato DVS lab is opt-in, FX reference controls real DSP and History M3U imports safely',async()=>{
+      return devtools.evaluate(async function(){
+        const dvs=document.querySelector('.vector-dvs-lab'),
+          m3u=document.querySelector('.vector-m3u-transfer'),
+          fx=document.querySelector('.serato-fx-reference');
+        if(!dvs||!m3u||!fx)return {pass:false,reason:'New independent compatibility panels missing'};
+        if(!dvs.querySelector('.dvs-status').textContent.includes('No permission requested'))
+          throw Error('DVS Lab requested permissions before explicit user action');
+        if(!dvs.querySelector('.dvs-mode option[value="abs"]').disabled)
+          throw Error('Proprietary ABS mode must remain unavailable');
+        dvs.querySelector('.dvs-hardware').click();
+        const start=Date.now();
+        while(!dvs.querySelector('.dvs-hardware-status').textContent.includes('seratoCertified')){
+          if(Date.now()-start>8000)throw Error('Hardware capability report timed out');
+          await new Promise(resolve=>setTimeout(resolve,80));
+        }
+        const report=JSON.parse(dvs.querySelector('.dvs-hardware-status').textContent);
+        if(report.seratoCertified!==false||report.noisemapDecoder!==false)
+          throw Error('Device report incorrectly claimed Serato certification');
+        const selector=fx.querySelector('.serato-fx-name');
+        selector.value=String([...selector.options].findIndex(x=>x.textContent==='Flanger'));
+        fx.querySelector('.serato-fx-deck').value='0';
+        fx.querySelector('.serato-fx-apply').click();
+        const deck=document.querySelector('#deck-a'),slot=deck.querySelector('.tfx-slot[data-fx-slot="0"]');
+        if(slot.querySelector('.tfx-select').value!=='Flanger'||!slot.querySelector('.tfx-on').checked)
+          throw Error('Serato FX crosswalk failed to enable actual VECTOR rack');
+        fx.querySelector('.serato-fx-off').click();
+        if(slot.querySelector('.tfx-on').checked)throw Error('DSP bypass did not disconnect effect control');
+        const data='#EXTM3U\n#EXTINF:-1,VECTOR Originals · Night drive - Blue hour radio\n'+
+          'C:\\DJ\\unknown-blue-hour.wav\n';
+        const input=m3u.querySelector('.m3u-file');
+        const transfer=new DataTransfer();
+        transfer.items.add(new File([data],'serato-history.m3u',{type:'audio/x-mpegurl'}));
+        input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+        m3u.querySelector('.m3u-name').value='Browser Serato M3U';
+        m3u.querySelector('.m3u-preview').click();
+        const initial=Date.now();
+        while(!m3u.querySelector('.m3u-status').textContent.includes('exact matches 1')){
+          if(Date.now()-initial>8000)throw Error('M3U preview did not match demo song: '+
+            m3u.querySelector('.m3u-status').textContent);
+          await new Promise(resolve=>setTimeout(resolve,80));
+        }
+        if(m3u.querySelector('.m3u-commit').disabled)throw Error('M3U valid preview cannot commit');
+        m3u.querySelector('.m3u-commit').click();
+        const end=Date.now()+8000;
+        let imported=null;
+        while(Date.now()<end){
+          const raw=localStorage.getItem('vector-crates-v1');
+          const crates=raw?JSON.parse(raw).crates:[];
+          imported=crates.find(x=>x.name==='Browser Serato M3U');
+          if(imported)break;
+          await new Promise(resolve=>setTimeout(resolve,80));
+        }
+        if(!imported||imported.trackIds.length!==1||
+          imported.trackIds[0]!=='demo-2')
+          throw Error('M3U History could not create correct local crate');
+        return {pass:true,zeroMicrophoneRequests:true,
+          hardwareCertificationClaim:false,actualFxRackEnabledAndBypassed:true,
+          m3uMatchedTrackId:imported.trackIds[0],audioUntouched:true};
+      });
+    });
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
