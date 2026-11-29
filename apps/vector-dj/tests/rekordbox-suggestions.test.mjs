@@ -120,7 +120,7 @@ test('Rekordbox suggestion assets stay on strict offline allowlist and audio is 
   const root=new URL('../public/',import.meta.url);
   const get=path=>readFile(new URL(path,root),'utf8');
   const shell=JSON.parse(await get('web-app-shell.json'));
-  assert.equal(shell.files.length,117);
+  assert.equal(shell.files.length,119);
   for(const path of ['rekordbox-suggestions.js','rekordbox-suggestions-ui.js','rekordbox-suggestions.css'])
     assert.ok(shell.files.includes(path));
   assert.equal(shell.files.includes('service-worker.js'),false);

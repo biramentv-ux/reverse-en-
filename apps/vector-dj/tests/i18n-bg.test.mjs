@@ -99,7 +99,7 @@ test('PWA bundles both languages offline without songs, credentials, extra permi
   const root=new URL('../public/',import.meta.url);
   const read=name=>readFile(new URL(name,root),'utf8');
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,117);
+  assert.equal(shell.files.length,119);
   for(const path of ['i18n-bg.js','i18n.js','i18n-ui.js'])
     assert.ok(shell.files.includes(path),'Missing '+path);
   assert.equal(shell.files.includes('service-worker.js'),false);

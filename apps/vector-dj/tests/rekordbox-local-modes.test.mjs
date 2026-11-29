@@ -161,7 +161,7 @@ test('Local modes expose four real non-network panels and are strictly offline c
   assert.match($('#rbx-export-status').textContent,/2 audio file/);
   const src=new URL('../public/',import.meta.url);
   const shell=JSON.parse(await readFile(new URL('web-app-shell.json',src)));
-  assert.equal(shell.files.length,117);
+  assert.equal(shell.files.length,119);
   const modules=['rekordbox-portable-export.js','rekordbox-edit.js',
     'rekordbox-local-modes.js','rekordbox-local-modes-ui.js','rekordbox-local-modes.css'];
   for(const f of modules)assert.ok(shell.files.includes(f));

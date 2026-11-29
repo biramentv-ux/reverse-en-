@@ -156,7 +156,7 @@ test('All four deck visual colors and amplitude palette documented as cosmetic o
 test('Bulgarian translations and strict offline asset manifest include the two new files',async()=>{
   const root=new URL('../public/',import.meta.url),read=name=>readFile(new URL(name,root),'utf8');
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,117);
+  assert.equal(shell.files.length,119);
   for(const name of ['traktor-cockpit.css','traktor-cockpit.js']){
     assert.ok(shell.files.includes(name));
     assert.ok((await read('service-worker.js')).includes('"'+name+'"'));

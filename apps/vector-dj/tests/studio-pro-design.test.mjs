@@ -88,7 +88,7 @@ test('Studio Pro production assets are wired, accessible and covered by exact of
     read('service-worker.js'),read('i18n.js')
   ]);
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,117);
+  assert.equal(shell.files.length,119);
   for(const file of ['studio-pro.css','studio-pro-design.js']){
     assert.ok(shell.files.includes(file),file+' missing from offline allowlist');
     assert.ok(worker.includes('"'+file+'"'),file+' missing from service worker');
