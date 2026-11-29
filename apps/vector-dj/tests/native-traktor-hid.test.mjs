@@ -120,3 +120,17 @@ test('NI HID diagnostics cap memory at 128 but keep delivering live reports for 
   assert.equal(JSON.parse(probe.exportText()).reports.length,128);
   await probe.disconnect();assert.equal(closed,true);
 });
+
+test('native HID button event flood cannot exceed 24 actions per second',()=>{
+  const t=rig();t.bridge.arm(profile({jogs:[],shift:null,
+    buttons:[bit(0,1,'deck.a.play')]}),device);
+  t.bridge.handle(report(1,[0])); // baseline
+  for(let i=0;i<100;i++){
+    t.bridge.handle(report(1,[1]));t.bridge.handle(report(1,[0]));
+  }
+  assert.equal(t.events.length,24);
+  t.now=1050;
+  t.bridge.handle(report(1,[1]));
+  assert.equal(t.events.length,25,'new 1-second window restores control');
+  t.bridge.disarm();
+});
