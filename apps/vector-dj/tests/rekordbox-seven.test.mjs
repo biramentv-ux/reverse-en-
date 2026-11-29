@@ -32,7 +32,12 @@ function fixture(){
     ['a','b','c','d'].map(id=>'<div class="orbit-lane" data-deck="'+id+'"><canvas></canvas></div>').join('')+
     '</section>'+
     '<main><section class="console">'+decks+'<section class="mixer">REAL MIXER</section></section>'+
-    '<details id="global-fx-units"><button>REAL FX</button></details>'+
+    '<details id="global-fx-units"><section class="gfu-unit" data-global-unit="0">'+
+    '<div class="gfu-slot" data-slot="0"><select class="gfu-effect">'+
+    '<option value="delay" selected>DELAY</option></select>'+
+    '<input type="checkbox" class="gfu-slot-on" checked>'+
+    '<input type="range" class="gfu-slot-wet" min="0" max="1" step="0.01" value="0.5">'+
+    '</div></section><button>REAL FX</button></details>'+
     '<section class="sampler"><button>REAL SAMPLER</button></section>'+
     '<section class="library"><aside><button data-view="all">COLLECTION</button></aside>'+
     '<div class="library-main"><input id="search" type="search"><table><tbody id="tracks">'+
@@ -122,6 +127,14 @@ test('Real track metadata, library selection and LOAD shortcuts activate only or
 test('FX, MIDI mapping, sampler, waveform palette and search are actual host controls',()=>{
   const {dom,doc,signals}=fixture();
   const ui=mountRb7Workspace({document:doc,window:dom.window});
+  assert.equal(doc.querySelectorAll('#rb7-live-fx .rb7-fx-unit').length,2);
+  ui.paint();
+  assert.equal(doc.querySelector('[data-rb7-fx="0"] .rb7-fx-name').textContent,'DELAY');
+  assert.equal(doc.querySelector('[data-rb7-fx="0"] .rb7-fx-wet').textContent,'WET 50%');
+  assert.equal(doc.querySelector('[data-rb7-fx="0"]').dataset.enabled,'true');
+  doc.querySelector('[data-rb7-fx="0"]').click();
+  assert.equal(doc.querySelector('#global-fx-units').open,true);
+  assert.equal(doc.activeElement,doc.querySelector('.gfu-effect'));
   doc.querySelector('[data-rb7-action="fx"]').click();
   assert.equal(doc.querySelector('#global-fx-units').open,true);
   doc.querySelector('[data-rb7-action="midi"]').click();
