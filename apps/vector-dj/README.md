@@ -79,3 +79,7 @@ In the Audio dialog, **Check audio engine** reports sample rate and browser/Elec
 ## Глобални FX Units 1–4
 
 Вграден FX router с четири единици, A/B/C/D assignments, Insert pre-fader, Post-Fader и **Internal AUX Send (приближение, не хардуерен Traktor External Send)**. На разположение са Single/Group, три серийни FX слота, MIDI targets, JSON preset export/import и binary backup на настройките. За да го използваш, отвори **FOUR CHANNELS → GLOBAL FX UNITS 1–4**. По подразбиране единиците са неприсвоени, докато не поставиш отметка за дек. [Пълно ръководство](../../docs/FOUR_GLOBAL_FX_UNITS_BG.md). [Chromium acceptance 17/17](https://github.com/biramentv-ux/reverse-en-/actions/runs/46206580684).
+
+## Измерване на FX звук срещу референтен Traktor WAV
+
+Команда: `npm.cmd run qa:fx-reference -- --reference "D:\\FX-QA\\Traktor.wav" --vector "D:\\FX-QA\\VECTOR.wav" --report-only`. Резултат: RMS error, max absolute error, correlation, alignment и exact sample match. Сравняването изисква собствени разрешени записи от Traktor Pro 4; **не обещава bit-identical звук без измерване**. [Ръководство](../../docs/FX_AUDIO_REFERENCE_QA_BG.md).

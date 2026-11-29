@@ -94,3 +94,7 @@ VECTOR браузърното DJ приложение вече включва **
 ### Глобални FX Units 1–4 с независимо маршрутизиране
 
 VECTOR включва **четири реални глобални FX Units** с присвояване към всеки дек A–D, `Single`/`Group`, **Insert pre-fader**, **Post-Fader** и **Internal AUX Send (wet-only)**. Всяка единица има отделни настройки и общ контрол над отделни DSP процесори на присвоените декове. FX настройки са валидирани, съхраняват се локално и са част от пълния архив на библиотеката. **Internal AUX не е хардуерният External Send на Traktor.** [Техническа спецификация](docs/FOUR_GLOBAL_FX_UNITS_BG.md) · [Chromium 17/17 PASS](https://github.com/biramentv-ux/reverse-en-/actions/runs/46206580684).
+
+### Обективно сравнение на Traktor vs VECTOR звук
+
+Включен е **[FX WAV reference comparator](docs/FX_AUDIO_REFERENCE_QA_BG.md)**: `npm run qa:fx-reference -- --reference Traktor.wav --vector VECTOR.wav`. Измерва времево отместване, RMS грешка, корелация, точни PCM проби и издава JSON отчет. Използват се само собствени разрешени аудиозаписи; **никаква NI собственическа DSP реализация или референтен звук не се доставят**. Реалната Traktor/Vector идентичност не е установена без подадени записи.

@@ -71,3 +71,7 @@ Deck A/B/C/D decode → EQ/filter → legacy Echo/Room → per-deck FX rack
 Пълно съвпадение на 43+9 актуални имена, параметри и оригинални бутони; истински NI Pattern Player; външен хардуерен Send, factory snapshot/preset поведение, sound-matching към лицензирани референтни записи, ефектен graph saturation/feedback и качествен профил на дълъг сет. Подробните задачи се следят в [Issue #4](https://github.com/biramentv-ux/reverse-en-/issues/4).
 
 **Качествена дефиниция:** Браузърните unit test и smoke test успехи доказват конкретни реализирани функции. **Не доказват 100% звукова и функционална идентичност с Traktor Pro 4.**
+
+## Допълнителна акустична верификация
+
+Нов `scripts/fx-reference-compare.mjs` позволява [битово и сигнално сравнение с лицензирани WAV референции](FX_AUDIO_REFERENCE_QA_BG.md), включително корелация, RMS, SNR и sample shift. До получаването на реални NI референтни записи, **100% sonic parity остава непотвърдено**.

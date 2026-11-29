@@ -35,3 +35,7 @@ Filter:92, Wormhole, LaserSlicer, GranuPhase, Bass-o-Matic, PolarWind, EventHori
 ## Четири GLOBAL FX Units
 
 Отвори `FOUR CHANNELS → GLOBAL FX UNITS 1–4`, избери FX, SINGLE/GROUP, маршрутизиране **INSERT**, **POST-FADER** или **INTERNAL AUX SEND** (не е NI външният Send) и включи A/B/C/D. FX configs се пазят в локален storage и в full library backup, а MIDI targets са готови за Learn. [Техническа матрица и browser QA](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/FOUR_GLOBAL_FX_UNITS_BG.md).
+
+## A/B FX звуково сравнение
+
+[Инструмент за референтни WAV записи и точни PCM16 измервания](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/FX_AUDIO_REFERENCE_QA_BG.md). Нужни са два разрешени PCM16 WAV файла със същия audio input и конфигурация. Инструментът не прикрива gain difference и връща exit code 2 когато не е установен точен sample parity.
