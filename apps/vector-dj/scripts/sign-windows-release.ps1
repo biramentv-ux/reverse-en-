@@ -9,8 +9,10 @@ param(
 )
 $ErrorActionPreference='Stop'
 $source=(Resolve-Path -LiteralPath $Installer -ErrorAction Stop).Path
-if (-not $source.EndsWith('-Setup-UNSIGNED.exe',[System.StringComparison]::OrdinalIgnoreCase)) {
-  throw 'Expected VECTOR unsigned setup input, not an arbitrary executable.'
+$expectedName='\AVECTOR-DJ-Studio-[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?-Setup-UNSIGNED\.exe\z'
+if (-not [regex]::IsMatch([IO.Path]::GetFileName($source),$expectedName,
+    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+  throw 'Expected VECTOR versioned unsigned setup input, not an arbitrary executable.'
 }
 if (-not [regex]::IsMatch($CertificateThumbprint,'\A[0-9a-fA-F]{40}\z')) {
   throw 'Expected a 40-hex-digit code-signing certificate thumbprint.'
@@ -59,6 +61,9 @@ try {
   if($sig.Status -ne 'Valid'){throw "Invalid Authenticode signature: $($sig.Status)"}
   if($sig.SignerCertificate.Thumbprint -ne $CertificateThumbprint.ToUpperInvariant()) {
     throw 'Wrong signer certificate.'
+  }
+  if (-not $sig.TimeStamperCertificate) {
+    throw 'No verified RFC3161 timestamp on the installer.'
   }
   $record=[ordered]@{
     schema='vector-signed-installer-v1'
