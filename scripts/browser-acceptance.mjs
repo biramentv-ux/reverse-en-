@@ -309,6 +309,48 @@ async function main(){
       });
     });
 
+    await check(report,'Traktor-inspired Preview Deck plays local audio without changing four live decks',async()=>{
+      return devtools.evaluate(async function(){
+        const preview=document.querySelector('#vector-preview-deck');
+        const play=preview?.querySelector('#preview-play'),stop=preview?.querySelector('#preview-stop');
+        const player=preview?.querySelector('#preview-track');
+        if(!play||!stop||!player||!player.value)return {pass:false,reason:'Preview Deck unavailable'};
+        const originalDecks=[...'abcd'].map(x=>document.querySelector('#deck-'+x));
+        const before=originalDecks.map(deck=>deck.querySelector('.play')?.getAttribute('aria-pressed'));
+        play.click();
+        const deadline=Date.now()+12000;
+        while(play.getAttribute('aria-pressed')!=='true'){
+          if(Date.now()>deadline)throw Error('Preview did not start: '+preview.querySelector('#preview-status').textContent);
+          await new Promise(resolve=>setTimeout(resolve,80));
+        }
+        stop.click();
+        const preserved=originalDecks.every((deck,i)=>
+          document.querySelector('#deck-'+'abcd'[i])===deck&&
+          deck.querySelector('.play')?.getAttribute('aria-pressed')===before[i]);
+        return {pass:play.getAttribute('aria-pressed')==='false'&&preserved,
+          localPreview:true,liveDecksPreserved:preserved,pflOnlyLabel:preview.textContent.includes('PFL')};
+      });
+    });
+    await check(report,'OfflineAudioContext proves Preview Deck is isolated from master recording bus',async()=>{
+      return devtools.evaluate(async function(){
+        const {PreviewDeck}=await import('./preview-deck.js');
+        const render=async channel=>{
+          const ctx=new OfflineAudioContext(1,48000,48000);
+          const cueBus=ctx.createGain(),master=ctx.createGain();
+          (channel==='cue'?cueBus:master).connect(ctx.destination);
+          const buf=ctx.createBuffer(1,48000,48000),data=buf.getChannelData(0);
+          for(let i=0;i<data.length;i++)data[i]=Math.sin(i*2*Math.PI*330/48000)*.3;
+          const player=new PreviewDeck({ctx,cueBus,master});
+          player.load(buf,'local');player.play();
+          const audio=await ctx.startRendering(),samples=audio.getChannelData(0);
+          let sum=0;for(const value of samples)sum+=value*value;
+          return Math.sqrt(sum/samples.length);
+        };
+        const cueRms=await render('cue'),masterRms=await render('master');
+        return {pass:cueRms>.09&&masterRms<.000001,cueRms,masterRms};
+      });
+    });
+
     await check(report,'rekordbox-inspired Beat FX, Color FX, Pad FX and cue/metadata controls are live',async()=>{
       return devtools.evaluate(async function(){
         const deck=document.querySelector('#deck-a');
