@@ -24,6 +24,8 @@ test('Smart Playlists UI saves validated live rules without deleting underlying 
   $('#smart-active').dispatchEvent(new window.Event('change'));
   assert.equal(ui.filtered(tracks).length,2);
   $('#smart-export').click();assert.ok($('#smart-json').value.includes('Techno picks'));
+  $('#smart-active').value=ui.store.all()[0].id;
+  $('#smart-active').dispatchEvent(new window.Event('change'));
   $('#smart-delete').click();
   assert.equal(ui.store.all().length,0);
 });
@@ -65,7 +67,7 @@ test('Flux/Reversed UI has hold/release and clear status without a loaded song',
   const ui=mountFluxReverse({root:$('.deck'),letter:'A',getDeck:()=>engine.decks[0],getCues:()=>Array(16).fill(null)});
   assert.equal($('.flux-target').options.length,16);
   $('.flux-enable').click();assert.equal(ui.controller.flux,true);
-  $('.flux-hold').dispatchEvent(new window.PointerEvent('pointerdown',{button:0,pointerId:2}));
+  $('.flux-hold').dispatchEvent(new window.MouseEvent('pointerdown',{button:0,bubbles:true}));
   assert.match($('.flux-status').textContent,/Load and PLAY/);
   ui.reset();assert.equal(ui.controller.flux,false);
 });
