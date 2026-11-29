@@ -29,6 +29,8 @@ async function fixture(t){
   await writeFile(path.join(app,'traktor-mapping-ui.js'),"import './traktor-mapping-packs.js';");
   await writeFile(path.join(app,'rekordbox-mapping-packs.js'),'export const packs=[];');
   await writeFile(path.join(app,'rekordbox-mapping-ui.js'),"import './rekordbox-mapping-packs.js';");
+  await writeFile(path.join(app,'rekordbox-seven.js'),'export const design=true;');
+  await writeFile(path.join(app,'rekordbox-seven.css'),'body{}');
   await writeFile(path.join(app,'traktor-reference.js'),'export const version=1;');
   await writeFile(path.join(app,'traktor-reference.css'),'body{}');
   await writeFile(path.join(app,'controller-hardware.js'),'export class MidiLedFeedback{}');
@@ -46,7 +48,7 @@ async function fixture(t){
     start_url:'./',scope:'./',icons:[{sizes:'192x192',src:'./icon-192.png'},{sizes:'512x512',src:'./icon-512.png'}]
   }));
   await writeFile(path.join(app,'web-app-shell.json'),JSON.stringify({version:1,files:[
-    'index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','traktor-reference.js','traktor-reference.css','controller-hardware.js','controller-hardware-ui.js','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
+    'index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','rekordbox-seven.js','rekordbox-seven.css','traktor-reference.js','traktor-reference.css','controller-hardware.js','controller-hardware-ui.js','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
   ]}));
   return {root,app};
 }
@@ -66,6 +68,8 @@ test('Pages builder publishes landing and functional studio assets but not QA-on
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('remote-peer.js'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('traktor-mapping-packs.js'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('rekordbox-mapping-packs.js'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('rekordbox-seven.js'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('rekordbox-seven.css'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('controller-hardware-ui.js'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('traktor-reference.js'));
   assert.match(await readFile(path.join(root,'_site/studio/web-app-shell.json'),'utf8'),/icon-512.png/);

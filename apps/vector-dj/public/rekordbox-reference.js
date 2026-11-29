@@ -48,15 +48,14 @@ export function mountRekordboxReference({document:doc=document,storage=null,wind
   ].join('');
   consoleEl.before(root);
 
-  // The vertical spine mirrors the REAL waveform canvases and is read-only.
-  // Clicking or scrubbing must happen on the original deck waveform.
+  // Four real original audio waveforms are mirrored read-only for vertical modes.
+  // Seeking remains on the actual deck and overview controls.
   const spine=doc.createElement('aside');
   spine.id='rbx-reference-spine';
   spine.className='rbx-reference-spine';
   spine.setAttribute('role','img');
-  spine.setAttribute('aria-label','Visual-only vertical mirror of deck A and B waveforms; seek on the original decks');
-  spine.innerHTML='<div><span>DECK A</span><canvas width="92" height="220" aria-hidden="true"></canvas></div>'+
-    '<div><span>DECK B</span><canvas width="92" height="220" aria-hidden="true"></canvas></div>';
+  spine.setAttribute('aria-label','Visual-only vertical mirror of all four original deck waveforms; seek on the real decks');
+  spine.innerHTML=REKORDBOX_DECKS.map(id=>'<div data-deck="'+id+'"><span>DECK '+id.toUpperCase()+'</span><canvas width="92" height="220" aria-hidden="true"></canvas></div>').join('');
   consoleEl.append(spine);
 
   const state=readRekordboxReference(storage);
@@ -65,7 +64,7 @@ export function mountRekordboxReference({document:doc=document,storage=null,wind
   let interval=null;
   function paintSpine(){
     if(doc.body.dataset.djSkin!=='rekordbox'||state.view!=='vertical')return;
-    for(const [index,deck] of ['a','b'].entries()){
+    for(const [index,deck] of REKORDBOX_DECKS.entries()){
       const source=doc.querySelector('#deck-'+deck+' canvas.waveform');
       const target=spine.querySelectorAll('canvas')[index];
       if(!source||!target||source.width<1||source.height<1)continue;
