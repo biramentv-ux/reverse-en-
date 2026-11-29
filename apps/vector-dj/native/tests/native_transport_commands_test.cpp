@@ -10,13 +10,17 @@ struct Timeline final : NativeTimelineActions {
   std::size_t deck=999;
   std::uint64_t start=0,end=0;
   std::int64_t jog=0;
-  int seeks=0,loops=0,jogs=0,plays=0;
+  int seeks=0,loops=0,jogs=0,plays=0,scratchChanges=0;
+  double scratchSpeed=0;bool scratchEnabled=false;
   void set_playing(std::size_t d,bool) override{deck=d;++plays;}
   bool seek_ms(std::size_t d,std::uint64_t ms) override{deck=d;start=ms;++seeks;return true;}
   bool loop_ms(std::size_t d,std::uint64_t a,std::uint64_t b) override{
     deck=d;start=a;end=b;++loops;return true;
   }
   bool jog_ms(std::size_t d,std::int64_t delta) override{deck=d;jog=delta;++jogs;return true;}
+  bool scratch_rate(std::size_t d,double rate,bool active) override{
+    deck=d;scratchSpeed=rate;scratchEnabled=active;++scratchChanges;return true;
+  }
 };
 int main(){
   RealtimeMixer mixer;
@@ -69,6 +73,19 @@ int main(){
   CHECK(with_timeline.handle("JOG A -250"));
   CHECK(timeline.jogs==1&&timeline.jog==-250);
   CHECK(with_timeline.handle("PAUSE A")&&timeline.plays==1);
+  CHECK(with_timeline.handle("SCRATCH A -1.5"));
+  CHECK(timeline.scratchChanges==1&&timeline.scratchEnabled&&timeline.scratchSpeed==-1.5);
+  CHECK(with_timeline.handle("SCRATCH A 0"));
+  CHECK(timeline.scratchChanges==2&&timeline.scratchSpeed==0);
+  CHECK(with_timeline.handle("SCRATCH B OFF"));
+  CHECK(timeline.scratchChanges==3&&!timeline.scratchEnabled&&timeline.deck==1);
+  for(const auto invalidScratch:{"SCRATCH A nan","SCRATCH A inf","SCRATCH A 4.01",
+    "SCRATCH A -4.1","SCRATCH A 0.2oops","SCRATCH A OFF EXTRA",
+    "SCRATCH C 1","SCRATCH A 1e2","SCRATCH A -","SCRATCH A +1",
+    "SCRATCH A 1 2"}){
+    CHECK(!with_timeline.handle(invalidScratch));
+  }
+  CHECK(timeline.scratchChanges==3);
   const int original_seeks=timeline.seeks,original_loops=timeline.loops,original_jogs=timeline.jogs;
   for(const auto invalid:{"SEEK C 100","SEEK A -1","SEEK A 3600001","SEEK A 10foo",
                           "SEEK A 10 20","LOOP A 500 200","LOOP A -2 300",

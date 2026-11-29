@@ -143,6 +143,22 @@ test('Windows signing gate PowerShell syntax parses without needing a certificat
    {stdio:'pipe',timeout:15000});
 });
 
+test('Native scrub IPC accepts signed finite speed only and cannot inject shell commands',()=>{
+ const {session,spawns}=fake();
+ session.start(['C:\\Music\\A.wav']);
+ assert.equal(session.control({action:'scratch',deck:0,value:-1.25}).accepted,true);
+ assert.equal(session.control({action:'scratch',deck:0,value:0}).accepted,true);
+ assert.equal(session.control({action:'scratchOff',deck:0}).accepted,true);
+ assert.deepEqual(spawns[0].child.stdin.writes,[
+  'SCRATCH A -1.250\n','SCRATCH A 0.000\n','SCRATCH A OFF\n'
+ ]);
+ for(const value of [NaN,Infinity,-4.01,4.1,'1\nSTOP',null,{}])
+  assert.throws(()=>session.control({action:'scratch',deck:0,value}));
+ assert.throws(()=>session.control({action:'scratch',deck:3,value:1}));
+ assert.equal(spawns[0].child.stdin.writes.length,3);
+ session.stop();
+});
+
 test('Windows native transport preload is a narrow frozen IPC façade',async()=>{
  const source=await readFile(new URL('../desktop/native-preload.cjs',import.meta.url),'utf8');
  assert.match(source,/contextBridge.exposeInMainWorld/);

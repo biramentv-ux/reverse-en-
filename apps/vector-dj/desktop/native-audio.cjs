@@ -108,11 +108,18 @@ class NativeAudioSession {
       throw Error('Invalid native transport command.');
     const {action,deck,value}=request;
     let line;
-    if(['play','pause','gain','seek','loop','loopOff','jog'].includes(action)){
+    if(['play','pause','gain','seek','loop','loopOff','jog','scratch','scratchOff'].includes(action)){
       if(!Number.isInteger(deck)||deck<0||deck>=this.deckCount)
         throw Error('Native deck must be a loaded A/B/C/D deck.');
       const letter=String.fromCharCode(65+deck);
-      if(action==='seek'){
+      if(action==='scratch'||action==='scratchOff'){
+        if(action==='scratchOff')line='SCRATCH '+letter+' OFF';
+        else {
+          if(typeof value!=='number'||!Number.isFinite(value)||value<-4||value>4)
+            throw Error('Scratch playback rate must be finite and within -4..4.');
+          line='SCRATCH '+letter+' '+value.toFixed(3);
+        }
+      }else if(action==='seek'){
         if(!Number.isSafeInteger(value)||value<0||value>3600000)
           throw Error('Native SEEK accepts integer milliseconds 0..3600000.');
         line='SEEK '+letter+' '+value;
