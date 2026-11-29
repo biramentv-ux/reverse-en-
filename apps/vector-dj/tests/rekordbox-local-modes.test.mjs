@@ -166,6 +166,6 @@ test('Local modes expose four real non-network panels and are strictly offline c
     'rekordbox-local-modes.js','rekordbox-local-modes-ui.js','rekordbox-local-modes.css'];
   for(const f of modules)assert.ok(shell.files.includes(f));
   const worker=await readFile(new URL('service-worker.js',src),'utf8');
-  assert.match(worker,/vector-studio-shell-v31/);
+  assert.match(worker,/vector-studio-shell-v32/);
   assert.doesNotMatch(await readFile(new URL('rekordbox-local-modes-ui.js',src),'utf8'),/\bfetch\s*\(/);
 });
