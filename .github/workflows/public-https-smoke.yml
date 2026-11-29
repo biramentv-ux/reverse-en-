@@ -1,5 +1,12 @@
 name: Public HTTPS smoke — VECTOR DJ
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-https-smoke.yml'
+  workflow_run:
+    workflows: ['Sync DyrakArmy Pages branch']
+    types: [completed]
   workflow_dispatch:
     inputs:
       site_url:
@@ -26,6 +33,7 @@ concurrency:
 jobs:
   public-smoke:
     name: Check anonymous HTTPS studio and private path isolation
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -38,8 +46,27 @@ jobs:
           node-version: '22'
       - name: Test standalone static release checker
         run: node --test tests/public-release.test.mjs tests/pages-build.test.mjs
-      - name: Verify real production URL without credentials
+      - name: Diagnose GitHub Pages domain DNS and HTTPS (informational)
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        continue-on-error: true
+        run: node scripts/check-pages-domain.mjs
+      - name: Verify requested HTTPS public URL without credentials
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           PUBLIC_SITE_URL: ${{ inputs.site_url }}
           PUBLIC_PROVIDER: ${{ inputs.provider }}
         run: node scripts/check-public-release.mjs "$PUBLIC_SITE_URL" "--provider=$PUBLIC_PROVIDER"
+      - name: Verify publicly accessible Pages production or project URL
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          set +e
+          node scripts/check-public-release.mjs https://dyrakarmy.eu/ --provider=github-pages
+          domain_status=$?
+          node scripts/check-public-release.mjs https://biramentv-ux.github.io/reverse-en-/ --provider=github-pages
+          pages_status=$?
+          if [[ "$domain_status" -ne 0 && "$pages_status" -ne 0 ]]; then
+            echo '::error::Neither custom domain nor GitHub Pages fallback is publicly usable.'
+            exit 1
+          fi
+          echo 'At least one public HTTPS Pages endpoint passed anonymous user checks.'
