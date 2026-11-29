@@ -37,14 +37,17 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
   ref.after(details);
   const $=s=>details.querySelector(s),$$=s=>[...details.querySelectorAll(s)];
   const mode=$('.tfx-mode'),status=$('.tfx-status'),slots=$$('.tfx-slot');
-  let busy=false;
+  let queue=Promise.resolve();
   const show=message=>{status.textContent=message;notify(message);};
-  const withAudio=fn=>async()=>{
-    if(busy)return;
-    busy=true;
-    try{await ensureAudio();await fn();}
-    catch(error){status.textContent=error.message;onError(error);}
-    finally{busy=false;}
+  // The controller must not silently drop a knob or FX slot change while
+  // the asynchronous AudioContext initialization or prior change is running.
+  const withAudio=fn=>()=>{
+    queue=queue.then(async()=>{
+      await ensureAudio();await fn();
+    }).catch(error=>{
+      status.textContent=error.message;onError(error);
+    });
+    return queue;
   };
   function slotState(index){
     const node=slots[index];
