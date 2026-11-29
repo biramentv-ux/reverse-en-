@@ -43,21 +43,26 @@ integration. VECTOR's native bridge is presently operator-calibrated only.
    by operating system. No automatic permission request occurs.
 2. Open MIDI → **HARDWARE LAB** → **Native Instruments USB HID** →
    **Choose NI HID device** and grant access to your own controller.
-3. Export a local HID diagnostic JSON. **The first 128 input reports** are
+3. In the Electron desktop client, a **separate operating-system HID device
+   chooser** appears after the in-app button. It lists only NI (0x17CC),
+   AlphaTheta (0x2B73) and legacy Pioneer DJ (0x08E4) USB devices, defaults to
+   **Cancel**, is restricted to VECTOR's local app origin, and never stores
+   universal device grants. This is not an audio driver permission.
+4. Export a local HID diagnostic JSON. **The first 128 input reports** are
    preserved (max 64 bytes per report) for analysis; additional real-time input
    reports continue to be routed but are *not* saved indefinitely. Nothing is
    uploaded automatically.
-4. Measure report ID, bit position, polarity and, for jogs, a 16-bit wheel
+5. Measure report ID, bit position, polarity and, for jogs, a 16-bit wheel
    counter using real before/after HID reports. Never assume offsets from
    another NI model/firmware. Prepare a JSON profile below with your exact
    device **vendorId = 6092 (hex 0x17CC)** and measured **productId**.
-5. Paste it into the **Calibrated NI USB HID profile JSON** box. Confirm
+6. Paste it into the **Calibrated NI USB HID profile JSON** box. Confirm
    **Arm NI native HID controls**. This is a new, explicit permission to
    execute local deck actions; WebHID permission alone is *read-only*.
-6. Test Play, Cue, Sync, FX and SHIFT controls at zero master volume. For jog
+7. Test Play, Cue, Sync, FX and SHIFT controls at zero master volume. For jog
    input, first start a supported native WAV audio session; otherwise jog
    routes will not apply. Test each direction very gently.
-7. **Disarm** after testing. Hidden tab, USB disconnect and application
+8. **Disarm** after testing. Hidden tab, USB disconnect and application
    shutdown also disarm and release held buttons. Inactive jogs schedule a
    neutral Scratch position and Scratch OFF after a short timeout.
 
@@ -146,6 +151,10 @@ node --test apps/vector-dj/tests/native-traktor-hid.test.mjs \
   apps/vector-dj/tests/controller-hardware.test.mjs \
   apps/vector-dj/tests/controller-hardware-ui.test.mjs
 ```
+
+Electron desktop device authorization follows the documented
+[Electron WebHID device selection API](https://www.electronjs.org/docs/latest/tutorial/devices).
+Local desktop origin only; the chooser does not grant a permanent HID bypass.
 
 External references:
 [Native Instruments MIDI modes](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode),
