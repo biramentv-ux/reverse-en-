@@ -143,6 +143,19 @@ export class BrowserFxProcessor {
       const depth=gain(ctx,.48);oscillator.connect(depth);depth.connect(gate.gain);
       oscillator.start();this.audioNodes.push(depth);
       this.units={gate,oscillator,depth};
+    }else if(kind==='macro'){
+      const filter=connect(ctx.createBiquadFilter());
+      const drive=connect(shaper(ctx,'drive',.5));
+      const delay=connect(ctx.createDelay(3));
+      const tone=connect(ctx.createBiquadFilter());tone.type='lowpass';
+      const feedback=gain(ctx,.28);
+      delay.connect(feedback);feedback.connect(delay);
+      const gate=connect(gain(ctx,.78));
+      const lfo=src(ctx.createOscillator());
+      const modulation=gain(ctx,200);
+      lfo.connect(modulation);modulation.connect(filter.frequency);
+      lfo.start();this.audioNodes.push(feedback,modulation);
+      this.units={filter,drive,delay,tone,feedback,gate,lfo,modulation};
     }else if(kind==='buffer'){
       if(!ctx.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')
         throw Error('This browser cannot run AudioWorklet buffer effects.');
@@ -240,6 +253,33 @@ export class BrowserFxProcessor {
     }else if(kind==='gate'){
       set(u.oscillator.frequency,Math.min(32,this.bpm/60*(1+Math.round(p[2]*15))),ctx);
       set(u.depth.gain,.45+p[1]*.05,ctx);
+    }else if(kind==='macro'){
+      // Seven macro presets are independent creative combinations. Their
+      // single knob controls filter sweep, coloration, delay and movement.
+      // These do not replicate NI's proprietary macro mappings.
+      const profiles={
+        Wormhole:{filter:'bandpass',base:150,top:12000,drive:.4,delay:.5,lfo:1.2,feedback:.62},
+        GranuPhase:{filter:'allpass',base:220,top:6000,drive:.12,delay:.35,lfo:4.2,feedback:.45},
+        PolarWind:{filter:'highpass',base:90,top:9000,drive:.07,delay:.25,lfo:.6,feedback:.15},
+        EventHorizon:{filter:'lowpass',base:80,top:15500,drive:.32,delay:.75,lfo:.15,feedback:.74},
+        Zzzurp:{filter:'bandpass',base:500,top:11500,drive:.9,delay:.13,lfo:8,feedback:.31},
+        FlightTest:{filter:'notch',base:320,top:10000,drive:.14,delay:1.5,lfo:2.4,feedback:.68},
+        DarkMatter:{filter:'lowpass',base:90,top:4500,drive:1,delay:.4,lfo:.08,feedback:.22}
+      };
+      const profile=profiles[this.name];
+      if(!profile)throw Error('Unimplemented macro FX '+this.name);
+      const intensity=p[0],motion=p[1],feedbackAmount=p[2];
+      u.filter.type=profile.filter;
+      set(u.filter.frequency,hz(profile.base,profile.top,intensity),ctx);
+      set(u.filter.Q,.5+intensity*12,ctx);
+      set(u.delay.delayTime,Math.min(2.5,
+        Math.max(.008,(60/this.bpm)*profile.delay*(1-.5*intensity))),ctx);
+      set(u.tone.frequency,hz(350,17000,1-intensity*.75),ctx);
+      set(u.feedback.gain,Math.min(.78,.05+profile.feedback*feedbackAmount),ctx);
+      set(u.gate.gain,Math.max(.18,1-intensity*.55),ctx);
+      set(u.modulation.gain,35+motion*1200,ctx);
+      set(u.lfo.frequency,Math.min(18,profile.lfo*(.3+motion*2)),ctx);
+      u.drive.curve=shaper(ctx,'drive',Math.min(1,profile.drive*intensity)).curve;
     }else if(kind==='buffer'){
       u.processor.port.postMessage({type:'configure',mode:this.name,
         params:[...p],bpm:this.bpm});
