@@ -35,6 +35,18 @@ test('Native session launches real Windows executable with bounded WAV arguments
  assert.equal(session.running,false);
  assert.equal(session.stop(),false);
 });
+test('Operator STOP is a normal completion, even when Windows kill returns null exit',()=>{
+ const {session,spawns}=fake();
+ let result=null;
+ session.start(['C:\\Music\\a.wav'],value=>{result=value;});
+ assert.equal(session.stop(),true);
+ assert.equal(result.code,0);
+ assert.match(result.message,/operator/);
+ assert.equal(session.running,false);
+ spawns[0].child.emit('close',99);
+ assert.equal(result.code,0);
+});
+
 test('Native process result is bounded and has no input file names in the report',()=>{
  const {session,spawns}=fake();
  let finish=null;
