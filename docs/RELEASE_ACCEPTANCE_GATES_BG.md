@@ -46,7 +46,26 @@ environment approvals, run the manual workflow on `main`, inspect the attached
 attestation, install/test on clean Windows 11 and Windows 10 machines and
 verify uninstall/reinstall, audio device routing, MIDI and four-deck recording.
 
-## 3. iOS Xcode application and manually signed Ad Hoc IPA
+## 3. macOS native Electron signed/notarized candidates
+
+Manual \`.github/workflows/macos-signed-release.yml\` packages the existing real Electron
+UI for Apple Silicon \`arm64\` and Intel \`x64\`, signs the app with a protected
+Apple **Developer ID Application** P12, submits each ZIP to Apple's notarization
+service, staples the approval and verifies Gatekeeper/codesign before uploading
+a release candidate. The signed result is a ZIP containing a notarized \`.app\`,
+not a DMG/PKG installer or a verified macOS audio driver.
+
+Protected \`production-signing\` secrets required:
+- \`VECTOR_MAC_DEVELOPER_ID_P12_BASE64\` and \`VECTOR_MAC_DEVELOPER_ID_PASSWORD\`.
+- \`VECTOR_MAC_NOTARY_KEY_P8_BASE64\`, \`VECTOR_MAC_NOTARY_KEY_ID\` and
+  \`VECTOR_MAC_NOTARY_ISSUER\`.
+
+The job has no unsigned fallback and never runs automatically from a PR. It
+requires physical macOS audio/MIDI acceptance and a valid Apple notary response.
+No successful signing/notarization is claimed until these secrets are supplied
+and the workflow has actually completed.
+
+## 4. iOS Xcode application and manually signed Ad Hoc IPA
 
 Sources: `apps/vector-dj/mobile/ios/VectorMobile.xcodeproj`,
 `VectorMobile/VectorMobileApp.swift` and
@@ -88,7 +107,7 @@ The existing PWA does not inherit ASIO, WASAPI, HID, the Windows native mixer
 or Android device privileges. iPhone app design parity is separate from
 feature parity.
 
-## 4. Hardware: evidence-only certification
+## 5. Hardware: evidence-only certification
 
 `docs/TRAKTOR_HARDWARE_ACCEPTANCE.json` is the authoritative model list.
 `scripts/validate-traktor-hardware.mjs` checks it against the actual 18 NI
@@ -110,7 +129,7 @@ Special case: **S4 MK3** cannot be labelled as a standard MIDI-mode Plug & Play
 controller. Separate audited HID protocol input and output acceptance remains
 necessary for jog motor, LED and display support.
 
-## 5. Operator checklists
+## 6. Operator checklists
 
 | Gate | Automatically verifiable | Still requires real resources |
 | --- | --- | --- |
@@ -119,7 +138,7 @@ necessary for jog motor, LED and display support.
 | iOS simulator | Xcode build, resource bundle | Physical iPhone, WKWebView Web Audio and app UX testing |
 | Signed Ad Hoc IPA | Archive, code signature, export, checksum | Apple team, distribution key, provisioning, device UDIDs |
 | Traktor mapping/hardware | Safe diagnostics + schema validation | Real NI console, firmware-specific HID/LED testing |
-| macOS production installer | Existing browser/Electron source only | Dedicated signed/notarized macOS build and acceptance |
+| macOS signed app candidate | Manual signed/notarized Electron ZIP workflow (not yet exercised) | Developer ID certificate, notarization key, physical acceptance; no DMG/PKG |
 | Linux native package | Existing browser source only | Distribution-specific packaging/signing and audio QA |
 
 No DNS changes are required for any of the above gates. There is no automatic
@@ -131,4 +150,6 @@ node --test tests/reference-visual-audit.test.mjs tests/hardware-acceptance.test
 node scripts/validate-traktor-hardware.mjs
 node scripts/browser-acceptance.mjs
 node apps/vector-dj/scripts/build-ios-assets.mjs
+# macOS only (packaging, not signing):
+node apps/vector-dj/scripts/package-macos.mjs --arch arm64
 ```
