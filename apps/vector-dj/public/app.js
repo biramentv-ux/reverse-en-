@@ -437,6 +437,7 @@ function drawWave(d, index, audioTime=engine.ctx?.currentTime||0) {
   if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) { canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio); }
   const c = canvas.getContext('2d'); c.setTransform(ratio,0,0,ratio,0,0); c.clearRect(0,0,width,height);
   const color = ['#a9e755','#62bbf4','#edb48b','#bba4f4'][index];
+  const traktorAmplitudePalette=document.body.dataset.djSkin==='traktor';
   c.strokeStyle = '#28313b'; c.lineWidth=1;
   for (let i=1;i<8;i++) { c.beginPath();c.moveTo(width*i/8,0);c.lineTo(width*i/8,height);c.stroke(); }
   c.beginPath();c.moveTo(0,height/2);c.lineTo(width,height/2);c.stroke();
@@ -450,7 +451,11 @@ function drawWave(d, index, audioTime=engine.ctx?.currentTime||0) {
   if (deck.loop) { c.fillStyle = color+'18'; c.fillRect(deck.loop.start/d.track.duration*width,0,(deck.loop.end-deck.loop.start)/d.track.duration*width,height); }
   for (let x=0;x<width;x+=3) {
     const peak = peaks[Math.floor(x / width * peaks.length)] || 0;
-    c.fillStyle = x/width < fraction ? color : ['#52693d','#355a73','#715643','#58496f'][index];
+    // Traktor-themed colors are based on peak AMPLITUDE ONLY; they do not
+    // pretend to be NI's frequency-domain Spectrum or RX Stems analysis.
+    const visual = peak>.72?'#fb945f':peak>.42?'#e755ac':peak>.20?'#696afb':'#3ed4fa';
+    c.fillStyle = traktorAmplitudePalette ? (x/width < fraction?visual:'#6e7480') :
+      x/width < fraction ? color : ['#52693d','#355a73','#715643','#58496f'][index];
     const h = Math.max(1, peak * height * .9); c.fillRect(x, (height-h)/2,2,h);
   }
   d.track.cues.forEach((point, i) => { if (point == null) return; const x=point/d.track.duration*width;c.fillStyle=color;c.fillRect(x,0,1,height);c.font='8px Consolas';c.fillText(String(i+1),x+3,9); });
@@ -462,9 +467,10 @@ function drawDetail(d,index,audioTime){
   if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);}
   const c=canvas.getContext('2d');c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,width,height);if(!d.track||!width||!height)return;
   const deck=engine.decks[index],position=deck.positionAtTime(audioTime),start=position-4,end=position+4,duration=deck.buffer.duration,peaks=d.detailPeaks||[],color=['#a9e755','#62bbf4','#edb48b','#bba4f4'][index];
+  const traktorAmplitudePalette=document.body.dataset.djSkin==='traktor';
   if(deck.loop){const left=Math.max(0,(deck.loop.start-start)/8*width),right=Math.min(width,(deck.loop.end-start)/8*width);if(right>left){c.fillStyle=color+'18';c.fillRect(left,0,right-left,height);}}
   for(const line of waveformGridWindow(d.track,duration,start,end)){const x=(line.time-start)/8*width;c.strokeStyle=line.major?'#8594a4':'#394656';c.beginPath();c.moveTo(x,0);c.lineTo(x,height);c.stroke();}
-  for(let x=0;x<width;x+=2){const at=start+x/width*8;if(at<0||at>=duration)continue;const first=Math.max(0,Math.floor(at/duration*peaks.length)),last=Math.min(peaks.length,Math.max(first+1,Math.ceil((at+16/width)/duration*peaks.length)));let peak=0;for(let i=first;i<last;i++)peak=Math.max(peak,peaks[i]||0);c.fillStyle=at<position?color:['#52693d','#355a73','#715643','#58496f'][index];const h=Math.max(1,peak*height*.88);c.fillRect(x,(height-h)/2,1.5,h);}
+  for(let x=0;x<width;x+=2){const at=start+x/width*8;if(at<0||at>=duration)continue;const first=Math.max(0,Math.floor(at/duration*peaks.length)),last=Math.min(peaks.length,Math.max(first+1,Math.ceil((at+16/width)/duration*peaks.length)));let peak=0;for(let i=first;i<last;i++)peak=Math.max(peak,peaks[i]||0);c.fillStyle=traktorAmplitudePalette?(at<position?(peak>.72?'#fb945f':peak>.42?'#e755ac':peak>.20?'#696afb':'#3ed4fa'):'#677486'):(at<position?color:['#52693d','#355a73','#715643','#58496f'][index]);const h=Math.max(1,peak*height*.88);c.fillRect(x,(height-h)/2,1.5,h);}
   d.track.cues.forEach((point,i)=>{if(point==null||point<start||point>end)return;const x=(point-start)/8*width;c.fillStyle=color;c.fillRect(x,0,1,height);c.font='8px Consolas';c.fillText(String(i+1),x+2,9);});
   if(Number.isFinite(d.cuePoint)&&d.cuePoint>=start&&d.cuePoint<=end){const x=(d.cuePoint-start)/8*width;c.fillStyle='#ffad4d';c.fillRect(x,0,2,height);c.font='9px Consolas';c.fillText('CUE',x+3,height-3);}
   c.fillStyle='#f2f7ff';c.fillRect(width/2,0,1,height);
