@@ -31,3 +31,11 @@ jobs:
         run: cmake --build native-build --config Release --parallel 2
       - name: Synthetic CTest checks (not hardware certification)
         run: ctest --test-dir native-build -C Release --output-on-failure
+      - name: Upload Windows WASAPI native diagnostic for physical device acceptance
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-windows-wasapi-probe-UNSIGNED
+          path: native-build/Release/vector_wasapi_probe.exe
+          if-no-files-found: error
+          retention-days: 14
