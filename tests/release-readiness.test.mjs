@@ -19,7 +19,8 @@ test('signed Windows and iOS releases require protected manual approval and cann
   assert.match(win,/VECTOR_SIGNING_PFX_BASE64/);
   assert.match(win,/Get-AuthenticodeSignature/);
   assert.match(sign,/verify-windows-package\.mjs/);
-  assert.match(sign,/Set-AuthenticodeSignature/);
+  assert.match(sign,/signtool sign \/sha1/);
+  assert.match(sign,/signtool verify \/pa \/all/);
   assert.match(ios,/VECTOR_APPLE_DISTRIBUTION_P12_BASE64/);
   assert.match(ios,/CODE_SIGN_STYLE=Manual/);
   assert.match(ios,/codesign --verify/);
