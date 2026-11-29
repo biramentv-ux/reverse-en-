@@ -106,6 +106,11 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
         throw Error('VECTOR-ABS-1 requires 48 kHz stereo capture. Change audio device rate.');
       const win=doc.defaultView;
       absWorker=new win.Worker(new URL('./dvs-abs-worker.js',import.meta.url),{type:'module'});
+      absWorker.onerror=()=>{
+        void absFollower.disarm('VECTOR ABS decoder worker failed.');
+        if(absWorker){absWorker.terminate();absWorker=null;}
+        render();
+      };
       absWorker.onmessage=event=>{
         if(!active||disposed||event.data?.type!=='abs-position')return;
         recentAbsPacket=event.data;lastAbsAt=Date.now();
@@ -187,6 +192,10 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
         'Input monitor running. Generic quadrature signal only; not Noisemap decoding.');
       return true;
     }catch(error){
+      // Startup may fail after capture was already activated (e.g. 44.1k
+      // hardware in VECTOR-ABS 48k-only mode): release worker, tracks and
+      // all handlers instead of leaving a stale armed device.
+      stop();
       for(const node of [localSource,localProcessor,localSilence])try{node?.disconnect();}catch{}
       captured?.getTracks?.().forEach(track=>track.stop());
       throw error;
