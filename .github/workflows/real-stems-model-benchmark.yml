@@ -1,0 +1,50 @@
+name: Real licensed HTDemucs ONNX single-window benchmark
+on:
+  pull_request:
+    paths:
+      - .github/workflows/real-stems-model-benchmark.yml
+      - apps/vector-dj/scripts/benchmark-real-stems.py
+      - docs/HTDEMUCS_REFERENCE_ATTESTATION.json
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: real-model-htdemucs-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pinned-licensed-model-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install ONNX Runtime and reproducibility metrics
+        run: python -m pip install --disable-pip-version-check onnxruntime==1.22.1 numpy==2.2.6 psutil==7.0.0 soundfile==0.13.1
+      - name: Fetch exact MIT-declared model only from pinned source revision
+        env:
+          MODEL_REV: d54ed9eb60e258ea82131c6ee14578628816456a
+          MODEL_SHA: d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a
+        run: |
+          mkdir -p /tmp/vector-model-check reports
+          curl --fail --location --retry 3 --retry-delay 4 --max-time 300 \
+            --output /tmp/vector-model-check/htdemucs_fp16weights.onnx \
+            "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/${MODEL_REV}/htdemucs_fp16weights.onnx"
+          printf '%s  %s\n' "$MODEL_SHA" /tmp/vector-model-check/htdemucs_fp16weights.onnx | sha256sum --check --status
+          test $(wc -c </tmp/vector-model-check/htdemucs_fp16weights.onnx) -gt 100000000
+      - name: Run REAL inference, measure CPU RAM and synthetic-only signal quality
+        run: |
+          python apps/vector-dj/scripts/benchmark-real-stems.py \
+            --model /tmp/vector-model-check/htdemucs_fp16weights.onnx \
+            --provider cpu --report reports/htdemucs-cpu-real-inference.json
+      - name: Publish metrics ONLY, never model or private music
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-real-htdemucs-cpu-metrics-only
+          path: reports/htdemucs-cpu-real-inference.json
+          if-no-files-found: ignore
+          retention-days: 14
