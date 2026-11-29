@@ -27,6 +27,38 @@ ASIO SDK има GPLv3 и отделна proprietary licensing опция (https:
 
 Без валиден подписващ сертификат не може добросъвестно да има **подписан** installer. CI продължава да произвежда unsigned проверен инсталатор; не твърдим подписване. Microsoft reference: https://learn.microsoft.com/en-us/windows/desktop/seccrypto/signtool
 
+
+## Реален QA инструмент за локални AI Stems
+
+Създаден е apps/vector-dj/scripts/qa-stems-quality.mjs. Работи **изцяло офлайн**, не изпълнява ONNX inference и не качва файлове. Потребителят трябва сам да предостави валидните 44.1 kHz stereo PCM16 или float32 WAV файлове, получени след отделно AI разделяне на оригинален микс. Оценява residual на реконструкцията (drums + bass + other + vocals срещу оригиналния микс) и по желание SI-SDR спрямо четири независими ground-truth стема. Без ground truth резултатът НЕ удостоверява качеството на разделянето.
+
+Примерен JSON (локалните пътища са примерни, не са предоставени аудиофайлове):
+
+    {
+      "mix": "audio/mix.wav",
+      "estimated": {
+        "drums": "audio/out-drums.wav",
+        "bass": "audio/out-bass.wav",
+        "other": "audio/out-other.wav",
+        "vocals": "audio/out-vocals.wav"
+      },
+      "reference": {
+        "drums": "reference/drums.wav",
+        "bass": "reference/bass.wav",
+        "other": "reference/other.wav",
+        "vocals": "reference/vocals.wav"
+      },
+      "minimumSiSdrDb": 5,
+      "maximumResidualDb": -20
+    }
+
+Реално изпълнение:
+
+    cd apps/vector-dj
+    node scripts/qa-stems-quality.mjs --manifest C:\QA\stems-manifest.json --report C:\QA\stem-report.json
+
+CLI отказва невалидни честоти, несъвпадащи дължини, nonfinite семпли, липсващи всички reference стемове за SI-SDR threshold и опит за презаписване на вход. Докладът съдържа само метрики/брой frames, не имена на песни или пътища. Флагът passed е смислен само спрямо избраните прагове; самостоятелно не доказва лицензни права или реална AI inference. Автоматичните тестове за тази функция ползват генерирано синтетично аудио.
+
 ## Оставащи физически/функционални тестове
 
 ASIO driver callback + host licensing, конкретни USB MIDI/HID VID/PID и firmware профили, лицензирани DVS timecode, scratch с истинско обратимо аудио, ADC-DAC p50/p95/p99 latency и dropout soak (>=60min), реален AI Stems QA с лицензирани weights и VRAM профили, Rekordbox XML real export-import, подписване с реален сертификат. Без DNS/production промени.
