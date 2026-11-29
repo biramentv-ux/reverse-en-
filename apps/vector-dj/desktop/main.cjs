@@ -147,6 +147,13 @@ else{
     window.on('closed',()=>{stopNativeAudio();microphoneAllowed=false;window=null;});
     Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'File',submenu:[{label:'Play 1-4 native WAV decks (WASAPI beta)',click:()=>playNativeWavs().catch(error=>note('native-dialog-failed',{message:error.message}))},{label:'Stop native WASAPI playback',click:()=>stopNativeAudio()},{type:'separator'},{role:'quit'}]},{label:'View',submenu:[{role:'reload'},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{type:'separator'},{role:'togglefullscreen'}]},{label:'Help',submenu:[{label:'About VECTOR',click:()=>dialog.showMessageBox(window,{type:'info',title:'VECTOR DJ Studio',message:`VECTOR DJ Studio ${app.getVersion()}`,detail:'Four decks. Your music, on this computer.'})}]}]));
     await window.loadURL(ORIGIN);
+    // The native control panel is desktop-only: inject trusted local assets
+    // AFTER the Electron preload is available, without touching web/PWA HTML,
+    // offline service-worker manifests, or production browser cache.
+    if(nativeAudio.isAvailable()){
+      await contents.insertCSS(fs.readFileSync(path.join(__dirname,'..','public','native-controls.css'),'utf8'));
+      await contents.executeJavaScript("import('/native-controls-ui.js')",true);
+    }
   }).catch(error=>{note('startup-failed',{message:error.message});dialog.showErrorBox('VECTOR could not start',error.code==='EADDRINUSE'?'Local port 4319 is already in use. Close the other application using it, then start VECTOR again.':error.message);app.quit();});
   app.on('window-all-closed',()=>app.quit());
   app.on('will-quit',()=>{stopNativeAudio();server?.closeAllConnections();server?.close();note('quit');});
