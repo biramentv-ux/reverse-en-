@@ -30,6 +30,7 @@ int main(){
  const auto invalid=std::filesystem::temp_directory_path()/"vector-native-wav-bad-test.wav";
  try{
   make_wav(file);
+  {
   StereoWavReader reader(file,48000);
   REQUIRE(reader.total_frames()==4&&reader.frames_read()==0);
   std::array<StereoFrame,256> frames{};
@@ -41,6 +42,7 @@ int main(){
   bool fail=false;
   try{reader.read(frames.data(),257);}catch(const std::invalid_argument&){fail=true;}
   REQUIRE(fail);
+  } // Close the WAV stream before deleting it on Windows.
   make_wav(invalid,true);
   fail=false;
   try{StereoWavReader broken(invalid,48000);}catch(const std::runtime_error&){fail=true;}
