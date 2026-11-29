@@ -1,0 +1,16 @@
+# Fail closed: Docker sees only the audited static-site build inputs.
+**
+!site/
+!site/**
+!apps/
+!apps/vector-dj/
+!apps/vector-dj/public/
+!apps/vector-dj/public/**
+!scripts/
+!scripts/build-pages.mjs
+!tests/
+!tests/pages-build.test.mjs
+!tests/public-release.test.mjs
+!deploy/
+!deploy/Dockerfile
+!deploy/nginx.conf
