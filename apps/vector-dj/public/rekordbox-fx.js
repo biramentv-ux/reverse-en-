@@ -27,6 +27,10 @@ export const PAD_PRESETS=Object.freeze([
   {name:'GATE 1/2',fx:'GATE',beats:.5}
 ]);
 export const BEAT_CHOICES=Object.freeze([.125,.25,.5,.75,1,1.5,4]);
+export const PAD_PRESETS_BANK2=Object.freeze(PAD_PRESETS.map((item,index)=>{
+  const beats=BEAT_CHOICES[(index+2)%BEAT_CHOICES.length];
+  return {name:item.fx+' '+beats+' BEAT',fx:item.fx,beats};
+}));
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const finite=(n,a,b,label)=>{
   if(typeof n!=='number'||!Number.isFinite(n)||n<a||n>b)throw RangeError('Invalid '+label);
@@ -46,31 +50,35 @@ export class RekordboxInspiredFx {
     this.ctx=ctx;this.input=ctx.createGain();this.output=ctx.createGain();
     this.colorFilter=ctx.createBiquadFilter();this.colorFilter.type='lowpass';this.colorFilter.frequency.value=20000;
     this.color=new BrowserFxProcessor(ctx,{type:'mixer'});
-    this.beat=new BrowserFxProcessor(ctx);this.pad=new BrowserFxProcessor(ctx);
+    this.beat=new BrowserFxProcessor(ctx);this.beatFx2=new BrowserFxProcessor(ctx);this.pad=new BrowserFxProcessor(ctx);
     this.input.connect(this.colorFilter);this.colorFilter.connect(this.color.input);
-    this.color.output.connect(this.beat.input);this.beat.output.connect(this.pad.input);
+    this.color.output.connect(this.beat.input);this.beat.output.connect(this.beatFx2.input);
+    this.beatFx2.output.connect(this.pad.input);
     this.pad.output.connect(this.output);
     this.tempo=120;this.colorName='FILTER';this.colorPosition=0;
     this.beatState={name:'ECHO',beats:1,wet:.4,enabled:false};
+    this.beatStates=[{...this.beatState},{...this.beatState}];
+    this.padBanks=[PAD_PRESETS.map(x=>({...x})),PAD_PRESETS_BANK2.map(x=>({...x}))];
     this.padActive=null;
     this.setColor('FILTER',0);
     this.setBeat(this.beatState);
   }
   setTempo(bpm){
     finite(bpm,1,400,'tempo');this.tempo=bpm;
-    for(const processor of [this.beat,this.color,this.pad])processor.setTempo(bpm);
-    if(this.beatState.enabled)this.setBeat(this.beatState);
+    for(const processor of [this.beat,this.beatFx2,this.color,this.pad])processor.setTempo(bpm);
   }
-  setBeat(settings){
-    const next={...this.beatState,...settings};
+  setBeat(settings,unit=0){
+    if(![0,1].includes(unit))throw RangeError('Invalid Beat FX unit');
+    const next={...this.beatStates[unit],...settings};
     if(!Object.hasOwn(BEAT_FX,next.name))throw RangeError('Unknown Beat FX');
     if(!BEAT_CHOICES.includes(next.beats))throw RangeError('Unsupported beat division');
     finite(next.wet,0,1,'Beat FX level');next.enabled=!!next.enabled;
-    this.beat.select(BEAT_FX[next.name]);
-    this.beat.setParameters(effectSettings(next.name,next.beats));
-    this.beat.setAmount(next.wet);this.beat.setTempo(this.tempo);
-    this.beat.setEnabled(next.enabled);
-    this.beatState=next;
+    const processor=unit===0?this.beat:this.beatFx2;
+    processor.select(BEAT_FX[next.name]);
+    processor.setParameters(effectSettings(next.name,next.beats));
+    processor.setAmount(next.wet);processor.setTempo(this.tempo);
+    processor.setEnabled(next.enabled);
+    this.beatStates[unit]=next;if(unit===0)this.beatState=next;
     return {...next};
   }
   setColor(name,position){
@@ -97,10 +105,20 @@ export class RekordboxInspiredFx {
     }
     return {name,position};
   }
+  getPad(bank,index){
+    if(![0,1].includes(bank)||!Number.isInteger(index)||index<0||index>=16)throw RangeError('Invalid pad address');
+    return {...this.padBanks[bank][index]};
+  }
+  configurePad(bank,index,{fx,beats}){
+    this.getPad(bank,index);
+    if(!Object.hasOwn(BEAT_FX,fx)||!BEAT_CHOICES.includes(beats))throw RangeError('Invalid pad effect or beat division');
+    this.padBanks[bank][index]={name:fx+' '+beats+' BEAT',fx,beats};
+    return this.getPad(bank,index);
+  }
   pressPad(index,{bank=0,owner='pointer'}={}){
     if(!Number.isInteger(index)||index<0||index>=16||![0,1].includes(bank))
       throw RangeError('Invalid pad address');
-    const preset=PAD_PRESETS[(index+bank*8)%PAD_PRESETS.length];
+    const preset=this.padBanks[bank][index];
     if(this.padActive) this.releasePad();
     this.pad.select(BEAT_FX[preset.fx]);
     this.pad.setTempo(this.tempo);this.pad.setParameters(effectSettings(preset.fx,preset.beats));
@@ -112,11 +130,12 @@ export class RekordboxInspiredFx {
     if(!this.padActive || owner!==null&&this.padActive.owner!==owner)return false;
     this.pad.setEnabled(false);this.padActive=null;return true;
   }
-  clear(){this.releasePad();this.setBeat({...this.beatState,enabled:false});this.setColor('FILTER',0);}
-  state(){return {tempo:this.tempo,beat:{...this.beatState},color:{name:this.colorName,position:this.colorPosition},pad:this.padActive&&{...this.padActive}};}
+  clear(){this.releasePad();this.setBeat({enabled:false},0);this.setBeat({enabled:false},1);this.setColor('FILTER',0);}
+  state(){return {tempo:this.tempo,beat:{...this.beatState},beatUnits:this.beatStates.map(x=>({...x})),
+    color:{name:this.colorName,position:this.colorPosition},pad:this.padActive&&{...this.padActive}};}
   dispose(){
     this.releasePad();
-    for(const processor of [this.color,this.beat,this.pad])processor.dispose();
+    for(const processor of [this.color,this.beat,this.beatFx2,this.pad])processor.dispose();
     this.input.disconnect();this.output.disconnect();this.colorFilter.disconnect();
   }
 }
