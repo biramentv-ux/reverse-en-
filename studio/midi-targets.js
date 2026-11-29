@@ -25,6 +25,21 @@ export function midiTargets(document){
     range('fx.unit'+fx+'.mixer.wet','Global FX '+fx+' mixer wet',
       unit+' .gfu-mixer-wet','Global FX');
   }
+  // Hardware-agnostic Web MIDI Learn targets for the Electron-only native
+  // WASAPI transport. They need a consented MIDI input and a running WAV session.
+  // No unsupported vendor-specific HID/Serato mapping or auto-connect.
+  for(let i=0;i<4;i++)button(
+    'native.deck.'+DECK_IDS[i]+'.toggle',
+    'Native WASAPI deck '+DECK_IDS[i].toUpperCase()+' play/pause',
+    '#native-transport-controls .native-deck-toggle[data-deck="'+i+'"]','Native WAV');
+  range('native.crossfade','Native WASAPI crossfader',
+    '#native-transport-controls .native-crossfade','Native WAV');
+  for(let i=0;i<4;i++)range(
+    'native.deck.'+DECK_IDS[i]+'.gain',
+    'Native WASAPI deck '+DECK_IDS[i].toUpperCase()+' gain',
+    '#native-transport-controls .native-deck-gain[data-deck="'+i+'"]','Native WAV');
+  range('native.master','Native WASAPI master',
+    '#native-transport-controls .native-master-gain','Native WAV');
   range('mix.crossfade','Crossfader','#crossfade','Mixer');range('mix.master','Master volume','#master','Mixer');range('mix.cueMix','Headphone PFL / master mix','#cue-mix','Mixer');
   range('sampler.volume','Sampler level','#sampler-volume','Sampler');button('sampler.stop','Stop samples','#sampler-stop','Sampler');
   for(let i=1;i<=4;i++){button(`sampler.pad${i}`,`Sampler pad ${i}`,`.sample-pad:nth-child(${i})`,'Sampler');const pad=()=>document.querySelector(`.sample-pad:nth-child(${i})`);targets.at(-1).run=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-trigger',{detail:source}));targets.at(-1).release=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-release',{detail:source}));}
