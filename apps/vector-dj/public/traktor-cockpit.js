@@ -49,7 +49,19 @@ export function mountTraktorCockpit({document:doc=document,storage=null,window:w
     '<button type="button" id="tc-pattern">PATTERN PLAYER</button>'+
     '<button type="button" id="tc-details" aria-pressed="false">ADVANCED CONTROLS</button></div>';
   consoleEl.before(root);
-  const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
+  // Keep the browser immediately below the decks, as in the provided visual
+  // references. Move the SAME live library node, never rebuild track rows.
+  // A comment marks its original DOM position for reversible skin switching.
+  const library=doc.querySelector('.library');
+  const libraryAnchor=doc.createComment('Original browser position');
+  if(library)library.before(libraryAnchor);
+  const placeLibrary=()=>{
+    if(!library)return;
+    if(doc.body.dataset.djSkin==='traktor'){
+      if(consoleEl.nextElementSibling!==library)consoleEl.after(library);
+    }else if(libraryAnchor.nextSibling!==library){libraryAnchor.after(library);}
+  };
+  const $=s=>root.querySelector(s),$=s=>[...root.querySelectorAll(s)];
   let detail=readTraktorCockpit(storage),disposed=false;
   const listeners=[];
   const listen=(node,type,fn)=>{node.addEventListener(type,fn);listeners.push([node,type,fn]);};
@@ -67,7 +79,9 @@ export function mountTraktorCockpit({document:doc=document,storage=null,window:w
     return true;
   }
   function refresh(){
-    if(disposed||doc.body.dataset.djSkin!=='traktor')return;
+    if(disposed)return;
+    placeLibrary();
+    if(doc.body.dataset.djSkin!=='traktor')return;
     const leader=doc.querySelector('#sync-master');
     if(leader){
       $('#tc-leader').value=leader.value;
@@ -146,6 +160,8 @@ export function mountTraktorCockpit({document:doc=document,storage=null,window:w
   return {element:root,refresh,setDetails,getDetails:()=>detail,destroy(){
     disposed=true;win.clearInterval(timer);
     for(const [node,type,fn] of listeners)node.removeEventListener(type,fn);
+    if(library&&libraryAnchor.isConnected)libraryAnchor.after(library);
+    libraryAnchor.remove();
     delete doc.body.dataset.traktorDetail;root.remove();
   }};
 }
