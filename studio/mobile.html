@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>VECTOR DJ · Mobile Controller</title>
+<link rel="icon" href="./icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./mobile.css">
+</head>
+<body>
+<header class="mobile-header"><div><b>◉ VECTOR DJ</b><span>MOBILE · DESKTOP LINK</span></div><a href="./index.html">DJ режим</a></header>
+<main>
+<section class="pairing" aria-label="Сдвояване с desktop">
+<h1>Свържи телефона с компютъра</h1>
+<p>WebRTC връзка без облачен сървър. Използвай едно и също Wi-Fi/LAN. Отвори <strong>MOBILE LINK</strong> в desktop VECTOR DJ и натисни Create offer.</p>
+<ol><li>Постави desktop offer в полето.</li><li>Натисни Create answer и изпрати отговора обратно към компютъра.</li><li>След свързване сравни кода от двата екрана. Потвърди го тук и разреши управление на компютъра.</li></ol>
+<label for="mobile-offer">1 · Desktop offer<textarea id="mobile-offer" rows="4" spellcheck="false" placeholder="Paste the JSON offer from the desktop"></textarea></label>
+<button id="mobile-answer-button">2 · Create answer</button>
+<label for="mobile-answer">Mobile answer · copy to desktop<textarea id="mobile-answer" rows="4" readonly spellcheck="false"></textarea></label>
+<button id="mobile-copy-answer">Copy answer</button>
+<p>Сравни код: <strong id="mobile-verify-code">Няма връзка</strong></p>
+<label class="confirm"><input id="mobile-confirm" type="checkbox" disabled> Кодът съвпада с този на компютъра</label>
+<button id="mobile-disconnect">Disconnect</button>
+<p id="mobile-connection" role="status" aria-live="polite">Няма връзка · устройството не управлява нищо.</p>
+</section>
+<fieldset id="mobile-controls" disabled>
+<legend>LIVE DECK CONTROLS · AUDIO PLAYS ON DESKTOP</legend>
+<p id="mobile-feedback" role="status">Свържи и разреши контрол от компютъра.</p>
+<div class="deck-grid">
+<section class="deck" data-deck="a"><h2>DECK A</h2><p class="title">No track</p><p class="time">00:00</p><div class="buttons"><button data-action="play">▶ PLAY / PAUSE</button><button data-action="cue">CUE</button><button data-action="sync">SYNC</button><button data-action="pfl">PFL</button></div><div class="hotcues"></div><label>VOLUME <input type="range" min="0" max="1" step="0.01" value=".8" data-action="volume"></label><label>TEMPO <input type="range" min="-16" max="16" step=".01" value="0" data-action="tempo"></label><label>ECHO <input type="range" min="0" max="1" step=".01" value="0" data-action="echo"></label><div class="buttons"><button data-action="loop" data-value="4">LOOP 4</button><button data-action="loop-off">LOOP OFF</button><button data-action="beat-jump" data-value="-4">-4</button><button data-action="beat-jump" data-value="4">+4</button></div></section>
+<section class="deck" data-deck="b"><h2>DECK B</h2><p class="title">No track</p><p class="time">00:00</p><div class="buttons"><button data-action="play">▶ PLAY / PAUSE</button><button data-action="cue">CUE</button><button data-action="sync">SYNC</button><button data-action="pfl">PFL</button></div><div class="hotcues"></div><label>VOLUME <input type="range" min="0" max="1" step="0.01" value=".8" data-action="volume"></label><label>TEMPO <input type="range" min="-16" max="16" step=".01" value="0" data-action="tempo"></label><label>ECHO <input type="range" min="0" max="1" step=".01" value="0" data-action="echo"></label><div class="buttons"><button data-action="loop" data-value="4">LOOP 4</button><button data-action="loop-off">LOOP OFF</button><button data-action="beat-jump" data-value="-4">-4</button><button data-action="beat-jump" data-value="4">+4</button></div></section>
+<section class="deck" data-deck="c"><h2>DECK C</h2><p class="title">No track</p><p class="time">00:00</p><div class="buttons"><button data-action="play">▶ PLAY / PAUSE</button><button data-action="cue">CUE</button><button data-action="sync">SYNC</button><button data-action="pfl">PFL</button></div><div class="hotcues"></div><label>VOLUME <input type="range" min="0" max="1" step="0.01" value=".8" data-action="volume"></label><label>TEMPO <input type="range" min="-16" max="16" step=".01" value="0" data-action="tempo"></label><label>ECHO <input type="range" min="0" max="1" step=".01" value="0" data-action="echo"></label><div class="buttons"><button data-action="loop" data-value="4">LOOP 4</button><button data-action="loop-off">LOOP OFF</button><button data-action="beat-jump" data-value="-4">-4</button><button data-action="beat-jump" data-value="4">+4</button></div></section>
+<section class="deck" data-deck="d"><h2>DECK D</h2><p class="title">No track</p><p class="time">00:00</p><div class="buttons"><button data-action="play">▶ PLAY / PAUSE</button><button data-action="cue">CUE</button><button data-action="sync">SYNC</button><button data-action="pfl">PFL</button></div><div class="hotcues"></div><label>VOLUME <input type="range" min="0" max="1" step="0.01" value=".8" data-action="volume"></label><label>TEMPO <input type="range" min="-16" max="16" step=".01" value="0" data-action="tempo"></label><label>ECHO <input type="range" min="0" max="1" step=".01" value="0" data-action="echo"></label><div class="buttons"><button data-action="loop" data-value="4">LOOP 4</button><button data-action="loop-off">LOOP OFF</button><button data-action="beat-jump" data-value="-4">-4</button><button data-action="beat-jump" data-value="4">+4</button></div></section>
+</div>
+<section class="global"><h2>MIXER</h2><label>SYNC LEADER <select id="mobile-sync-leader" data-global="sync-leader"><option value="a">A</option><option value="b">B</option><option value="c">C</option><option value="d">D</option></select></label><button data-global="sync-all">SYNC ALL</button><label>CROSSFADER <input type="range" min="0" max="1" step="0.01" value=".5" data-global="crossfade"></label><label>MASTER <input type="range" min="0" max="1" step="0.01" value=".75" data-global="master"></label><button class="panic" data-global="pause-all">PAUSE BROWSER DECKS + SAMPLES</button></section>
+</fieldset>
+<p class="note">Няма аудио стрийм или синхронизация на музикалната библиотека. Native WASAPI/ASIO, DVS вход и хардуерни MIDI устройства се управляват само локално. При live сет не разчитай на неизпитан телефон.</p>
+</main>
+<script type="module" src="./remote-mobile.js"></script>
+</body></html>
