@@ -62,6 +62,7 @@ export class BrowserFxProcessor {
       throw Error(name+' requires an audio-buffer worklet and is not available yet.');
     if(name===this.name)return;
     this.disposeGraph();
+    this.enabled=false;
     this.name=name||'';
     if(!name){this.apply();return;}
     const entry=catalog.get(name);
@@ -142,6 +143,14 @@ export class BrowserFxProcessor {
       const depth=gain(ctx,.48);oscillator.connect(depth);depth.connect(gate.gain);
       oscillator.start();this.audioNodes.push(depth);
       this.units={gate,oscillator,depth};
+    }else if(kind==='buffer'){
+      if(!ctx.audioWorklet||typeof globalThis.AudioWorkletNode!=='function')
+        throw Error('This browser cannot run AudioWorklet buffer effects.');
+      const processor=connect(new globalThis.AudioWorkletNode(ctx,'vector-traktor-buffer',{
+        numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],
+        processorOptions:{mode:name}
+      }));
+      this.units={processor};
     }else if(kind==='noise'){
       // Noise Mixer FX is intentionally a generated source, not a pass-through.
       const buffer=src(noise(ctx)),filter=ctx.createBiquadFilter();
@@ -154,7 +163,12 @@ export class BrowserFxProcessor {
     if(this.fxOutput)this.fxOutput.connect(this.wet);
     this.apply();
   }
-  setEnabled(value){this.enabled=!!value;this.apply();}
+  setEnabled(value){
+    const next=!!value;
+    if(next!==this.enabled&&this.units?.processor)
+      this.units.processor.port.postMessage({type:next?'trigger':'release'});
+    this.enabled=next;this.apply();
+  }
   setAmount(value){if(!Number.isFinite(Number(value)))throw Error('Invalid wet amount');this.amount=clamp(value);this.apply();}
   setParameters(params){
     if(!Array.isArray(params)||params.length!==3||params.some(x=>!Number.isFinite(Number(x))))
@@ -226,6 +240,9 @@ export class BrowserFxProcessor {
     }else if(kind==='gate'){
       set(u.oscillator.frequency,Math.min(32,this.bpm/60*(1+Math.round(p[2]*15))),ctx);
       set(u.depth.gain,.45+p[1]*.05,ctx);
+    }else if(kind==='buffer'){
+      u.processor.port.postMessage({type:'configure',mode:this.name,
+        params:[...p],bpm:this.bpm});
     }else if(kind==='noise'){
       set(u.filter.frequency,hz(150,8500,p[0]),ctx);
     }

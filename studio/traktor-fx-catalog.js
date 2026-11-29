@@ -13,7 +13,7 @@ export const TRAKTOR_DECK_FX=Object.freeze([
  definition('Flanger Pulse','flanger-pulse',['SHAPE','FEEDB','AMNT']),
  definition('Flanger Flux','flanger',['FEEDB','PITCH','SPR']),
  definition('Gater','gate',['NOISE','SHAPE','RATE']),
- definition('Beatmasher 2','buffer',['GATE','ROT','LEN'],'pending-worklet'),
+ definition('Beatmasher 2','buffer',['GATE','ROT','LEN'],'buffer-worklet-approximation'),
  definition('Delay T3','delay',['FILTER','FEEDB','RATE']),
  definition('Filter LFO','filter-lfo',['D/RNG','SHAPE','RES']),
  definition('Filter Pulse','filter-pulse',['SOFTEN','RES','AMT']),
@@ -23,21 +23,21 @@ export const TRAKTOR_DECK_FX=Object.freeze([
  definition('Phaser','phaser',['SPRD','FEEDB','RATE']),
  definition('Phaser Pulse','phaser-pulse',['SHAPE','FEEDB','AMNT']),
  definition('Phaser Flux','phaser',['FEEDB','PITCH','SPR']),
- definition('Reverse Grain','buffer',['PITCH','GRAIN','SPEED'],'pending-worklet'),
- definition('Turntable FX','buffer',['AMNT','R.SPD','B.SPD'],'pending-worklet'),
+ definition('Reverse Grain','buffer',['PITCH','GRAIN','SPEED'],'buffer-worklet-approximation'),
+ definition('Turntable FX','buffer',['AMNT','R.SPD','B.SPD'],'buffer-worklet-approximation'),
  definition('Iceverb','reverb',['ICING','COLOR','SIZE']),
  definition('Reverb T3','reverb',['LP','HP','SIZE']),
  definition('Ring Modulator','ring',['AM-RM','RAW','PITCH']),
  definition('Digital LoFi','lofi',['BIT','SMTH','SRTE'],'partial-bitcrush'),
  definition('Mulholland Drive','drive',['TONE','FEEDB','DRIVE']),
- definition('Transpose Stretch','buffer',['STRCH','GRNSZ','KEY'],'pending-worklet'),
- definition('BeatSlicer Buffer','buffer',['BUZZ','STYLE','PAT'],'pending-worklet'),
+ definition('Transpose Stretch','buffer',['STRCH','GRNSZ','KEY'],'buffer-worklet-approximation'),
+ definition('BeatSlicer Buffer','buffer',['BUZZ','STYLE','PAT'],'buffer-worklet-approximation'),
  definition('Formant Filter','formant',['SHARP','TALK','TYP']),
  definition('Peak Filter','peak',['EDGE','FREQ','PUMP']),
  definition('Tape Delay','delay',['FILT','FBK','SPEED']),
  definition('Ramp Delay','delay',['FILTER','DURATION','RATE']),
- definition('Auto Bouncer','buffer',['TRANS','BEND','PATTERN'],'pending-worklet'),
- definition('Bouncer','buffer',['TRANS','FILTER','SPEED'],'pending-worklet')
+ definition('Auto Bouncer','buffer',['TRANS','BEND','PATTERN'],'buffer-worklet-approximation'),
+ definition('Bouncer','buffer',['TRANS','FILTER','SPEED'],'buffer-worklet-approximation')
 ]);
 export const TRAKTOR_MIXER_FX=Object.freeze([
  definition('Filter','filter',['AMOUNT'],'native-approximation'),
@@ -52,8 +52,8 @@ export const TRAKTOR_MIXER_FX=Object.freeze([
 ]);
 export const DECK_FX_BY_NAME=new Map(TRAKTOR_DECK_FX.map(item=>[item.id,item]));
 export const MIXER_FX_BY_NAME=new Map(TRAKTOR_MIXER_FX.map(item=>[item.id,item]));
-export const availableDeckFx=()=>TRAKTOR_DECK_FX.filter(effect=>effect.status!=='pending-worklet');
+export const availableDeckFx=()=>TRAKTOR_DECK_FX.filter(effect=>effect.status!=='buffer-worklet-approximation');
 export const catalogStats=()=>({
  deckFx:TRAKTOR_DECK_FX.length,mixerFx:TRAKTOR_MIXER_FX.length,
- enabledDeckFx:availableDeckFx().length,pending:TRAKTOR_DECK_FX.filter(x=>x.status==='pending-worklet').length
+ enabledDeckFx:availableDeckFx().length,workletFx:TRAKTOR_DECK_FX.filter(x=>x.kind==='buffer').length
 });

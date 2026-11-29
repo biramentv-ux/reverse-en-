@@ -17,6 +17,15 @@ export class AudioEngine {
   constructor() { this.ctx = null; this.decks = []; this.assignments=[...DEFAULT_ASSIGNMENTS];this.masterLevel = 0.75; this.fade = 0.5; this.outputMode = 'stereo'; this.cueLevel = 0.6; this.cueMix=0; this.cuePlayer=null;this.masterSinkId='';this.outputSwitching=false; this.tempoFollows = new Map(); }
   async init() {
     if (!this.ctx) this.buildGraph(new AudioContext({ latencyHint: 'interactive',sampleRate:48000 }));
+    if(this.ctx.audioWorklet&&!this.fxBufferWorkletPromise){
+      this.fxBufferWorkletPromise=this.ctx.audioWorklet.addModule(
+        new URL('./traktor-buffer-worklet.js',import.meta.url)
+      ).then(()=>true).catch(error=>{
+        console.warn('Buffer FX unavailable on this browser:',error);
+        return false;
+      });
+    }
+    if(this.fxBufferWorkletPromise)await this.fxBufferWorkletPromise;
     await this.ctx.resume();
     if (this.ctx.state !== 'running') throw new Error('Audio is suspended. Click Play again.');
   }
