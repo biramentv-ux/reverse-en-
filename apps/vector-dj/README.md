@@ -108,4 +108,9 @@ Both data sets are included in the full local binary library backup. PWA shell v
 
 **FX reference and standard MIDI:** Public Serato effect names are mapped to 13 independent existing VECTOR WebAudio DSP approximations with working enable/bypass, not Serato licensed algorithms or plug-ins. Web MIDI Learn now exposes Scratch Banks pads and Cue Edit controls. No official Serato license unlock, Pitch 'n Time DJ, ASIO or plug-and-play mapping is provided.
 
-**Offline app:** cache shell v20; all new static modules are included, not imported music or input streams. Physical DVS devices, real audio-interface latency, digital vinyl control reliability and officially supported controllers remain unverified.
+**Offline app:** cache shell v21; all new static modules are included, not imported music or input streams. Physical DVS devices, real audio-interface latency, digital vinyl control reliability and officially supported controllers remain unverified.
+
+
+### PR #16 follow-up for desktop permission & asynchronous imports
+
+The Electron desktop static server now allows same-origin microphone only, still denying camera/geolocation. Electron explicitly asks the operator whether to allow AUDIO-only input; screen/video capture remains denied. This is a code-path integration, **not** device-verified DVS support. Stale asynchronous M3U preview imports, filename hashes and conflicts with scheduled tempo automation are prevented. PWA cache **v21** updates existing browsers.
