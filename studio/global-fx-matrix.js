@@ -145,13 +145,14 @@ export class GlobalFxMatrix {
         this.paths[unit][index]=new DeckGlobalFxPath(ctx,this.engine.master);
       // Rebuild the three existing edges with four pre-fader and four
       // post-fader insertion points. The channel tap and return stay isolated.
+      const effectOutput=deck.rekordboxFx?.output||deck.traktorFx.output;
       deck.traktorFx.output.disconnect();
-      deck.rekordboxFx.output.disconnect();
+      deck.rekordboxFx?.output.disconnect();
       deck.blend.disconnect();
-      // Keep rekordbox-inspired color, beat and pad audio in the live
-      // pre-fader/PFL path, including when global FX routing is configured.
-      deck.traktorFx.output.connect(deck.rekordboxFx.input);
-      let previous=deck.rekordboxFx.output;
+      // Real decks route Beat/Color/Pad DSP into global FX. Independent
+      // offline test fixtures may expose only the legacy Traktor rack.
+      if(deck.rekordboxFx)deck.traktorFx.output.connect(deck.rekordboxFx.input);
+      let previous=effectOutput;
       for(let unit=0;unit<4;unit++){
         const step=this.paths[unit][index].insert;
         previous.connect(step.input);previous=step.output;
