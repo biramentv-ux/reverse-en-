@@ -28,7 +28,7 @@ export const TRAKTOR_DECK_FX=Object.freeze([
  definition('Iceverb','reverb',['ICING','COLOR','SIZE']),
  definition('Reverb T3','reverb',['LP','HP','SIZE']),
  definition('Ring Modulator','ring',['AM-RM','RAW','PITCH']),
- definition('Digital LoFi','lofi',['BIT','SMTH','SRTE'],'partial-bitcrush'),
+ definition('Digital LoFi','buffer',['BIT','SMTH','SRTE'],'buffer-worklet-approximation'),
  definition('Mulholland Drive','drive',['TONE','FEEDB','DRIVE']),
  definition('Transpose Stretch','buffer',['STRCH','GRNSZ','KEY'],'buffer-worklet-approximation'),
  definition('BeatSlicer Buffer','buffer',['BUZZ','STYLE','PAT'],'buffer-worklet-approximation'),

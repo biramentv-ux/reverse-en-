@@ -2,7 +2,7 @@
    These are creative approximations of the named effect families and DO NOT
    implement proprietary Native Instruments algorithms or identical presets.
    AudioWorklet executes in the audio render thread, no network/DOM access. */
-const MODES=new Set(['Beatmasher 2','Reverse Grain','Turntable FX',
+const MODES=new Set(['Digital LoFi','Beatmasher 2','Reverse Grain','Turntable FX',
   'Transpose Stretch','BeatSlicer Buffer','Auto Bouncer','Bouncer']);
 const clamp=(value,min=0,max=1)=>Math.max(min,Math.min(max,Number(value)||0));
 const mod=(value,n)=>((value%n)+n)%n;
@@ -28,7 +28,7 @@ class VectorBufferFx extends AudioWorkletProcessor {
       }
     };
   }
-  reset(){this.counter=0;this.captured=0;this.samples=null;this.position=0;this.speedPhase=0;this.modeStart=0;}
+  reset(){this.counter=0;this.captured=0;this.samples=null;this.position=0;this.speedPhase=0;this.modeStart=0;this.hold=null;}
   prepare(){
     const beat=Math.max(32,Math.round(sampleRate*60/this.bpm));
     const twoBars=this.mode==='BeatSlicer Buffer';
@@ -97,6 +97,20 @@ class VectorBufferFx extends AudioWorkletProcessor {
     for(let i=0;i<frames;i++){
       if(!this.enabled){
         for(let ch=0;ch<output.length;ch++)output[ch][i]=input[ch]?.[i]||0;
+        continue;
+      }
+      if(this.mode==='Digital LoFi'){
+        // Real audio-thread sample hold + bit-depth reduction.
+        const period=Math.max(1,Math.floor(1+Math.pow(p[2],2)*(sampleRate/100-1)));
+        const bits=Math.max(2,Math.round(16-p[0]*14)),quant=Math.pow(2,bits-1);
+        if(!this.hold||this.counter%period===0){
+          this.hold=[clamp(input[0]?.[i]??0,-1,1),
+            clamp(input[1]?.[i]??input[0]?.[i]??0,-1,1)];
+        }
+        for(let ch=0;ch<output.length;ch++){
+          output[ch][i]=Math.round(this.hold[Math.min(ch,1)]*quant)/quant;
+        }
+        this.counter++;
         continue;
       }
       if(this.captured<this.length){
