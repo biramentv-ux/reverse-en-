@@ -14,8 +14,10 @@ export function trackFileBase(path){
     try{input=decodeURIComponent(new URL(input).pathname);}catch{return '';}
   }
   const result=input.split(/[\\/]/).filter(Boolean).at(-1)||'';
-  const withoutQuery=result.split(/[?#]/)[0];
-  return clean(withoutQuery);
+  // A local filesystem name may literally contain # or ?. For file: URLs,
+  // URL.pathname strips real fragments BEFORE percent-decoding, so encoded
+  // hashes remain part of the filename. Never truncate a decoded basename.
+  return clean(result);
 }
 export function parseM3U(text){
   if(typeof text!=='string'||new TextEncoder().encode(text).length>M3U_MAX_BYTES)
