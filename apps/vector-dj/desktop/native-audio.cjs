@@ -56,7 +56,7 @@ class NativeAudioSession {
     const seen=new Set();
     return parsed.outputs.map(row=>{
       if(!row||typeof row.id!=='string'||!row.id||row.id.length>1024||
-         /[\\u0000-\\u001f]/.test(row.id)||seen.has(row.id)||
+         /[\u0000-\u001f]/.test(row.id)||seen.has(row.id)||
          typeof row.name!=='string'||!row.name||row.name.length>160)
         throw Error('Invalid or ambiguous WASAPI endpoint metadata.');
       seen.add(row.id);
@@ -81,7 +81,7 @@ class NativeAudioSession {
       normalized.push(file);
     }
     if(typeof endpointId!=='string'||endpointId.length>1024||
-       /[\\u0000-\\u001f]/.test(endpointId)||
+       /[\u0000-\u001f]/.test(endpointId)||
        typeof endpointName!=='string'||endpointName.length>160)
       throw Error('Invalid selected WASAPI output.');
     const args=['--shared','--seconds=3600','--rate=48000','--buffer=256',
