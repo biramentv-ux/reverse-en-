@@ -31,10 +31,12 @@ export function mountMasterMaximizer({document:doc=document,engine,ensureAudio,o
     return !!engine.maximizer;
   };
   const change=async()=>{
-    if(busy)return;
+    // Capture every input update, including ones made while audio init is pending.
+    // The first in-flight change applies the latest snapshot when init completes.
     state={enabled:$('#max-enabled').checked,character:$('#max-character').value,
       boost:Number($('#max-boost').value),ceiling:Number($('#max-ceiling').value)};
     display();
+    if(busy)return;
     try{
       busy=true;await ensureAudio();
       apply();
