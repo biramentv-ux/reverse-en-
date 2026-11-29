@@ -1,0 +1,29 @@
+/* Original VECTOR performance modules inspired by public Serato workflows. */
+.vector-scratch-banks,.vector-flip-panel{margin:10px auto;padding:12px 15px;max-width:1660px;background:#111d29;color:#deebf9;border:1px solid #38516b;font:11px/1.45 system-ui,sans-serif}
+.vector-scratch-banks summary{font-size:12px;cursor:pointer;color:#9bd5ff;font-weight:700;letter-spacing:.5px}
+.vector-scratch-banks p{color:#b5c8dc;font-size:10px}
+.scratch-toolbar,.scratch-editor{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:8px;background:#101924;margin:9px 0}
+.scratch-toolbar label,.scratch-editor label{display:flex;align-items:center;gap:5px;font-size:10px;color:#c0d6e9}
+.vector-scratch-banks button,.vector-scratch-banks input,.vector-scratch-banks select,.vector-scratch-banks textarea,.vector-flip-panel button,.vector-flip-panel select,.vector-flip-panel input{border:1px solid #4c6d88;background:#13273a;color:#e2f2fc;padding:6px;font-size:10px}
+.vector-scratch-banks button:disabled{opacity:.45}
+.scratch-decks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.scratch-deck{padding:8px;background:#0c1622;border:1px solid #38516b;min-width:0}
+.scratch-deck h3{margin:3px 0 8px;font-size:12px;color:#e9f8ff}
+.scratch-deck h3 small{color:#8badcc;font-size:9px}
+.scratch-pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.scratch-pad{display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:0;min-height:56px;text-align:left}
+.scratch-pad span{color:#89afd5}
+.scratch-pad small{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
+.scratch-pad.assigned{background:#175073;border-color:#3198ce}
+.scratch-pad.selected{outline:2px solid #e9be69;outline-offset:-2px}
+.scratch-restore{margin-top:7px}
+#scratch-track{max-width:180px}
+#scratch-json{display:block;width:100%;max-height:100px;min-height:40px;resize:vertical;font-family:Consolas,monospace}
+#scratch-status{display:block;font:10px Consolas,monospace;color:#9acdf1;margin-top:7px}
+.vector-flip-panel{padding:8px;margin:8px 0}
+.vector-flip-panel summary{font-size:10px;cursor:pointer;color:#82d7fc;font-weight:700}
+.vector-flip-controls{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.vector-flip-panel button.active{background:#265e56;border-color:#45d4a6}
+.vector-flip-panel button.recording{background:#872c3a;border-color:#e6657b}
+.vector-flip-panel output{display:block;color:#a5c9e9;font:9px Consolas,monospace;margin:5px 0}
+@media(max-width:700px){.scratch-decks{grid-template-columns:1fr}.scratch-pads{grid-template-columns:repeat(4,minmax(0,1fr))}.vector-scratch-banks{padding:10px}}
