@@ -97,7 +97,7 @@ export function mountRekordboxLocalModes({document:doc=document,getTracks,getPla
   });
   $('rbx-export-copy').onclick=safe('rbx-export-status',async()=>{
     if(busy)return;
-    if(typeof win.showDirectoryPicker!=='function)
+    if(typeof win.showDirectoryPicker!=='function')
       throw Error('Browser folder export needs a desktop browser with File System Access. M3U8 manifest download is available.');
     const dir=await win.showDirectoryPicker({mode:'readwrite'});
     busy=true;$('rbx-export-copy').disabled=true;
