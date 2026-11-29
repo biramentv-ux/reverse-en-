@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {SchedulingContext} from './helpers/audio-context.mjs';
 import {domFixture,tick} from './helpers/dom.mjs';
 import {RekordboxInspiredFx,BEAT_CHOICES,BEAT_FX,COLOR_FX} from '../public/rekordbox-fx.js';
+import {AudioEngine} from '../public/engine.js';
 import {suggestCuePoints,applySuggestedCues,learnCueTrends} from '../public/intelligent-cue.js';
 import {mountRekordboxFxPanel} from '../public/rekordbox-fx-ui.js';
 import {mountCueAssistant} from '../public/intelligent-cue-ui.js';
@@ -161,4 +162,30 @@ test('Production shell contains new FX, cue and metadata modules and remains bou
   assert.equal(manifest.files.length,new Set(manifest.files).size);
   assert.ok(manifest.files.length<=100);
   assert.match(worker,/vector-studio-shell-v13/);
+});
+
+test('Two independent Beat FX units and configurable two-by-sixteen pad banks',()=>{
+  const fx=new RekordboxInspiredFx(new SchedulingContext());
+  fx.setBeat({name:'ECHO',beats:.5,wet:.6,enabled:true},0);
+  fx.setBeat({name:'DELAY',beats:1,wet:.3,enabled:true},1);
+  assert.equal(fx.beat.enabled,true);assert.equal(fx.beatFx2.enabled,true);
+  assert.equal(fx.beatState.name,'ECHO');assert.equal(fx.beatStates[1].name,'DELAY');
+  const stored=fx.configurePad(1,15,{fx:'REVERB',beats:.75});
+  assert.equal(stored.fx,'REVERB');assert.equal(fx.getPad(1,15).beats,.75);
+  fx.pressPad(15,{bank:1,owner:'custom'});
+  assert.equal(fx.pad.name,'Reverb');fx.releasePad('custom');
+  assert.throws(()=>fx.configurePad(0,0,{fx:'fake',beats:1}),/Invalid pad/);
+  assert.throws(()=>fx.setBeat({name:'ECHO'},2),/Invalid Beat FX unit/);
+  fx.clear();assert.equal(fx.beat.enabled,false);assert.equal(fx.beatFx2.enabled,false);
+  fx.dispose();
+});
+
+test('Global FX routing does not bypass rekordbox Beat, Color or Pad audio on master/PFL',()=>{
+  const engine=new AudioEngine();engine.buildGraph(new SchedulingContext());
+  for(let i=0;i<4;i++){
+    const deck=engine.decks[i];
+    assert.equal(deck.traktorFx.output.connections[0][0],deck.rekordboxFx.input);
+    assert.equal(deck.rekordboxFx.output.connections[0][0],engine.globalFx.paths[0][i].insert.input);
+    assert.equal(deck.cueSend.connections[0][0],engine.cueBus);
+  }
 });
