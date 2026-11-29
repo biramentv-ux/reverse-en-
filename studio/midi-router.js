@@ -24,11 +24,26 @@ export class MidiRouter{
     const mode=mapping.mode||(target.kind==='button'?'button':'absolute');
     if(target.kind==='button'?(mode!=='button'||type==='pitchbend'):(type==='note'||!['absolute','relative-twos','relative-offset'].includes(mode)||mode!=='absolute'&&type!=='cc'))throw new Error('Mapping mode does not match the control type.');
     const step=mapping.step??.01;if(!Number.isFinite(step)||step<.001||step>.1)throw new Error('Encoder step must be between 0.1% and 10%.');
-    return {deviceId,deviceName:typeof mapping.deviceName==='string'?mapping.deviceName.slice(0,160):deviceId,type,channel,number,target:target.id,mode,invert:!!mapping.invert,pickup:mapping.pickup!==false,step};
+    // MIDI CC 14-bit controllers pair an MSB CC 0..31 with LSB CC +32.
+    // This applies only to absolute faders, never to relative encoders/buttons.
+    const resolution=mapping.resolution??7;
+    if(![7,14].includes(resolution)||resolution===14&&
+       (type!=='cc'||number>31||target.kind!=='continuous'||mode!=='absolute'))
+      throw new Error('14-bit MIDI resolution requires an absolute CC 0–31 fader.');
+    return {deviceId,deviceName:typeof mapping.deviceName==='string'?mapping.deviceName.slice(0,160):deviceId,type,channel,number,target:target.id,mode,invert:!!mapping.invert,pickup:mapping.pickup!==false,step,
+      ...(resolution===14?{resolution:14}:{})};
   }
   setMappings(mappings){
     if(!Array.isArray(mappings)||mappings.length>128)throw new Error('A MIDI mapping can contain at most 128 controls.');
-    const cleaned=mappings.map(m=>this.sanitize(m)),keys=new Set();for(const mapping of cleaned){const key=sourceKey(mapping);if(keys.has(key))throw new Error('Two mappings use the same physical MIDI control.');keys.add(key);}
+    const cleaned=mappings.map(m=>this.sanitize(m)),keys=new Set();
+    for(const mapping of cleaned){
+      const owned=[sourceKey(mapping)];
+      if(mapping.resolution===14)owned.push(sourceKey({...mapping,number:mapping.number+32}));
+      for(const key of owned){
+        if(keys.has(key))throw new Error('Two mappings use the same physical MIDI control.');
+        keys.add(key);
+      }
+    }
     for(const mapping of this.mappings)if(this.states.get(sourceKey(mapping))?.down)this.targets.get(mapping.target)?.release?.(sourceKey(mapping));
     this.mappings=cleaned;this.states.clear();this.learning=null;this.onMappings(this.mappings);return this.mappings;
   }
@@ -46,7 +61,8 @@ export class MidiRouter{
   finish(result){this.onResult(result);return result;}
   handle(device,data){
     const message=parseMidi(data);if(!message||!device?.id)return {kind:'ignored'};
-    const incoming={...message,deviceId:device.id,deviceName:device.name||device.id},key=sourceKey(incoming);
+    const incoming={...message,deviceId:device.id,deviceName:device.name||device.id};
+    let key=sourceKey(incoming);
     if(this.learning){
       const target=this.targets.get(this.learning.targetId),options=this.learning.options;
       if(target.kind==='button'?(message.type==='pitchbend'||!message.pressed):message.type==='note')return this.finish({kind:'learn-wait',target:target.id});
@@ -57,8 +73,23 @@ export class MidiRouter{
       else if(mapping.mode==='absolute')this.states.set(key,{lastPhysical:mapping.invert?1-message.value:message.value,pickedUp:false});
       return this.finish({kind:'learned',mapping,target:target.id});
     }
-    const mapping=this.mappings.find(m=>sourceKey(m)===key);if(!mapping)return {kind:'unmapped'};
+    let mapping=this.mappings.find(m=>sourceKey(m)===key),lsb=false;
+    if(!mapping&&message.type==='cc'&&message.number>=32&&message.number<=63){
+      mapping=this.mappings.find(m=>m.deviceId===device.id&&m.type==='cc'&&
+        m.channel===message.channel&&m.resolution===14&&m.number===message.number-32);
+      if(mapping){lsb=true;key=sourceKey(mapping);}
+    }
+    if(!mapping)return {kind:'unmapped'};
     const target=this.targets.get(mapping.target),state=this.states.get(key)||{};this.states.set(key,state);
+    if(mapping.resolution===14){
+      // Do not move audio controls until both fresh bytes of one CC pair
+      // arrive. Handles LSB-first or MSB-first without mixing stale halves.
+      if(lsb){state.lsb=message.raw;state.freshLsb=true;}
+      else{state.msb=message.raw;state.freshMsb=true;}
+      if(!state.freshLsb||!state.freshMsb)return {kind:'cc14-wait'};
+      message.value=(state.msb*128+state.lsb)/16383;
+      state.freshMsb=false;state.freshLsb=false;
+    }
     if(mapping.mode==='button'){
       const down=!!message.pressed,previous=state.down;state.down=down;
       if(!down){if(previous)target.release?.(key);return {kind:'release'};}if(previous)return {kind:'held'};
@@ -70,7 +101,7 @@ export class MidiRouter{
     let value;
     if(mapping.mode==='absolute'){
       value=mapping.invert?1-message.value:message.value;
-      const tolerance=message.type==='pitchbend'?2/16383:1.5/127;
+      const tolerance=(mapping.resolution===14||message.type==='pitchbend')?2/16383:1.5/127;
       if(state.lastApplied!==undefined&&Math.abs(actual-state.lastApplied)>1e-6)state.pickedUp=false;
       if(mapping.pickup&&!state.pickedUp){
         const crossed=state.lastPhysical!==undefined&&(state.lastPhysical-actual)*(value-actual)<=0;

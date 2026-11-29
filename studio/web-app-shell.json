@@ -49,6 +49,7 @@
     "memory-cues.js",
     "midi-auto-detect.js",
     "midi-auto-ui.js",
+    "midi-factory-profiles.js",
     "midi-connection.js",
     "midi-dialog.html",
     "midi-router.js",

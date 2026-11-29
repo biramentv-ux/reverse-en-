@@ -1,5 +1,6 @@
 import {TrustedMidiControllerStore,identifyMidiController,learnedCoverage,midiSignature}
   from './midi-auto-detect.js';
+import {factoryProfileForPort,installFlx4MidiMappings,FLX4_MIDI_SOURCE} from './midi-factory-profiles.js';
 
 // Browser MIDI access is acquired exclusively by the existing user-click
 // Connect MIDI button. Auto-recognition happens only AFTER permission granted.
@@ -16,10 +17,12 @@ export function mountMidiAutoDetect({document,connection,router,onError=()=>{}})
     '<p class="midi-auto-warning">Name matching is a hint, NOT a factory map, VID/PID verification or 100% hardware support. No untested factory Note/CC values will be applied.</p>'+
     '<div class="midi-auto-actions">'+
       '<button type="button" id="midi-auto-learn" disabled>Start matching Guided MIDI Learn</button>'+
+      '<button type="button" id="midi-auto-factory" disabled>Apply documented DDJ-FLX4 MIDI baseline</button>'+
       '<button type="button" id="midi-auto-trust" disabled>Trust learned mapping for automatic reconnect</button>'+
       '<button type="button" id="midi-auto-restore" disabled>Restore saved mapping to selected input</button>'+
       '<button type="button" id="midi-auto-forget" disabled>Forget trusted mapping</button>'+
     '</div>'+
+    '<p id="midi-factory-note">Factory-address profiles are opt-in and model-specific. No universal 100% hardware map is claimed.</p>'+
     '<label class="midi-auto-startup"><input id="midi-auto-startup" type="checkbox"> Auto-connect trusted controllers on app start ONLY when MIDI browser permission is already granted</label>'+ 
     '<p id="midi-auto-feedback" role="status" aria-live="polite">Automatic reconnection uses only mappings personally learned and trusted on this device. Explicit browser MIDI permission is always required.</p>';
   row.after(root);
@@ -56,6 +59,13 @@ export function mountMidiAutoDetect({document,connection,router,onError=()=>{}})
       '. This measures ONLY VECTOR targets, not hardware feature parity.':
       'No active MIDI input selected.';
     $('#midi-auto-learn').disabled=!has||!detected?.learningSupported||busy||!!router.learning;
+    const documented=port&&factoryProfileForPort(port);
+    $('#midi-auto-factory').disabled=!has||!documented||busy||
+      connection.selecting||!!router.learning||
+      !store.matching(inputs(),port);
+    $('#midi-factory-note').textContent=documented
+      ?'Manufacturer DDJ-FLX4 MIDI input table v1.0 available. Buttons, hot cues, 14-bit mixer/EQ/tempo are mapped; jog/scratch, LEDs, custom FX modes and audio routing are not certified.'
+      :'No documented factory-address baseline for this input. Use Guided MIDI Learn.';
     $('#midi-auto-trust').disabled=!has||count===0||!!trusted||busy||connection.selecting;
     $('#midi-auto-restore').disabled=!has||!trusted||busy||!store.matching(inputs(),port);
     $('#midi-auto-forget').disabled=!has||!trusted||busy;
@@ -160,6 +170,18 @@ export function mountMidiAutoDetect({document,connection,router,onError=()=>{}})
       feedback('Trusted locally: '+count+' learned routes. Reconnect will match this port name and restore the map without guessed factory addresses.');}
     catch(error){feedback(error.message);onError(error);}
     show();
+  });
+  $('#midi-auto-factory').addEventListener('click',()=>{
+    const port=current();
+    if(!port||!factoryProfileForPort(port)||!store.matching(inputs(),port))return;
+    if(!document.defaultView?.confirm?.(
+      'Apply the manufacturer-published DDJ-FLX4 MIDI input subset to this device? This REPLACES its existing MIDI mappings, preserves other devices and does not enable automatic trust. Jog/scratch, LEDs and audio interface are NOT covered. Export a backup first. Continue?'))return;
+    try{
+      const result=installFlx4MidiMappings({port,inputs:inputs(),router});
+      feedback('Installed '+result.applied+' manufacturer-documented DDJ-FLX4 MIDI routes. Other devices kept: '+
+        result.preserved+'. This is NOT 100% hardware certification; test at low master volume. Source: '+FLX4_MIDI_SOURCE);
+      show();
+    }catch(error){feedback(error.message);onError(error);}
   });
   $('#midi-auto-restore').addEventListener('click',()=>{restore({manual:true});show();});
   $('#midi-auto-forget').addEventListener('click',()=>{
