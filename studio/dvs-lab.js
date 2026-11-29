@@ -169,3 +169,80 @@ export class NativeQuadratureScratchFollower {
     }finally{this.busy=false;}
   }
 }
+
+
+// Original VECTOR-ABS-1 position follower. Opt-in Electron transport only.
+// Requires consecutive CRC-validated digital timecode packets from a dedicated
+// off-AudioWorklet Web Worker. Commercial vinyl code is NOT understood.
+export class NativeVectorAbsFollower{
+  constructor({bridge,clock=()=>performance.now(),onStatus=()=>{},
+    offsetMs=0}={}){
+    if(typeof bridge?.snapshot!=='function'||typeof bridge?.control!=='function')
+      throw Error('VECTOR ABS requires a native Electron bridge.');
+    if(!Number.isFinite(offsetMs)||offsetMs<0||offsetMs>400)
+      throw RangeError('DVS latency calibration must be 0..400ms.');
+    this.bridge=bridge;this.clock=clock;this.onStatus=onStatus;
+    this.offsetMs=offsetMs;this.enabled=false;this.deck=-1;
+    this.last=-Infinity;this.lastCounter=null;this.lastDirection=null;
+    this.bad=0;this.busy=false;
+  }
+  async arm(deck,packet){
+    if(!Number.isInteger(deck)||deck<0||deck>3||
+       packet?.source!=='vector-abs-v1'||!packet.locked||
+       !Number.isSafeInteger(packet.positionMs)||packet.positionMs<0||
+       packet.positionMs>3600000||!Number.isFinite(packet.rate)||
+       Math.abs(packet.rate)>.01&&Math.abs(packet.rate)>2)
+      throw Error('CRC-locked VECTOR-ABS digital control media are required.');
+    const state=await this.bridge.snapshot();
+    if(!state?.available||!state.running||deck>=state.deckCount)
+      throw Error('Start the target native WAV deck before arming VECTOR ABS.');
+    this.deck=deck;this.enabled=true;this.bad=0;this.last=-Infinity;
+    this.lastCounter=null;this.lastDirection=null;
+    this.onStatus('VECTOR ABS armed (independent protocol, not vendor vinyl).');
+    return true;
+  }
+  async disarm(reason='VECTOR ABS released'){
+    const was=this.enabled;this.enabled=false;this.bad=0;
+    if(was){
+      try{await this.bridge.control({action:'scratchOff',deck:this.deck});}
+      catch{/* Native session may already have exited. */}
+      this.onStatus(reason);
+    }
+    return was;
+  }
+  async process(packet){
+    if(!this.enabled||this.busy)return false;
+    if(packet?.source!=='vector-abs-v1'||!packet.locked||
+       !Number.isInteger(packet.counter)||!Number.isSafeInteger(packet.positionMs)||
+       !Number.isFinite(packet.rate)||Math.abs(packet.rate)>.01&&Math.abs(packet.rate)>2||
+       packet.quality<.77){
+      if(++this.bad>=3)await this.disarm('Invalid VECTOR-ABS timecode lock.');
+      return false;
+    }
+    const direction=packet.rate<0?-1:1;
+    if(this.lastCounter!==null){
+      const step=(packet.counter-this.lastCounter)*direction;
+      if(this.lastDirection!==direction||step<1||step>4){
+        await this.disarm('Lost VECTOR-ABS sequence/direction synchronization.');
+        return false;
+      }
+    }
+    this.bad=0;
+    const now=this.clock();
+    if(!Number.isFinite(now)||now-this.last<30)return false;
+    const adjusted=Math.round(packet.positionMs+this.offsetMs*packet.rate);
+    if(adjusted<0||adjusted>3600000){
+      await this.disarm('VECTOR-ABS position reached native media limits.');return false;
+    }
+    this.last=now;this.lastCounter=packet.counter;this.lastDirection=direction;
+    this.busy=true;
+    try{
+      await this.bridge.control({action:'absPosition',deck:this.deck,
+        positionMs:adjusted,rate:Math.round(packet.rate*1000)/1000});
+      return true;
+    }catch{
+      await this.disarm('VECTOR-ABS transport unavailable.');
+      return false;
+    }finally{this.busy=false;}
+  }
+}
