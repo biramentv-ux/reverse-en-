@@ -8,3 +8,8 @@ apps/vector-dj/native/build/
 
 # GitHub Pages generated output
 _site/
+
+# Android mobile generated WebView assets and Gradle cache/build
+apps/vector-dj/mobile/android/app/src/main/assets/www/
+apps/vector-dj/mobile/android/.gradle/
+apps/vector-dj/mobile/android/**/build/
