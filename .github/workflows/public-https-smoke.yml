@@ -1,5 +1,9 @@
 name: Public HTTPS smoke — VECTOR DJ
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-https-smoke.yml'
+      - 'docs/PUBLIC_BETA_DEPLOY_BG.md'
   push:
     branches: [main]
     paths:
