@@ -163,6 +163,25 @@ async function main(){
         return {pass:missing.length===0,missing};
       });
     });
+    await check(report,'MIDI Clock opt-in UI remains off until hardware selection and explicit Start',async()=>{
+      return devtools.evaluate(async function(){
+        const panel=document.querySelector('#midi-clock-panel');
+        const start=document.querySelector('#midi-clock-start');
+        const stop=document.querySelector('#midi-clock-stop');
+        const output=document.querySelector('#midi-clock-output');
+        const bpm=document.querySelector('#midi-clock-bpm');
+        const inbound=document.querySelector('#midi-clock-in');
+        const status=document.querySelector('#midi-clock-status');
+        const follow=document.querySelector('#midi-clock-follow');
+        const connected=!!window.navigator.requestMIDIAccess;
+        return {pass:!!panel&&!!start?.disabled&&!!stop?.disabled&&
+          !!output?.disabled&&bpm?.value==='120'&&follow?.checked===false&&
+          status?.textContent?.includes('OFF')&&
+          inbound?.textContent?.includes('listening only'),
+          panel:!!panel,connected,outputDisabled:output?.disabled,
+          clockOff:status?.textContent?.includes('OFF')};
+      });
+    });
     await check(report,'real Web Audio render and IndexedDB open',async()=>{
       return devtools.evaluate(async function(){
         const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();

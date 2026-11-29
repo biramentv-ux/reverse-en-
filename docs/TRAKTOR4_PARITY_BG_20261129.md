@@ -1,3 +1,5 @@
+> **Ново: MIDI Clock v24** — добавен е opt-in Web MIDI изход и пасивно измерване на входящ MIDI Clock. Това не представлява Ableton Link или sample-accurate hardware verification. Подробности и всички отворени лицензни/хардуерни зависимости: [TRAKTOR4_LICENSED_HARDWARE_INTEROP_BG.md](TRAKTOR4_LICENSED_HARDWARE_INTEROP_BG.md).
+
 # VECTOR DJ × Traktor Pro 4: функционална матрица (29 ноември 2026 г.)
 
 Този документ различава реализирания изходен код от удостоверената съвместимост. VECTOR е **независим продукт**, без използване на NI изходен код, оригинални комплекти семпли, лога, собственически DSP или неподкрепени претенции за официална съвместимост.
@@ -21,7 +23,7 @@
 
 ### Известни ограничения
 
-Няма лицензирани NI звукови китове, native FX Unit Pattern mode-switch, официално Pattern Player ducking, NI Traktor preset import/export, точен continuous clock sync при tempo drift, Ableton Link, MIDI Clock и hardware validation. Browser throttling и буферната латентност не позволяват гаранция за безупречна работа при всеки драйвер или скрит таб.
+Няма лицензирани NI звукови китове, native FX Unit Pattern mode-switch, официално Pattern Player ducking, NI Traktor preset import/export, точен continuous clock sync при tempo drift, Ableton Link, хардуерно проверен MIDI Clock peer sync и hardware validation. Browser throttling и буферната латентност не позволяват гаранция за безупречна работа при всеки драйвер или скрит таб.
 
 ## Матрица с приоритети
 
@@ -40,7 +42,7 @@
 | Preview Deck | **Нов независим browser Preview Deck към headphone/PFL** | физически split/dual interface, latency и UI QA |
 | Ozone Maximizer | **Добавен VECTOR Master Maximizer чрез Web Audio compressor** с Boost/Threshold/Character | НЕ е iZotope Ozone, няма true-peak oversampling |
 | DVS / CDJ HID | Липсват потвърдени хардуерни тестове | timecode, phono, интерфейси и протоколи |
-| External MIDI Clock / Ableton Link | MIDI learn + вътрешен tempo sync | протоколи и съвместимост |
+| External MIDI Clock / Ableton Link | Web MIDI Clock OUT (FA/F8×24/FC) и пасивен MIDI IN BPM монитор, но **не** е Link и няма автоматично фазово slaving | peer hardware QA, jitter, Link SDK лиценз и peer discovery |
 | Beatport и streaming | Няма лицензирана интеграция | правни/технически ограничения |
 | Windows, macOS, Linux | Electron и browser код | production installers и QA |
 | iOS/Android | PWA source | реални мобилни тестове |

@@ -43,3 +43,70 @@ test('MIDI panel reports unsupported hosts and handles corrupt saved and pasted 
   $('#midi-target').onchange();$('#midi-mode').onchange();await $('#midi-learn').onclick();
   await $('#midi-disconnect').onclick();assert.match($('#midi-feedback').textContent,/mapping is kept/);$('#close-midi').click();assert.equal($('#midi-dialog').open,false);
 });
+
+
+test('MIDI output remains off until consent, selection and Start; disconnect sends Stop',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const messages=[],out={id:'clock-physical',name:'Virtual clock peer',manufacturer:'QA',state:'connected',
+    opened:0,closed:0,cleared:0,
+    async open(){this.opened++;},async close(){this.closed++;},
+    clear(){this.cleared++;},send(data,at){messages.push({status:data[0],at});}};
+  navigator.requestMIDIAccess=async opts=>{
+    assert.equal(opts.sysex,false);
+    return {inputs:new Map(),outputs:new Map([[out.id,out]])};
+  };
+  const errors=[];
+  mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e)});
+  assert.equal($('#midi-clock-start').disabled,true);
+  assert.equal(messages.length,0);
+  await $('#midi-connect').onclick();
+  assert.equal($('#midi-clock-start').disabled,true,'explicitly choose an output');
+  $('#midi-clock-output').value=out.id;
+  $('#midi-clock-output').onchange();
+  assert.equal($('#midi-clock-start').disabled,false);
+  $('#midi-clock-bpm').value='124';
+  await $('#midi-clock-start').onclick();
+  assert.equal($('#midi-clock-start').disabled,true);
+  assert.equal($('#midi-clock-stop').disabled,false);
+  assert.equal(messages[0].status,0xfa);
+  assert.ok(messages.some(x=>x.status===0xf8));
+  $('#midi-clock-stop').onclick();
+  assert.equal($('#midi-clock-stop').disabled,true);
+  assert.equal(messages.at(-1).status,0xfc);
+  assert.ok(out.cleared>=1);
+  await $('#midi-disconnect').onclick();
+  assert.equal(out.closed,1);
+  assert.equal(errors.length,0);
+});
+
+
+test('SYNC MASTER tempo follow is optional, uses live BPM and stops if deck transport ends',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const sent=[],out={id:'out',state:'connected',name:'Clock receiver',
+    async open(){},async close(){},clear(){},send(data){sent.push(data[0]);}};
+  navigator.requestMIDIAccess=async()=>({inputs:new Map(),outputs:new Map([[out.id,out]])});
+  let masterTempo=null;const errors=[];
+  const ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e),
+    getMasterTempo:()=>masterTempo});
+  // The test explicitly disconnects while its DOM fixture is still mounted.
+  await $('#midi-connect').onclick();
+  $('#midi-clock-output').value=out.id;$('#midi-clock-output').onchange();
+  $('#midi-clock-follow').checked=true;$('#midi-clock-follow').onchange();
+  assert.equal($('#midi-clock-bpm').disabled,true);
+  await $('#midi-clock-start').onclick();
+  assert.match($('#midi-feedback').textContent,/Play a loaded SYNC MASTER/);
+  assert.equal(ui.clock.running,false);
+  masterTempo=126;
+  await $('#midi-clock-start').onclick();
+  assert.equal(ui.clock.bpm,126);
+  assert.equal(sent[0],0xfa);
+  masterTempo=130;
+  await new Promise(resolve=>setTimeout(resolve,220));
+  assert.equal(ui.clock.bpm,130);
+  masterTempo=null;
+  await new Promise(resolve=>setTimeout(resolve,220));
+  assert.equal(ui.clock.running,false);
+  assert.equal(sent.at(-1),0xfc);
+  assert.equal($('#midi-clock-stop').disabled,true);
+  await $('#midi-disconnect').onclick();
+});
