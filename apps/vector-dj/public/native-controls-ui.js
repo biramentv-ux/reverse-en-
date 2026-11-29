@@ -15,6 +15,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
   status.setAttribute('role','status');
   const actions=document.createElement('div');actions.className='native-transport-actions';
   const buttons=[];
+  const gains=[];
   for(let i=0;i<4;i++){
     const button=document.createElement('button');button.type='button';button.disabled=true;
     button.className='native-deck-toggle';button.dataset.deck=String(i);
@@ -26,7 +27,18 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
         update(response);
       }catch(error){status.textContent='Native command failed: '+(error?.message||'device unavailable');}
     };
-    actions.append(button);buttons.push(button);
+    const gain=document.createElement('input');
+    gain.type='range';gain.className='native-deck-gain';
+    gain.dataset.deck=String(i);
+    gain.min='0';gain.max='2';gain.step='0.05';gain.value='1';gain.disabled=true;
+    gain.setAttribute('aria-label','Native deck '+String.fromCharCode(65+i)+' gain');
+    gain.onchange=async()=>{
+      try{await bridge.control({action:'gain',deck:i,value:Number(gain.value)});}
+      catch(error){status.textContent='Gain failed: '+(error?.message||'device unavailable');}
+    };
+    const wrapper=document.createElement('label');
+    wrapper.textContent=String.fromCharCode(65+i)+' gain ';wrapper.append(gain);
+    actions.append(button,wrapper);buttons.push(button);gains.push(gain);
   }
   const fade=document.createElement('input');
   fade.type='range';fade.className='native-crossfade';fade.min='-1';fade.max='1';fade.step='0.05';fade.value='0';
@@ -36,7 +48,18 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
     catch(error){status.textContent='Crossfader failed: '+(error?.message||'device unavailable');}
   };
   const fadeLabel=document.createElement('label');fadeLabel.textContent='Native crossfader ';fadeLabel.append(fade);
-  section.append(title,hint,status,actions,fadeLabel);
+  const master=document.createElement('input');
+  master.type='range';master.className='native-master-gain';
+  master.min='0';master.max='2';master.step='0.05';master.value='0.55';master.disabled=true;
+  master.setAttribute('aria-label','Native master gain');
+  master.onchange=async()=>{
+    try{await bridge.control({action:'master',value:Number(master.value)});}
+    catch(error){status.textContent='Master failed: '+(error?.message||'device unavailable');}
+  };
+  const masterLabel=document.createElement('label');
+  masterLabel.textContent='Native master ';masterLabel.append(master);
+
+  section.append(title,hint,status,actions,fadeLabel,masterLabel);
   document.querySelector('header')?.after(section);
   if(!section.isConnected)document.body.prepend(section);
   let last={available:false,running:false,deckCount:0,playing:[]};
@@ -50,10 +73,12 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
       'Native engine available · start from File menu';
     for(let i=0;i<4;i++){
       buttons[i].disabled=!last.running||i>=last.deckCount;
+      gains[i].disabled=!last.running||i>=last.deckCount;
       buttons[i].textContent='Deck '+String.fromCharCode(65+i)+' · '+
         (!last.running||i>=last.deckCount?'unavailable':last.playing[i]?'Pause':'Play');
     }
     fade.disabled=!last.running;
+    master.disabled=!last.running;
   };
   const unsubscribe=bridge.subscribe?.(update)||(()=>{});
   Promise.resolve().then(()=>bridge.snapshot()).then(update).catch(error=>{
