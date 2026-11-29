@@ -44,12 +44,12 @@ test('BPM, musical key and loadable-only collection filters update when rows are
 test('Malformed preferences and unavailable storage are safely ignored',async t=>{
   const {document}=await domFixture(t,shell);
   localStorage.setItem(STORAGE_KEY,'{"skin":"<script>","mode":"raw","layout":"missing"}');
-  assert.deepEqual(readWorkspacePreferences(localStorage),{skin:'orbit',mode:'performance',layout:'four'});
+  assert.deepEqual(readWorkspacePreferences(localStorage),{skin:'traktor',mode:'performance',layout:'four'});
   const broken={getItem(){throw Error('denied')},setItem(){throw Error('denied')}};
   const ui=mountDjWorkspace({document,storage:broken});
-  assert.equal(ui.getPreferences().skin,'orbit');
+  assert.equal(ui.getPreferences().skin,'traktor');
   assert.throws(()=>ui.set('skin','unknown'),RangeError);
-  assert.equal(document.body.dataset.djSkin,'orbit');
+  assert.equal(document.body.dataset.djSkin,'traktor');
   ui.destroy();
 });
 test('Production page and strict offline manifest include workspace JS and CSS',async()=>{
@@ -64,5 +64,5 @@ test('Production page and strict offline manifest include workspace JS and CSS',
     assert.ok(page.includes(name));
   }
   assert.equal(new Set(manifest).size,manifest.length);
-  assert.match(worker,/vector-studio-shell-v35/);
+  assert.match(worker,/vector-studio-shell-v36/);
 });

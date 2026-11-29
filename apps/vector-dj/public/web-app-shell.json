@@ -122,6 +122,8 @@
     "traktor-fx-web.js",
     "traktor-mapping-packs.js",
     "traktor-mapping-ui.js",
+    "traktor-reference.css",
+    "traktor-reference.js",
     "traktor4-advanced.css",
     "vector.css",
     "vendor/soundtouch-2.1.1/orbit-pitch-processor.js",
