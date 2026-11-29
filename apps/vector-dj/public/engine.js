@@ -3,6 +3,7 @@ import { beatLoop, syncPlan, trackGrid } from './beatgrid.js';
 import { planTempoFollow, planFourDeckAlignment } from './sync-schedule.js';
 import {registerPitch,paddedPitchBuffer,pitchNode,pitchLatency,PITCH_PREROLL,PITCH_PREFIX} from './pitch.js';
 import {DeckEffects,echoSeconds} from './effects.js';
+import {BrowserFxRack} from './traktor-fx-web.js';
 import {Sampler} from './sampler.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
@@ -192,8 +193,11 @@ export class Deck {
     this.cueSend = c.createGain(); this.cueSend.gain.value = 0; this.cueEnabled = false;
     this.blend = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 256;
     this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.filter);
-    this.fx=new DeckEffects(c);this.filter.connect(this.fx.input);this.fx.output.connect(this.level);this.level.connect(this.meter);this.meter.connect(this.blend);this.blend.connect(engine.master);
-    this.fx.output.connect(this.cueSend); this.cueSend.connect(engine.cueBus);
+    this.fx=new DeckEffects(c);this.traktorFx=new BrowserFxRack(c);
+    this.filter.connect(this.fx.input);this.fx.output.connect(this.traktorFx.input);
+    this.traktorFx.output.connect(this.level);
+    this.level.connect(this.meter);this.meter.connect(this.blend);this.blend.connect(engine.master);
+    this.traktorFx.output.connect(this.cueSend); this.cueSend.connect(engine.cueBus);
   }
   setCue(enabled) { this.cueEnabled = !!enabled; this.cueSend.gain.setTargetAtTime(enabled ? 1 : 0, this.ctx.currentTime, .015); }
   stateAt(when){for(let i=this.timeline.length-1;i>=0;i--)if(this.timeline[i].at<=when)return this.timeline[i];return this.timeline[0];}
@@ -202,8 +206,8 @@ export class Deck {
   positionAtTime(when) { const state=this.stateAt(when);return this.buffer ? positionAt(state.offset,state.playing?when-state.at:0,state.rate,this.buffer.duration,state.loop) : 0; }
   position() { return this.positionAtTime(this.ctx.currentTime); }
   load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer; this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
-  setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();}
-  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);}
+  setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();this.traktorFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));}
+  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));this.traktorFx.setTempo(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);}
   async setKeyLock(enabled){
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(enabled)await registerPitch(this.ctx);
