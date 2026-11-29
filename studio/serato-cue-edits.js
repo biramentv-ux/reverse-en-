@@ -17,7 +17,11 @@ export function validateCueEdit(edit){
     if(!event||!finite(event.at,0,MAX_SECONDS)||!finite(event.target,0,36000)||
       event.at<last||event.at>edit.length)throw Error('Invalid Cue Edit timeline');
     last=event.at;
-    return {at:event.at,target:event.target};
+    const loop=event.loop??null;
+    if(loop!==null&&(!finite(loop.start,0,36000)||!finite(loop.end,0,36000)||
+      loop.end-loop.start<.001))throw Error('Invalid Cue Edit Hot Loop region');
+    return {at:event.at,target:event.target,
+      loop:loop?{start:loop.start,end:loop.end}:null};
   });
   if(events[0].at!==0)throw Error('Cue Edit must start with a cue event at time zero');
   return {id:edit.id,name:edit.name,length:edit.length,loop:edit.loop,events};
@@ -107,15 +111,18 @@ export class CueEditAutomation{
     this.playback=null;this.recording={trackId:track.id,startAt:null,events:[]};
     this.draft=null;return true;
   }
-  captureCue(target){
+  captureCue(target,loop=null){
     const rec=this.recording,deck=this.getDeck(),track=this.getTrack();
     if(!rec||track?.id!==rec.trackId||!deck?.playing)return false;
     if(!finite(target,0,deck.buffer.duration-.005))return false;
+    if(loop&&(!finite(loop.start,0,deck.buffer.duration)||
+      !finite(loop.end,0,deck.buffer.duration)||loop.end-loop.start<.001))
+      throw Error('Cue Edit cannot capture an invalid Hot Loop');
     if(rec.events.length>=MAX_EVENTS)throw Error('Cue Edit is limited to 128 actions');
     const at=rec.startAt===null?0:Math.max(0,deck.ctx.currentTime-rec.startAt);
     if(at>MAX_SECONDS)throw Error('Cue Edit recording exceeds 10 minutes');
     if(rec.startAt===null)rec.startAt=deck.ctx.currentTime;
-    rec.events.push({at,target});
+    rec.events.push({at,target,loop:loop?{start:loop.start,end:loop.end}:null});
     return true;
   }
   stopRecord({snap=false}={}){
@@ -137,16 +144,29 @@ export class CueEditAutomation{
     const value=this.store.save(trackId,{id,name,length,loop,events});
     this.draft=null;return value;
   }
+  applyCue(deck,event){
+    if(event.loop){
+      if(event.loop.end>deck.buffer.duration||
+         !deck.setLoopRegion(event.loop,{restart:true}))
+        throw Error('Recorded Hot Loop no longer fits the loaded track');
+      if(Math.abs(event.target-event.loop.start)>.001)deck.seek(event.target);
+    }else{
+      // A plain cue recorded without a loop should not inherit an unrelated
+      // loop that happened to be active when the automation started.
+      if(deck.loop)deck.setLoopRegion(null);
+      deck.seek(event.target);
+    }
+  }
   start(id){
     const track=this.getTrack(),deck=this.getDeck();
     if(!track?.id||!deck?.buffer)throw Error('Load the source track before starting Cue Edit');
     const edit=this.store.list(track.id).find(e=>e.id===id);
     if(!edit)throw Error('Saved Cue Edit not found for this track');
-    if(edit.events.some(x=>x.target>=deck.buffer.duration-.005))
+    if(edit.events.some(x=>x.target>=deck.buffer.duration-.005||x.loop?.end>deck.buffer.duration))
       throw Error('Cue Edit contains a position outside the loaded audio');
     this.recording=null;this.playback=null;
     const now=deck.ctx.currentTime;
-    deck.seek(edit.events[0].target);
+    this.applyCue(deck,edit.events[0]);
     if(!deck.playing)deck.play();
     this.playback={trackId:track.id,edit,startedAt:now,next:1};
     return edit;
@@ -173,7 +193,7 @@ export class CueEditAutomation{
     while(playing.next<playing.edit.events.length&&
       playing.edit.events[playing.next].at<=elapsed+.001&&actions<MAX_EVENTS){
       const cue=playing.edit.events[playing.next++];
-      deck.seek(cue.target);
+      this.applyCue(deck,cue);
       actions++;
     }
     return actions>0;
