@@ -1,11 +1,13 @@
 import {validateCatalog,CRATE_KEY} from './crate-store.js';
 import {validateSession,SESSION_KEY} from './session-recovery.js';
+import {GLOBAL_FX_STORAGE_KEY,parseGlobalFxPreset} from './global-fx-matrix.js';
 
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const MAGIC=encoder.encode('VDJAR01\n');
 const CHUNK=1024*1024,MAX_AUDIO=256*1024*1024,MAX_TOTAL=8*1024*1024*1024,MAX_MANIFEST=16*1024*1024;
 export const BACKUP_KEYS=Object.freeze([
-  CRATE_KEY,SESSION_KEY,SESSION_KEY+':backup','vector-midi-mapping','vector-sampler-state'
+  CRATE_KEY,SESSION_KEY,SESSION_KEY+':backup','vector-midi-mapping','vector-sampler-state',
+  GLOBAL_FX_STORAGE_KEY
 ]);
 const isBlob=value=>value&&typeof value.size==='number'&&
   typeof value.slice==='function'&&typeof value.arrayBuffer==='function';
@@ -33,6 +35,8 @@ function validateSettings(value){
     if(key===CRATE_KEY)validateCatalog(parsed);
     if((key===SESSION_KEY||key===SESSION_KEY+':backup')&&!validateSession(parsed))
       bad('invalid session snapshot');
+    if(key===GLOBAL_FX_STORAGE_KEY)
+      try{parseGlobalFxPreset(raw);}catch{bad('invalid global FX routing preset');}
   }
   return Object.fromEntries(BACKUP_KEYS.map(key=>[key,value[key]??null]));
 }
