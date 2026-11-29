@@ -1,0 +1,147 @@
+import {learnedLedProfile,validateLedProfile,MidiLedFeedback,
+  NativeInstrumentsHidProbe} from './controller-hardware.js';
+
+export function mountControllerHardware({document,router,connection,clock,onError=()=>{}}){
+  if(!document?.createElement||!router||!connection)throw Error('Hardware panel requires MIDI controls');
+  const anchor=document.querySelector('#traktor-preset-library');
+  if(!anchor)throw Error('Traktor profile library must mount before hardware tools');
+  const root=document.createElement('details');
+  root.id='vector-hardware-tools';
+  root.className='traktor-preset-library';
+  root.innerHTML='<summary>HARDWARE LAB · LED FEEDBACK + READ-ONLY HID</summary>'+
+    '<p>LED outputs are OFF by default. Only send MIDI Note/CC after choosing a physical output and reviewing the message map. An input mapping does not prove the device accepts the same output address.</p>'+
+    '<label for="vector-led-output">MIDI LED output port<select id="vector-led-output" aria-label="LED MIDI output"><option value="">No output selected</option></select></label>'+
+    '<button id="vector-led-derive" type="button">Generate candidate LED routes from learned buttons</button>'+
+    '<label for="vector-led-map">Review/edit LED JSON before enabling<textarea id="vector-led-map" rows="7" spellcheck="false" placeholder="Generate from MIDI Learn, or paste a validated vector-midi-led-v1 JSON profile"></textarea></label>'+
+    '<div class="traktor-pack-actions">'+
+      '<button id="vector-led-enable" type="button">Enable LED feedback (confirm)</button>'+
+      '<button id="vector-led-disable" type="button" disabled>Disable and darken active LEDs</button>'+
+      '<button id="vector-led-export" type="button">Export LED map JSON</button>'+
+    '</div>'+
+    '<p id="vector-led-status" role="status" aria-live="polite">LED output disabled. No MIDI Note/CC messages sent.</p>'+
+    '<details class="midi-clock-panel"><summary>Native Instruments USB HID · read-only diagnostics</summary>'+
+      '<p>Explicit USB permission is required. Only NI vendor ID 0x17CC can be selected. Diagnostic capture reads up to 128 input reports (maximum 64 bytes each). No HID output reports, firmware commands, decoder or audio transfer.</p>'+
+      '<div class="traktor-pack-actions">'+
+        '<button id="vector-hid-open" type="button">Choose NI HID device</button>'+
+        '<button id="vector-hid-close" type="button" disabled>Stop HID capture</button>'+
+        '<button id="vector-hid-export" type="button" disabled>Export local HID diagnostic JSON</button>'+
+      '</div>'+
+      '<p id="vector-hid-status" role="status" aria-live="polite">HID disconnected. No device permissions requested.</p>'+
+      '<output id="vector-hid-last" aria-label="Last sampled HID report">No input reports captured.</output>'+
+    '</details>';
+  anchor.after(root);
+  const $=selector=>root.querySelector(selector);
+  const status=msg=>{$('#vector-led-status').textContent=msg;};
+  const hidStatus=msg=>{$('#vector-hid-status').textContent=msg;};
+  const feedback=new MidiLedFeedback({document,onError});
+  const probe=new NativeInstrumentsHidProbe({
+    hid:document.defaultView?.navigator?.hid||globalThis.navigator?.hid,
+    onRecord:(record,count)=>{
+      $('#vector-hid-last').textContent='Report '+count+' · ID '+record.reportId+
+        ' · '+record.bytes.map(x=>x.toString(16).padStart(2,'0')).join(' ');
+      hidStatus('Read-only HID capture · '+count+' / 128 reports sampled. No commands transmitted.');
+    }
+  });
+  let ledObjectUrl=null,hidObjectUrl=null;
+  function download(text,name,kind){
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download=name;
+    document.body.append(a);a.click();a.remove();
+    if(kind==='hid'){if(hidObjectUrl)URL.revokeObjectURL(hidObjectUrl);hidObjectUrl=url;}
+    else{if(ledObjectUrl)URL.revokeObjectURL(ledObjectUrl);ledObjectUrl=url;}
+  }
+  function outputs(){
+    const list=connection.access?.outputs;
+    return list?.values?[...list.values()].filter(x=>x.state==='connected'):[];
+  }
+  function refresh(){
+    const select=$('#vector-led-output'),was=select.value,ports=outputs();
+    select.replaceChildren();
+    const placeholder=document.createElement('option');
+    placeholder.value='';placeholder.textContent='Select an output deliberately';select.append(placeholder);
+    for(const port of ports){
+      const opt=document.createElement('option');
+      opt.value=port.id;opt.textContent=[port.manufacturer,port.name].filter(Boolean).join(' · ')||port.id;
+      select.append(opt);
+    }
+    if(ports.some(x=>x.id===was))select.value=was;
+    select.disabled=!ports.length||feedback.active;
+    if(feedback.active && (!connection.access||!ports.some(x=>x.id===feedback.outputId))){
+      feedback.stop({darken:false}).catch(onError);
+      status('LED output lost/disconnected; feedback disabled.');
+    }
+    $('#vector-led-enable').disabled=feedback.active||!ports.length;
+    $('#vector-led-disable').disabled=!feedback.active;
+    $('#vector-led-derive').disabled=!connection.port||!router.mappings.length||feedback.active;
+  }
+  $('#vector-led-derive').addEventListener('click',()=>{
+    try{
+      if(!connection.port)throw Error('Choose your physical MIDI input first');
+      $('#vector-led-map').value=learnedLedProfile(router.mappings,connection.port.id);
+      const json=JSON.parse($('#vector-led-map').value);
+      status(json.routes.length+' candidate LED routes prepared. Review all output notes/CC against the controller specification. No MIDI was sent.');
+    }catch(error){status(error.message);onError(error);}
+  });
+  $('#vector-led-enable').addEventListener('click',async()=>{
+    try{
+      if(!connection.access||!connection.port)throw Error('Connect and select a physical MIDI input first');
+      const id=$('#vector-led-output').value,port=connection.access.outputs?.get(id);
+      if(!id||!port||port.state!=='connected')throw Error('Choose an available MIDI output first');
+      if(clock?.running&&clock.port?.id===id)throw Error('Stop MIDI Clock before using this output for LED feedback');
+      const routes=validateLedProfile($('#vector-led-map').value);
+      if(typeof document.defaultView?.confirm!=='function'||
+         !document.defaultView.confirm('Send '+routes.length+' LED Note/CC routes to "'+
+           (port.name||id)+'"? Outputs may trigger synths or other controls. This is not an NI factory map. Continue?'))
+        return;
+      await feedback.start(port,routes);
+      status('LED feedback ACTIVE · '+routes.length+' routes · output '+(port.name||id)+'. MIDI notes/CC only; no SysEx.');
+      refresh();
+    }catch(error){status(error.message);onError(error);}
+  });
+  $('#vector-led-disable').addEventListener('click',async()=>{
+    try{await feedback.stop();status('LED feedback disabled. Previously lit mapped LEDs sent OFF.');refresh();}
+    catch(error){status(error.message);onError(error);}
+  });
+  $('#vector-led-export').addEventListener('click',()=>{
+    try{
+      validateLedProfile($('#vector-led-map').value);
+      download($('#vector-led-map').value,'vector-led-feedback.json','led');
+      status('LED output profile exported. Hardware acceptance is not implied.');
+    }catch(error){status(error.message);onError(error);}
+  });
+  $('#vector-hid-open').addEventListener('click',async()=>{
+    try{
+      if(!globalThis.isSecureContext)throw Error('WebHID requires HTTPS or localhost');
+      const details=await probe.connect();
+      if(details){
+        hidStatus('Connected read-only: '+details.productName+' · '+
+          details.vendorId.toString(16)+':'+details.productId.toString(16));
+        $('#vector-hid-open').disabled=true;$('#vector-hid-close').disabled=false;
+        $('#vector-hid-export').disabled=false;
+      }else hidStatus('No HID device selected.');
+    }catch(error){hidStatus(error.message);onError(error);}
+  });
+  $('#vector-hid-close').addEventListener('click',async()=>{
+    try{await probe.disconnect();$('#vector-hid-open').disabled=false;
+      $('#vector-hid-close').disabled=true;
+      hidStatus('HID disconnected; captured reports remain in memory until this page closes.');
+    }catch(error){hidStatus(error.message);onError(error);}
+  });
+  $('#vector-hid-export').addEventListener('click',()=>{
+    try{download(probe.exportText(),'vector-ni-hid-capture.json','hid');
+      hidStatus('Local diagnostic JSON downloaded. No automatic uploads or vendor commands.');}
+    catch(error){hidStatus(error.message);onError(error);}
+  });
+  refresh();
+  return {
+    refresh,
+    get outputId(){return feedback.outputId;},
+    stop:async()=>{await feedback.stop();refresh();},
+    async close(){
+      await feedback.stop();await probe.disconnect();
+      if(ledObjectUrl)URL.revokeObjectURL(ledObjectUrl);
+      if(hidObjectUrl)URL.revokeObjectURL(hidObjectUrl);
+    },
+    probe,feedback
+  };
+}

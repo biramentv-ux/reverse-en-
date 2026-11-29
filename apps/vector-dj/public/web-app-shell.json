@@ -9,6 +9,8 @@
     "audio-outputs.js",
     "audio-settings.css",
     "beatgrid.js",
+    "controller-hardware-ui.js",
+    "controller-hardware.js",
     "crate-store.js",
     "crates-ui.js",
     "crates.css",
