@@ -27,9 +27,9 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
   anchor.after(panel);
   const $=s=>panel.querySelector(s),status=msg=>{$('.flip-status').textContent=String(msg);};
   let previousTrackId=null;
-  function refresh(){
+  function refresh(preferredId=null){
     const track=getTrack(),id=track?.id||null;
-    const select=$('.flip-select'),before=select.value;
+    const select=$('.flip-select'),before=preferredId||select.value;
     if(previousTrackId!==id){automation.reset();previousTrackId=id;}
     const edits=id?collection.list(id):[];
     select.replaceChildren();
@@ -50,11 +50,11 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
     $('.flip-save').disabled=!id||(!automation.draft&&!chosen);
     return edits.length;
   }
-  function captureCue(track,cueIndex){
+  function captureCue(track,cueIndex,activeLoop=null){
     if(!track||track.id!==getTrack()?.id)return false;
     const at=track.cues?.[cueIndex];
     try{
-      const ok=automation.captureCue(at);
+      const ok=automation.captureCue(at,activeLoop);
       if(ok)status('Recorded cue action '+automation.recording.events.length+
         ' at '+automation.recording.events.at(-1).at.toFixed(2)+'s.');
       return ok;
@@ -98,7 +98,9 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
         saved=automation.save({id,name,loop});
       }else if(selected)saved=collection.save(track.id,{...selected,name,loop});
       else throw Error('Record at least one Hot Cue before saving');
-      refresh();$('.flip-select').value=saved.id;
+      // Select first, then populate NAME/LOOP from the newly saved item.
+      // Otherwise the previous selection can overwrite it on the next Save.
+      refresh(saved.id);
       status('Saved '+saved.name+' locally. Source audio and Serato metadata were not changed.');
     }catch(error){status(error.message);onError(error);}
   };
