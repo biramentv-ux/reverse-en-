@@ -49,9 +49,14 @@ export class RekordboxInspiredFx {
     if(!ctx?.createGain||!ctx?.createBiquadFilter)throw Error('A real Web Audio context is required');
     this.ctx=ctx;this.input=ctx.createGain();this.output=ctx.createGain();
     this.colorFilter=ctx.createBiquadFilter();this.colorFilter.type='lowpass';this.colorFilter.frequency.value=20000;
+    // Genuine neutral center bypass: never force a 20 Hz high-pass on a dry mix.
+    this.colorBypass=ctx.createGain();this.colorBypass.gain.value=1;
+    this.colorFilterPass=ctx.createGain();this.colorFilterPass.gain.value=0;
     this.color=new BrowserFxProcessor(ctx,{type:'mixer'});
     this.beat=new BrowserFxProcessor(ctx);this.beatFx2=new BrowserFxProcessor(ctx);this.pad=new BrowserFxProcessor(ctx);
-    this.input.connect(this.colorFilter);this.colorFilter.connect(this.color.input);
+    this.input.connect(this.colorFilter);this.input.connect(this.colorBypass);
+    this.colorFilter.connect(this.colorFilterPass);
+    this.colorFilterPass.connect(this.color.input);this.colorBypass.connect(this.color.input);
     this.color.output.connect(this.beat.input);this.beat.output.connect(this.beatFx2.input);
     this.beatFx2.output.connect(this.pad.input);
     this.pad.output.connect(this.output);
@@ -86,6 +91,9 @@ export class RekordboxInspiredFx {
     finite(position,-1,1,'COLOR knob');
     this.colorName=name;this.colorPosition=position;
     const amount=Math.abs(position);
+    const filterEnabled=name==='FILTER'&&amount>.002;
+    setAudio(this.colorBypass.gain,filterEnabled?0:1,this.ctx);
+    setAudio(this.colorFilterPass.gain,filterEnabled?1:0,this.ctx);
     if(name==='FILTER'){
       this.color.setEnabled(false);
       this.colorFilter.type=position<0?'lowpass':'highpass';
@@ -137,5 +145,6 @@ export class RekordboxInspiredFx {
     this.releasePad();
     for(const processor of [this.color,this.beat,this.beatFx2,this.pad])processor.dispose();
     this.input.disconnect();this.output.disconnect();this.colorFilter.disconnect();
+    this.colorBypass.disconnect();this.colorFilterPass.disconnect();
   }
 }

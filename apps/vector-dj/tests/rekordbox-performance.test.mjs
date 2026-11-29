@@ -17,7 +17,8 @@ test('Independent Beat FX is connected to real Web Audio nodes, validates amount
   const ctx=new SchedulingContext(),fx=new RekordboxInspiredFx(ctx);
   assert.equal(fx.input.connections[0][0],fx.colorFilter);
   assert.equal(fx.color.output.connections[0][0],fx.beat.input);
-  assert.equal(fx.beat.output.connections[0][0],fx.pad.input);
+  assert.equal(fx.beat.output.connections[0][0],fx.beatFx2.input);
+  assert.equal(fx.beatFx2.output.connections[0][0],fx.pad.input);
   assert.equal(fx.pad.output.connections[0][0],fx.output);
   fx.setTempo(126);
   const settings=fx.setBeat({name:'ECHO',beats:1,wet:.75,enabled:true});
