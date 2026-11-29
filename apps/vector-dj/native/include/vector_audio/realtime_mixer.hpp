@@ -25,6 +25,16 @@ public:
   std::size_t enqueue(std::size_t deck,const StereoFrame* data,std::size_t frames) noexcept {
     return deck<decks?queue_[deck].write(data,frames):0;
   }
+  // Safe producer/consumer rendezvous: the worker disables the deck, asks
+  // the audio consumer to discard the old FIFO, and waits for an ack.
+  // Never reset producer/consumer indices on the wrong thread.
+  [[nodiscard]] std::uint64_t request_flush(std::size_t deck){
+    check(deck);
+    return flush_request_[deck].fetch_add(1,std::memory_order_acq_rel)+1;
+  }
+  [[nodiscard]] bool flush_complete(std::size_t deck,std::uint64_t token)const noexcept{
+    return deck<decks&&flush_ack_[deck].load(std::memory_order_acquire)>=token;
+  }
   void set_enabled(std::size_t deck,bool active){check(deck);enabled_[deck].store(active,std::memory_order_release);}
   void set_pfl(std::size_t deck,bool value){check(deck);pfl_[deck].store(value,std::memory_order_release);}
   void set_gain(std::size_t deck,float level){
@@ -62,6 +72,12 @@ public:
     const float right=std::sin((f+1.0f)*pi*0.25f);
     const float masterGain=master_gain_.load(std::memory_order_acquire);
     for(std::size_t d=0;d<decks;++d){
+      const auto token=flush_request_[d].load(std::memory_order_acquire);
+      if(token!=flush_ack_[d].load(std::memory_order_relaxed)){
+        queue_[d].discard_pending();
+        filter_state_[d]={};
+        flush_ack_[d].store(token,std::memory_order_release);
+      }
       if(!enabled_[d].load(std::memory_order_acquire))continue;
       queue_[d].read(scratch_.data(),frames);
       const float level=gains_[d].load(std::memory_order_acquire);
@@ -101,6 +117,7 @@ private:
   const std::uint32_t sample_rate_;
   std::array<SpscStereoRing<fifo_frames>,decks> queue_{};
   std::array<std::atomic<float>,decks> gains_{},filter_hz_{};
+  std::array<std::atomic<std::uint64_t>,decks> flush_request_{},flush_ack_{};
   std::array<std::atomic<bool>,decks> enabled_{},pfl_{};
   std::atomic<float> crossfader_{0.0f},master_gain_{1.0f};
   std::atomic<std::uint64_t> clipped_frames_{0},rendered_{0};
