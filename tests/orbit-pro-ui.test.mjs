@@ -23,7 +23,7 @@ test('ORBIT Pro is an actual CSS/DOM skin integrated with existing four-deck tra
   const css=await read('orbit-pro.css');
   assert.match(index,/href="orbit-pro\.css"/);
   assert.match(index,/src="orbit-pro\.js"/);
-  assert.match(workspace,/skin:'orbit'/);
+  assert.match(workspace,/skin:'traktor'/,'new profiles use the user reference layout');
   assert.match(workspace,/<option value="orbit">ORBIT Pro/);
   assert.match(skin,/querySelector\('#deck-'\+id\+' \.seek'\)/);
   assert.match(skin,/dispatchEvent\(new win\.Event\('input'/);
@@ -37,11 +37,11 @@ test('ORBIT Pro is an actual CSS/DOM skin integrated with existing four-deck tra
 });
 test('ORBIT files are in the strict offline allowlist with an updated worker revision',async()=>{
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,129);
+  assert.equal(shell.files.length,131);
   for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(shell.files.includes(name));
   assert.equal(shell.files.includes('service-worker.js'),false);
   const worker=await read('service-worker.js');
-  assert.match(worker,/vector-studio-shell-v35/);
+  assert.match(worker,/vector-studio-shell-v36/);
   for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(worker.includes('"'+name+'"'));
 });
 

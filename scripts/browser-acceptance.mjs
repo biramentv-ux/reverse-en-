@@ -115,7 +115,7 @@ async function connectChrome(port){
 async function check(report,name,job,{optional=false}={}){
   try{
     const value=await job();
-    if(value===false||value?.pass===false)throw Error(value?.detail||'Assertion failed');
+    if(value===false||value?.pass===false)throw Error(value?.detail||('Assertion failed: '+JSON.stringify(value).slice(0,900)));
     report.checks.push({name,status:'PASS',data:value===true?undefined:value});
     console.log('[PASS]',name);
   }catch(error){
@@ -334,7 +334,7 @@ async function main(){
         const originalMode=document.body.dataset.djMode;
         skin.value=savedSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
         const restored=skin.value===savedSkin&&document.body.dataset.traktorDetail===originalDetail&&
-          getComputedStyle(cockpit).display==='none'&&document.body.dataset.djMode===originalMode;
+          getComputedStyle(cockpit).display===(savedSkin==='traktor'?'grid':'none')&&document.body.dataset.djMode===originalMode;
         return {pass:active&&arrangement&&libraryDocked&&wired&&hidden&&visible&&fxLinked&&masterMirror&&restored,
           active,arrangement,libraryDocked,wired,hidden,visible,fxLinked,masterMirror,restored,
           mixerWidth:Math.round(rectM.width),deckWidth:Math.round(rectA.width),savedFx};
@@ -373,8 +373,12 @@ async function main(){
     });
     await check(report,'ORBIT Pro visual skin uses four real decks and live seek/FX controls',async()=>{
       return devtools.evaluate(async function(){
-        if(document.body.dataset.djSkin!=='orbit')
-          return {pass:false,reason:'New ORBIT Pro skin did not become the default'};
+        const skin=document.querySelector('#dj-skin');
+         if(!skin)return {pass:false,reason:'Missing style switcher'};
+         skin.value='orbit';skin.dispatchEvent(new Event('change',{bubbles:true}));
+         await new Promise(resolve=>setTimeout(resolve,90));
+         if(document.body.dataset.djSkin!=='orbit')
+           return {pass:false,reason:'ORBIT alternative skin cannot be activated'};
         const overview=document.querySelector('#orbit-overview');
         const lanes=overview?.querySelectorAll('.orbit-lane');
         const fx=document.querySelector('#global-fx-units');
