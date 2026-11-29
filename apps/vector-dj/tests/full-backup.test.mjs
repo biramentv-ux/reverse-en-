@@ -68,7 +68,7 @@ test('Complete archive roundtrip keeps original audio bytes, metadata, playlists
   assert.deepEqual(new Uint8Array(await row.blob.arrayBuffer()),originalAudio);
   assert.deepEqual(row.peaks,[.1,.3,-.5].map(n=>Math.fround(n)));
   assert.deepEqual(newStore.snapshot(),oldStore.snapshot());
-  assert.equal(BACKUP_KEYS.length,6);
+  assert.equal(BACKUP_KEYS.length,8);
   assert.deepEqual(JSON.parse(newStore.getItem(GLOBAL_FX_STORAGE_KEY)).units[0].decks,
     [true,false,true,false]);
 });

@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {domFixture,tick} from './helpers/dom.mjs';
+import {SchedulingContext} from './helpers/audio-context.mjs';
+import {AudioEngine} from '../public/engine.js';
+import {mountScratchBanks} from '../public/serato-scratch-banks-ui.js';
+import {mountCueEdits} from '../public/serato-cue-edits-ui.js';
+function makeEngine(){const e=new AudioEngine();e.buildGraph(new SchedulingContext());return e;}
+test('Scratch Banks UI assigns sample, loads A at selected cue, repeats, and restores last deck position',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const engine=makeEngine();
+  const original={id:'original',title:'Original mix',artist:'DJ',duration:8,cues:[1],seed:1};
+  const scratch={id:'scratch',title:'Scratch phrase',artist:'DJ',duration:8,cues:[1.5],seed:2};
+  const current=[original,null,null,null],tracks=[original,scratch];
+  engine.decks[0].load(engine.ctx.createBuffer(1,48000*8,48000));
+  engine.decks[0].seek(.8);
+  let loads=0;
+  const ui=mountScratchBanks({document,getTracks:()=>tracks,
+    getDeckTrack:index=>current[index],getDeck:index=>engine.decks[index],
+    loadTrack:async(track,index)=>{
+      if(engine.decks[index].playing)return false;
+      engine.decks[index].load(engine.ctx.createBuffer(1,48000*8,48000));
+      current[index]=track;loads++;return true;
+    }});
+  assert.equal(document.querySelectorAll('.scratch-pad').length,16);
+  $('#scratch-track').value='scratch';
+  $('#scratch-start').value='0';
+  $('#scratch-repeat').checked=true;
+  $('#scratch-assign').click();
+  assert.equal(ui.store.get(0,0).cueIndex,0);
+  $('.scratch-pad[data-deck="0"][data-pad="0"]').click();
+  await tick();await tick();await tick();
+  assert.equal(loads,1);
+  assert.equal(current[0].id,'scratch');
+  assert.ok(Math.abs(engine.decks[0].position()-1.5)<.001);
+  assert.deepEqual(ui.session.restore(0),{trackId:'original',position:.8});
+  const deck=engine.decks[0];deck.play();
+  const ended=deck.source;engine.ctx.currentTime=1;
+  ended.onended();
+  assert.equal(deck.playing,false);
+  assert.equal(ui.onDeckEnded(0),true);
+  assert.equal(deck.playing,true);
+  assert.ok(Math.abs(deck.position()-1.5)<.01);
+  $('.scratch-pad[data-deck="0"][data-pad="0"]').click();
+  await tick();assert.equal(loads,1,'Playing deck cannot be overwritten by a scratch pad');
+  deck.pause();
+  $('.scratch-restore[data-deck="0"]').click();
+  await tick();await tick();await tick();
+  assert.equal(current[0].id,'original');
+  assert.ok(Math.abs(deck.position()-.8)<.01);
+  assert.equal(ui.session.restore(0),null);
+  ui.destroy();
+});
+test('Scratch Banks UI rejects missing source/cue without stopping an existing deck',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const engine=makeEngine(),missing={id:'xml',title:'XML only',duration:8,cues:[]};
+  let loads=0;
+  const ui=mountScratchBanks({document,getTracks:()=>[missing],
+    getDeckTrack:()=>null,getDeck:i=>engine.decks[i],
+    loadTrack:async()=>{loads++;return true;}});
+  assert.equal($('#scratch-assign').disabled,true);
+  const state=ui.store.snapshot();
+  state.banks[0][0]={trackId:'xml',cueIndex:-1,keyLock:false,repeat:false};
+  $('#scratch-json').value=JSON.stringify(state);
+  $('#scratch-import').click();
+  $('.scratch-pad[data-deck="0"][data-pad="0"]').click();
+  await tick();
+  assert.equal(loads,0);
+  assert.match($('#scratch-status').textContent,/missing|re-link/i);
+  ui.destroy();
+});
+test('Cue Edit UI records actual Hot Cues, stores them and replays with live deck clock',async t=>{
+  const {$,document}=await domFixture(t,'<div class="deck"><div class="transport"></div></div>');
+  const engine=makeEngine(),deck=engine.decks[0];
+  const song={id:'audio',title:'Audio',duration:9,bpm:120,cues:[2,5]};
+  deck.load(engine.ctx.createBuffer(1,48000*9,48000));deck.play();
+  const ui=mountCueEdits({root:$('.deck'),letter:'A',getDeck:()=>deck,getTrack:()=>song});
+  $('.flip-record').click();
+  assert.ok(ui.automation.recording);
+  deck.seek(2);assert.equal(ui.captureCue(song,0),true);
+  engine.ctx.currentTime=.5;
+  deck.seek(5);assert.equal(ui.captureCue(song,1),true);
+  engine.ctx.currentTime=.65;
+  $('.flip-snap').checked=true;$('.flip-stop').click();
+  assert.equal(ui.automation.draft.length,1);
+  $('.flip-name').value='Custom re-edit';
+  $('.flip-loop').checked=true;
+  $('.flip-save').click();
+  assert.equal(ui.store.list('audio').length,1);
+  assert.equal(ui.store.list('audio')[0].loop,true);
+  $('.flip-start').click();
+  assert.ok(Math.abs(deck.position()-2)<.02);
+  engine.ctx.currentTime=1.16;
+  ui.tick();
+  assert.ok(Math.abs(deck.position()-5)<.02);
+  $('.flip-on').click();
+  assert.equal(ui.automation.playback,null);
+  assert.equal(deck.playing,true);
+  $('.flip-delete').click();
+  assert.equal(ui.store.list('audio').length,0);
+  ui.destroy();
+});

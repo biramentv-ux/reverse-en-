@@ -46,7 +46,7 @@ export function mountFullBackup({getDatabase,getStorage,isBusy=()=>false,
           document.body.append(anchor);anchor.click();anchor.remove();
         }
         report('Backup ready: '+trackCount+' saved tracks, '+(audioBytes/1048576).toFixed(1)+
-          ' MiB of original audio, playlists, MIDI, sampler and session settings. Verify the downloaded file.');
+          ' MiB of original audio, playlists, MIDI, sampler, Scratch Banks, Cue Edits and session settings. Verify the downloaded file.');
       });
     }catch(error){report(error?.name==='AbortError'?'Backup cancelled.':'Backup failed: '+error.message);}
   });
