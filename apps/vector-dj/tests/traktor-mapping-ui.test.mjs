@@ -11,7 +11,7 @@ test('MIDI library starts model-specific learn wizard, retains captured mappings
   const input={id:'test-port',name:'Synthetic NI device'};
   const connection={port:input,selecting:false,inputs:()=>[input]};
   library=mountTraktorMappingPacks({document,router,connection});
-  assert.equal($('#traktor-preset-library'),null);
+  assert.ok($('#traktor-preset-library'), 'Profile library mounts in the MIDI dialog');
   assert.equal($('#traktor-pack-model').options.length,18);
   $('#traktor-pack-model').value='s4-mk3';
   $('#traktor-pack-model').dispatchEvent(new document.defaultView.Event('change'));
