@@ -1,0 +1,103 @@
+name: VECTOR macOS signed and notarized Electron candidates (manual)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    environment: production-signing
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/vector-dj/package-lock.json
+      - name: Require Developer ID certificate and Apple notary credentials
+        env:
+          P12: ${{ secrets.VECTOR_MAC_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.VECTOR_MAC_DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.VECTOR_MAC_NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.VECTOR_MAC_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.VECTOR_MAC_NOTARY_ISSUER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in P12 P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+            [[ -n "${!name:-}" ]] || { echo "Missing protected signing prerequisite: $name" >&2; exit 1; }
+          done
+      - name: Install pinned desktop build dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          (cd apps/vector-dj && npm ci --ignore-scripts --no-audit --no-fund)
+      - name: Build independent Electron app for selected architecture
+        run: node apps/vector-dj/scripts/package-macos.mjs --arch ${{ matrix.arch }}
+      - name: Code sign, notarize, staple, verify and hash release candidate
+        env:
+          P12: ${{ secrets.VECTOR_MAC_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.VECTOR_MAC_DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.VECTOR_MAC_NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.VECTOR_MAC_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.VECTOR_MAC_NOTARY_ISSUER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="apps/vector-dj/dist/macos-${{ matrix.arch }}"
+          app="$(find "$archive" -maxdepth 3 -name 'VECTOR DJ Studio.app' -type d -print -quit)"
+          [[ -d "$app" ]] || { echo 'macOS Electron app missing'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/vector-mac" output/macos-signed
+          p12="$RUNNER_TEMP/vector-mac/cert.p12"
+          keyfile="$RUNNER_TEMP/vector-mac/NotaryKey.p8"
+          printf '%s' "$P12" | base64 -D > "$p12"
+          printf '%s' "$NOTARY_KEY" | base64 -D > "$keyfile"
+          chmod 600 "$p12" "$keyfile"
+          keychain="$RUNNER_TEMP/vector-mac/release.keychain-db"
+          secret="$(openssl rand -hex 24)"
+          security create-keychain -p "$secret" "$keychain"
+          security unlock-keychain -p "$secret" "$keychain"
+          security set-keychain-settings -u -t 3600 "$keychain"
+          security import "$p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$secret" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep 'Developer ID Application' | head -1 | awk '{print $2}')"
+          [[ -n "$identity" ]] || { echo 'Developer ID Application identity missing'; exit 1; }
+          codesign --force --deep --verify --verbose --options runtime --timestamp --entitlements apps/vector-dj/installer/macos-entitlements.plist --sign "$identity" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          unsigned="output/macos-signed/VECTOR-macOS-${{ matrix.arch }}-notary-upload.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$unsigned"
+          result="$(xcrun notarytool submit "$unsigned" --key "$keyfile" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait --output-format json)"
+          printf '%s' "$result" > output/macos-signed/notary-result.json
+          status="$(node -e 'const fs=require("fs");process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).status||"")' output/macos-signed/notary-result.json)"
+          [[ "$status" == 'Accepted' ]] || { echo "Apple notary status: $status" >&2; exit 1; }
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --verbose=2 --type execute "$app"
+          final="output/macos-signed/VECTOR-DJ-macOS-${{ matrix.arch }}-NOTARIZED.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$final"
+          shasum -a 256 "$final" > output/macos-signed/SHA256SUMS.txt
+          rm -f "$p12" "$keyfile" "$unsigned"
+          security delete-keychain "$keychain"
+      - name: Attach notarized signed ZIP and evidence (no automatic public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VECTOR-macOS-${{ matrix.arch }}-notarized-candidate
+          path: |
+            output/macos-signed/*-NOTARIZED.zip
+            output/macos-signed/SHA256SUMS.txt
+            output/macos-signed/notary-result.json
+          if-no-files-found: error
+          retention-days: 14
