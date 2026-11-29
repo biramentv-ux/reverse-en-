@@ -61,7 +61,7 @@ export function mountTraktorCockpit({document:doc=document,storage=null,window:w
       if(consoleEl.nextElementSibling!==library)consoleEl.after(library);
     }else if(libraryAnchor.nextSibling!==library){libraryAnchor.after(library);}
   };
-  const $=s=>root.querySelector(s),$=s=>[...root.querySelectorAll(s)];
+  const $=s=>root.querySelector(s);
   let detail=readTraktorCockpit(storage),disposed=false;
   const listeners=[];
   const listen=(node,type,fn)=>{node.addEventListener(type,fn);listeners.push([node,type,fn]);};
