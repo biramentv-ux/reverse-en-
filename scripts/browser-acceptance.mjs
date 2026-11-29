@@ -886,6 +886,73 @@ async function main(){
           effectRoutingRms:values};
       });
     });
+    await check(report,'Serato-inspired Scratch Banks quick-load real audio and Cue Edit records/replays Hot Cues',async()=>{
+      return devtools.evaluate(async function(){
+        const scratch=document.querySelector('#vector-scratch-banks'),
+          deck=document.querySelector('#deck-a'),
+          flip=deck?.querySelector('.vector-flip-panel');
+        if(!scratch||!deck||!flip||scratch.querySelectorAll('.scratch-pad').length!==16)
+          return {pass:false,reason:'Original Scratch Bank or Cue Edit UI missing'};
+        const source=scratch.querySelector('#scratch-track');
+        source.value='demo-2';
+        scratch.querySelector('#scratch-start').value='-1';
+        scratch.querySelector('#scratch-repeat').checked=false;
+        scratch.querySelector('#scratch-assign').click();
+        const pad=scratch.querySelector('.scratch-pad[data-deck="0"][data-pad="0"]');
+        if(!pad.classList.contains('assigned'))throw Error('Scratch pad did not save assignment');
+        if(deck.querySelector('.play').getAttribute('aria-pressed')==='true'){
+          deck.querySelector('.play').click();
+          await new Promise(resolve=>setTimeout(resolve,160));
+        }
+        pad.click();
+        const deadline=Date.now()+18000;
+        while(!scratch.querySelector('#scratch-status').textContent.includes('Loaded Blue hour radio')){
+          if(Date.now()>deadline)throw Error('Scratch Bank could not load demo audio: '+
+            scratch.querySelector('#scratch-status').textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        if(deck.querySelector('.deck-title').textContent!=='Blue hour radio')
+          throw Error('Scratch Bank did not route to actual deck A');
+        const cue=deck.querySelector('.pad[data-cue="0"]');
+        if(!cue.classList.contains('saved')){
+          cue.click();
+          const cueDeadline=Date.now()+5000;
+          while(!cue.classList.contains('saved')){
+            if(Date.now()>cueDeadline)throw Error('Could not create a deck Hot Cue');
+            await new Promise(resolve=>setTimeout(resolve,70));
+          }
+        }
+        deck.querySelector('.play').click();
+        const playing=Date.now()+5000;
+        while(deck.querySelector('.play').getAttribute('aria-pressed')!=='true'){
+          if(Date.now()>playing)throw Error('Could not play Scratch-loaded deck');
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        flip.querySelector('.flip-record').click();
+        cue.click();
+        const captured=Date.now()+5000;
+        while(!flip.querySelector('.flip-status').textContent.includes('Recorded cue action')){
+          if(Date.now()>captured)throw Error('Hot Cue action was not captured by Cue Edit');
+          await new Promise(resolve=>setTimeout(resolve,65));
+        }
+        flip.querySelector('.flip-stop').click();
+        flip.querySelector('.flip-name').value='Chromium Cue Edit';
+        flip.querySelector('.flip-save').click();
+        const stored=JSON.parse(localStorage.getItem('vector-cue-edits-v1')||'null');
+        const saved=stored?.tracks?.find(item=>item.trackId==='demo-2')?.edits?.[0];
+        if(!saved||saved.events.length<1)throw Error('Cue Edit not durably stored');
+        flip.querySelector('.flip-start').click();
+        if(!flip.querySelector('.flip-status').textContent.includes('playback started'))
+          throw Error('Cue Edit did not start');
+        flip.querySelector('.flip-stop').click();
+        deck.querySelector('.play').click();
+        return {pass:saved.name==='Chromium Cue Edit'&&
+          scratch.querySelectorAll('.scratch-pad').length===16,
+          scratchBanks:4,usableScratchPadsPerBank:8,quickLoadedTrack:'demo-2',
+          savedCueActions:saved.events.length,originalAutomationFormat:true};
+      });
+    });
+
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
@@ -893,7 +960,9 @@ async function main(){
         const names=await caches.keys();
         const shell=await(await fetch('./web-app-shell.json')).json();
         if(!registration.active||!cached)return null;
-        return {pass:shell.files.length>=54&&names.some(n=>n.startsWith('vector-studio-shell-')),
+        return {pass:shell.files.length>=54&&names.some(n=>n.startsWith('vector-studio-shell-'))&&
+          ['serato-scratch-banks.js','serato-scratch-banks-ui.js','serato-cue-edits.js',
+           'serato-cue-edits-ui.js','serato-performance.css'].every(f=>shell.files.includes(f)),
           assets:shell.files.length,cacheKeys:names};
       }),45000);
     });
