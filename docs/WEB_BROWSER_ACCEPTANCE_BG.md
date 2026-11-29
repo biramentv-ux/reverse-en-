@@ -79,3 +79,7 @@ node scripts/browser-acceptance.mjs
 [GitHub Actions #46205191112](https://github.com/biramentv-ux/reverse-en-/actions/runs/46205191112) завърши **15/15 PASS**. Добавени са два сценария: (1) избор и успешно изграждане на реалния Web Audio/AudioWorklet граф за **31 Deck FX и 9 Mixer FX** в Chromium, с три последователни FX слота и Mixer Amount; (2) сравнение на истински `OfflineAudioContext` рендериран звук със и без обработка за **11 различни ефектни семейства**, като се изисква ненулев RMS ефект и краен сигнал. Само наличие на имена в UI не е критерий за PASS.
 
 Това **не** доказва идентичен Traktor 4 алгоритъм, всички Freeze/Pattern/Flux бутони, всички платформи или нулеви хардуерни dropouts. [Пълната матрица](TRAKTOR_PRO_4_FX_MATRIX_BG.md) съдържа всеки официален ефект и откритите ограничения.
+
+## Global FX Units real Chromium acceptance
+
+В [Run #46206580684](https://github.com/biramentv-ux/reverse-en-/actions/runs/46206580684) **17/17 PASS**: добавени са две реални Chromium проверки на браузърните FX1–4 панели, A–D присвояване, JSON preset и persistence, плюс реални OfflineAudioContext измервания, доказващи че Insert pre-fader, Post-Fader и Internal AUX Send променят истински аудиосигнал. [Пълна спецификация](FOUR_GLOBAL_FX_UNITS_BG.md).

@@ -21,3 +21,5 @@
 - [Публикуване на Wiki](Wiki-Publishing.md)
 
 - [Traktor Pro 4 FX reference](Traktor-Pro-4-FX.md)
+
+- [Четири глобални FX Units](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/FOUR_GLOBAL_FX_UNITS_BG.md)

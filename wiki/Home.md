@@ -44,3 +44,5 @@
 **Източници на актуалния статус:** [quality gates](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/QUALITY_GATES_BG.md) · [VECTOR acceptance](https://github.com/biramentv-ux/reverse-en-/blob/main/apps/vector-dj/docs/PRO_ACCEPTANCE_GATES_BG.md) · [задачи](https://github.com/biramentv-ux/reverse-en-/issues/1).
 
 - [Traktor Pro 4 — Deck FX, Mixer FX и MIDI управление](Traktor-Pro-4-FX.md)
+
+- [Четири глобални FX Units — маршрутизиране](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/FOUR_GLOBAL_FX_UNITS_BG.md)

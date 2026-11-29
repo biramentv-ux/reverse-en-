@@ -124,3 +124,9 @@ NI обявява точно **43 Available Effects**, но съществува
 | DarkMatter | DJTechTools | LP filter + heavy distortion + delay |
 
 Върху историческите **Macro FX** има един основен `MACRO` контрол (другите два са неактивни), плюс VECTOR Wet/Dry и ON. Original DSP звученето и всички типични NI one-knob macro криви **не са идентични**. При Update не се приема „43/43 NI parity“ без реални audit и акустични тестове. Към тези 43 Deck имена се прибавят отделно 9 Mixer/Channel FX позиции.
+
+## Актуализация: четири глобални FX Units (2026-11-29)
+
+Реализирани са **четири глобално конфигурирани FX Units с независими A–D assignment матрици**, реални **Insert pre-fader** и **Post-Fader** пътища и **Internal AUX wet-only return**. За разлика от Native Instruments, вътрешният AUX **не е** режим External Mixer Send с физически хардуерен send/return. FX1–4 са обхванати от localStorage JSON presets, бинарен backup/restore и MIDI mapping. Поддържат `Single`/`Group` и избират от 43 Deck FX кандидата. **Pattern Player, хардуерен External Send и битово идентичен NI звук още не са реализирани.**
+
+[Спецификация и ограничения на архитектурата](FOUR_GLOBAL_FX_UNITS_BG.md) · [Chromium 17/17 с measured FX route](https://github.com/biramentv-ux/reverse-en-/actions/runs/46206580684).

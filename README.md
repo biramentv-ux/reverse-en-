@@ -90,3 +90,7 @@ VECTOR DJ включва browser install manifest, икони, Service Worker с
 VECTOR браузърното DJ приложение вече включва **31 документирани Deck FX** и **9 Mixer FX избора** като самостоятелни Web Audio/AudioWorklet **приблизителни** алгоритми; има `Single`, `Group (3 FX)`, Wet/Dry, основни параметри, Reset, отделни FX панели на четирите дека и MIDI targets. **Няма копирани NI DSP алгоритми и звукът не е доказано идентичен с Traktor Pro 4.** Оригиналните Freeze/Pattern/Insert/Send/Post-Fader поведения остават непълни.
 
 **[FX матрица и официални източници](docs/TRAKTOR_PRO_4_FX_MATRIX_BG.md)** · **[Реален Chromium browser acceptance: 15/15 PASS](https://github.com/biramentv-ux/reverse-en-/actions/runs/46205191112)**, включително активиране на всички 31+9 FX и измерена DSP промяна на 11 ефектни семейства.
+
+### Глобални FX Units 1–4 с независимо маршрутизиране
+
+VECTOR включва **четири реални глобални FX Units** с присвояване към всеки дек A–D, `Single`/`Group`, **Insert pre-fader**, **Post-Fader** и **Internal AUX Send (wet-only)**. Всяка единица има отделни настройки и общ контрол над отделни DSP процесори на присвоените декове. FX настройки са валидирани, съхраняват се локално и са част от пълния архив на библиотеката. **Internal AUX не е хардуерният External Send на Traktor.** [Техническа спецификация](docs/FOUR_GLOBAL_FX_UNITS_BG.md) · [Chromium 17/17 PASS](https://github.com/biramentv-ux/reverse-en-/actions/runs/46206580684).

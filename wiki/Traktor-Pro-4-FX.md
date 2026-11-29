@@ -31,3 +31,7 @@ VECTOR DJ вече включва съпоставителен каталог о
 ## Допълнителни 12 historical FX candidates
 
 Filter:92, Wormhole, LaserSlicer, GranuPhase, Bass-o-Matic, PolarWind, EventHorizon, Zzzurp, FlightTest, Strrretch (Slow), Strrretch (Fast), DarkMatter. Във VECTOR има реален оригинален DSP за всеки, но точната идентичност с текущия Traktor Pro 4 selector остава отворена. [Детайли и източници](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/TRAKTOR_PRO_4_FX_MATRIX_BG.md).
+
+## Четири GLOBAL FX Units
+
+Отвори `FOUR CHANNELS → GLOBAL FX UNITS 1–4`, избери FX, SINGLE/GROUP, маршрутизиране **INSERT**, **POST-FADER** или **INTERNAL AUX SEND** (не е NI външният Send) и включи A/B/C/D. FX configs се пазят в локален storage и в full library backup, а MIDI targets са готови за Learn. [Техническа матрица и browser QA](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/FOUR_GLOBAL_FX_UNITS_BG.md).
