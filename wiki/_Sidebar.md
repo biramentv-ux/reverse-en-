@@ -1,5 +1,11 @@
 ### DYRAKARMY Wiki
 
+### 🚀 ORBIT / VECTOR DJ Studio
+
+- [🎧 Публична бета и версии](Public-Beta-and-Releases.md)
+- [🎛️ Studio Pro дизайн + BG/EN](Studio-Pro-and-Localization.md)
+- [🎚️ Rekordbox работни процеси](Rekordbox-Workflows.md)
+
 - [Начало](Home.md)
 - [Бързо стартиране](Quick-Start.md)
 - [Структура](Project-Structure.md)
