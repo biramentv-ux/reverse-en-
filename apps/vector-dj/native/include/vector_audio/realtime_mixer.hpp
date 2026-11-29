@@ -48,6 +48,7 @@ public:
   }
   [[nodiscard]] std::uint64_t underruns(std::size_t d)const noexcept{return d<decks?queue_[d].underruns():0;}
   [[nodiscard]] std::uint64_t overflows(std::size_t d)const noexcept{return d<decks?queue_[d].overflows():0;}
+  [[nodiscard]] std::size_t buffered(std::size_t d)const noexcept{return d<decks?queue_[d].buffered():0;}
   [[nodiscard]] std::uint64_t clipped_frames()const noexcept{return clipped_frames_.load(std::memory_order_relaxed);}
   [[nodiscard]] std::uint64_t frames_rendered()const noexcept{return rendered_.load(std::memory_order_relaxed);}
   [[nodiscard]] std::uint32_t sample_rate()const noexcept{return sample_rate_;}
