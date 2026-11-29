@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {EventEmitter} from 'node:events';
+import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 const require=createRequire(import.meta.url);
 const {NativeAudioSession}=require('../desktop/native-audio.cjs');
@@ -127,6 +128,18 @@ test('SignTool release gate never pretends a self-signed/missing cert is a signe
  assert.match(signing,/Get-AuthenticodeSignature/);
  assert.match(signing,/SIGNED\.exe/);
  assert.doesNotMatch(signing,/-pfxpass|password =|-----BEGIN PRIVATE KEY-----/i);
+});
+
+test('Windows signing gate PowerShell syntax parses without needing a certificate',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows PowerShell parser only');
+ const source=new URL('../scripts/sign-windows-release.ps1',import.meta.url);
+ const pathname=decodeURIComponent(source.pathname).replace(/^\/([A-Za-z]:)/,'$1')
+   .replaceAll('/','\\');
+ const expression='$errors=$null;'+
+   '[System.Management.Automation.Language.Parser]::ParseFile($args[0],[ref]$null,[ref]$errors)|Out-Null;'+
+   'if($errors.Count -gt 0){$errors|Out-String|Write-Error;exit 2}';
+ execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',expression,pathname],
+   {stdio:'pipe',timeout:15000});
 });
 
 test('Windows native transport preload is a narrow frozen IPC façade',async()=>{
