@@ -126,3 +126,42 @@ Node и browser тестовете проверяват реални аудио�
 **Не са удостоверени или липсват:** Streaming Radar, proprietary AI Radar analysis, Cloud Library Sync/CloudDirectPlay, AlphaTheta USB Export/OneLibrary и PRO DJ LINK, нативен DVS/controller factory HID, лицензирани потокови услуги, оригинални FX алгоритми, LIGHTING/VIDEO/EDIT режими, Groove Circuit/Mix Point Link, native device QA и 60+ минутен реален тест. Новият Track Suggestion не означава пълна функционална еквивалентност. Дизайнът е самостоятелен и не използва фирмени активи.
 
 **Release gate:** PR + Ubuntu/Windows/Chromium & PWA PASS → merge към main → конкретен pin-нат Vercel production commit → 18/18 анонимни HTTPS проверки на \`https://orbit-dj-studio.vercel.app/studio/\`. Не се променя DNS или достъп на други проекти.
+
+
+## Четвърти инкремент: EXPORT / EDIT / VIDEO / LIGHTING (29.11.2026)
+
+### Официална техническа основа
+
+1. [rekordbox USB Export](https://rekordbox.com/en/support/usb-export/): **OneLibrary** е специализирана библиотека за DJ устройства, включваща playlist, cue и beatgrid. ORBIT не пише във формата на AlphaTheta и **не** обещава възпроизвеждане на CDJ/XDJ.
+2. [rekordbox EDIT FAQ](https://rekordbox.com/en/support/faq/edit-mode/): EDIT работи върху **една** песен и може да експортира WAV/AIFF/FLAC или компресирани формати според платформа/план. ORBIT независимо реализира **само WAV** и е ограничен до 120 секунди PCM.
+3. [rekordbox VIDEO FAQ](https://rekordbox.com/en/support/faq/video-7/): VIDEO е отделна функция и външен екран/проектор е възможен; ORBIT използва HTMLMediaElement, две локални muted видео ленти и CSS crossfade. Не приема фирмени CDJ video protocols.
+4. [rekordbox LIGHTING FAQ](https://rekordbox.com/en/support/faq/lighting-7/): scenes, 16 ефекта/сцена, mood/banks, phrase analysis, DMX Direct Control, поддържани ENTTEC/RB-DMX1. ORBIT добавя **само** независим локален editor на сцени и статичен preview, **без** DMX изход.
+5. [FAQ за OneLibrary](https://rekordbox.com/en/support/faq/onelibrary-7/): отделно от отворения M3U формат; не се изгражда частна база или authentication key.
+
+### Реализиран код (не са заявени vendor-съвместими устройства)
+
+| Опция | Реален код в ORBIT | Строго ограничение |
+|---|---|---|
+| USB-style export | Избира локална collection/crate, съставя план до 200 реални медийни файла, запазва playlist.m3u8 и ORBIT_metadata.json с BPM, key, cue; с изричен browser directory permission копира оригиналните user-imported медии в уникална нова поддиректория с MUSIC/. | **НЕ е OneLibrary**, няма Pioneer Device Library, CDJ/XDJ гаранция или PRO DJ LINK; изключва demo/streaming/unlinked песни. File System Access не се поддържа от всички браузъри. |
+| EXPORT fallback | Ръчно изтегляне на M3U8/JSON manifest без модификация на диск | Не включва медиите; потребителят трябва да ги постави в MUSIC/ |
+| EDIT | Вкарване на локален WAV/AIFF/MP3/FLAC/M4A/OGG според browser codec; trim + fade-in/out; генерира 16-битов стерео WAV от реалните PCM данни, без промяна на оригинала | Само една песен, до 64 MiB вход и 120 сек. изход; без разместване/копиране на фрази, без mp3/flac writer и без proprietary feature parity |
+| VIDEO | Два локално избрани файла MP4/WebM/MOV до 512 MiB, видим композиционен изход, crossfade, fullscreen и при opt-in следване на position/play/pause/tempo на реални deck A-D; видео е **muted** | Качеството/codec зависи от браузъра, възможни са autoplay блокировки; няма видео DJ FX, recording към видео или контролер certification |
+| LIGHTING | До 16 локални scenes с color, dimmer и strobe параметри, preview **без мигане** за безопасност, JSON import/export, atomic localStorage запис | **Няма** реални DMX, fixture profiles, phrase-to-light mapping, hardware venue output, ENTTEC/RB-DMX1 или AlphaTheta presets |
+
+### Безопасност и тестове
+
+- Сигналният граф, transport, stem/FX и local library persistence са недокоснати. Новите панели са отделни от главното смесване.
+- \`rekordbox-portable-export.js\`: безопасни имена на пътища, без overwrite, копиране само в нова потребителски избрана папка, no network, 200 файла / 1 GiB пакет / 256 MiB на файл.
+- \`rekordbox-edit.js\`: real float PCM → RIFF/WAVE 16-bit stereo; контрол за неподдържан файл, NaN, граници, фейдове и RAM.
+- \`rekordbox-local-modes.js\`: позициониране на видео по реалния дек и строго валидирано локално lighting storage.
+- \`rekordbox-local-modes-ui.js\` + CSS: контроли с изрично потребителско действие и статичен preview.
+- Offline PWA v26: **108** allowlisted ресурса; без кеширано user audio/video.
+- Нови Node + jsdom + Chromium тестове за PCM headers/samples, без overwrite, видеосинхронизация, localStorage, модули/PWA.
+
+### Останали зависимости
+
+Оригиналните Collection/Streaming Radar AI резултати, CloudDirectPlay/Cloud Library Sync, PRO DJ LINK с hardware pairing, OneLibrary binary format/export, съвместим CDJ/HID+controller factory profile, фирмени Beat/Pad/Color FX алгоритми, истински DMX/fixture control, advanced VIDEO FX/recording и arrangement editor остават **непотвърдени**. За тях са нужни достъп до SDK/партньорска интеграция, разрешение или физическо оборудване, съответстващи тестове и лиценз за чуждите активи. Няма автоматично влизане в чужди услуги или симулирана автентикация.
+
+### Release
+
+В този PR: Node/Linux/Windows, browser Chromium/PWA и static builder. Публикуване само след зелени проверки, merge към main и отделен Vercel READY + анонимен HTTPS тест за \`https://orbit-dj-studio.vercel.app/studio/\`. Чужд DNS/проекти и настройки за достъп остават непроменени.

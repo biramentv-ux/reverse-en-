@@ -37,6 +37,7 @@ import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
 import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountRekordboxMetadataEditor} from './rekordbox-library.js';
 import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
+import {mountRekordboxLocalModes} from './rekordbox-local-modes-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -837,6 +838,16 @@ suggestionsUI=mountRekordboxSuggestions({document,getTracks:()=>tracks,
   getDeckTracks:()=>decks.map(d=>d.track),
   getPlaylists:()=>crateUI?.snapshot().crates||[],
   onLoad:(track,index)=>loadTrack(track,index),storage:localStorage,onError:fail});
+
+mountRekordboxLocalModes({document,getTracks:()=>tracks,
+  getPlaylists:()=>crateUI?.snapshot().crates||[],
+  getDeckState:id=>{
+    const index=DECK_IDS.indexOf(id),audio=engine.decks[index];
+    if(!audio||!decks[index]?.track||!engine.ctx)return null;
+    return {playing:audio.playing,position:audio.position(),
+      rate:audio.rateAtTime(engine.ctx.currentTime)};
+  },onError:fail});
+
 remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,
   getDeckTrack:index=>decks[index]?.track||null,decodeTrack,
   ensureAudio:()=>engine.init(),onError:fail});
