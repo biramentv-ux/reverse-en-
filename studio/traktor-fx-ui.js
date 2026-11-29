@@ -6,8 +6,8 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
   const doc=root.ownerDocument;
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const options=TRAKTOR_DECK_FX.map(e=>
-    '<option value="'+esc(e.id)+'"'+(e.status==='pending-worklet'?' disabled':'')+
-    '>'+esc(e.id)+(e.status==='pending-worklet'?' · pending buffer DSP':'')+'</option>'
+    '<option value="'+esc(e.id)+'"'+''+
+    '>'+esc(e.id)+(e.kind==='buffer'?' · AudioWorklet':'')+'</option>'
   ).join('');
   const slot=i=>'<div class="tfx-slot" data-fx-slot="'+i+'"><div class="tfx-row"><strong>FX '+(i+1)+
     '</strong><select class="tfx-select" aria-label="Deck '+letter+' FX '+(i+1)+' effect">'+
@@ -22,7 +22,7 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
     '</div><small class="tfx-mode-note">Bypassed</small></div>';
   const details=doc.createElement('details');details.className='traktor-effects';
   details.innerHTML='<summary>TRAKTOR PRO 4 EFFECT REFERENCE <span class="tfx-chip">VECTOR DSP approximations</span></summary>'+
-    '<p>Original Web Audio implementations inspired by documented effect families. These are not Native Instruments algorithms or sound-identical presets. Buffer engines remain disabled until completed.</p>'+
+    '<p>Original Web Audio implementations inspired by documented effect families. These are not Native Instruments algorithms or sound-identical presets. Special buffer engines require AudioWorklet support; all processing is custom VECTOR DSP.</p>'+
     '<div class="tfx-master"><label>UNIT MODE <select class="tfx-mode" aria-label="Deck '+letter+' FX mode">'+
     '<option value="single">SINGLE</option><option value="group">GROUP (3 FX)</option></select></label>'+
     '<button class="tfx-reset" type="button">BYPASS ALL FX</button></div>'+
@@ -64,6 +64,7 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
     });
     node.querySelector('.tfx-mode-note').textContent=definition?
       definition.status==='partial-bitcrush'?'Bit reduction only: sample-rate hold is not implemented.':
+      definition.kind==='buffer'?'AudioWorklet buffer approximation; not identical to Traktor.':
       'Original VECTOR approximation; not Traktor-identical.':'Bypassed';
     node.hidden=mode.value==='single'&&index>0;
     node.querySelectorAll('input,select').forEach(input=>{
