@@ -108,10 +108,29 @@ class NativeAudioSession {
       throw Error('Invalid native transport command.');
     const {action,deck,value}=request;
     let line;
-    if(action==='play'||action==='pause'||action==='gain'){
+    if(['play','pause','gain','seek','loop','loopOff','jog'].includes(action)){
       if(!Number.isInteger(deck)||deck<0||deck>=this.deckCount)
         throw Error('Native deck must be a loaded A/B/C/D deck.');
-      if(action==='gain'){
+      const letter=String.fromCharCode(65+deck);
+      if(action==='seek'){
+        if(!Number.isSafeInteger(value)||value<0||value>3600000)
+          throw Error('Native SEEK accepts integer milliseconds 0..3600000.');
+        line='SEEK '+letter+' '+value;
+      }else if(action==='jog'){
+        if(!Number.isSafeInteger(value)||value===0||value<-500||value>500)
+          throw Error('Native JOG accepts ±1..500 milliseconds, not vinyl audio scratch.');
+        line='JOG '+letter+' '+value;
+      }else if(action==='loop'||action==='loopOff'){
+        if(action==='loopOff')line='LOOP '+letter+' OFF';
+        else {
+          const {startMs,endMs}=request;
+          if(!Number.isSafeInteger(startMs)||!Number.isSafeInteger(endMs)||
+             startMs<0||endMs>3600000||endMs<=startMs||
+             endMs-startMs<6)
+            throw Error('Native LOOP requires start/end milliseconds with a nonzero range.');
+          line='LOOP '+letter+' '+startMs+' '+endMs;
+        }
+      }else if(action==='gain'){
         if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>2)
           throw Error('Native gain must be finite and between 0 and 2.');
         line='GAIN '+String.fromCharCode(65+deck)+' '+value.toFixed(4);
