@@ -19,7 +19,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), geolocation=(), microphone=(self)"
+          "value": "camera=(), geolocation=(), microphone=(self), midi=(self)"
         },
         {
           "key": "X-Frame-Options",
