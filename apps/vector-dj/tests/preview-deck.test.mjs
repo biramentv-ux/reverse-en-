@@ -87,5 +87,5 @@ test('Preview Deck CSS and scripts are part of strict offline shell v15',async()
   }
   assert.ok(html.includes('preview-deck.css'));
   assert.equal(files.length,new Set(files).size);
-  assert.match(worker,/vector-studio-shell-v26/);
+  assert.match(worker,/vector-studio-shell-v27/);
 });

@@ -10,7 +10,7 @@ const content=new Map([
   ['/studio/','<!doctype html><title>VECTOR DJ</title>'],
   ['/studio/app.js',"import {AudioEngine} from './engine.js';"],
   ['/studio/engine.js','export class Deck {}'],
-  ['/studio/service-worker.js',"const VERSION='vector-studio-shell-v26';self.registration.scope;"],
+  ['/studio/service-worker.js',"const VERSION='vector-studio-shell-v27';self.registration.scope;"],
   ['/studio/web-app-shell.json',JSON.stringify({version:1,files:[
     ...Array.from({length:91},(_,i)=>'asset'+i+'.js'),
     'app.js','engine.js','dvs-worklet.js','web-pwa.js',
@@ -88,10 +88,10 @@ test('Static hosting config deploys generated _site only, preserving local permi
   assert.match(global.headers.find(h=>h.key==='Permissions-Policy').value,/camera=\(\)/);
 });
 
-test('Public release checker accepts the real checked-in 108-asset PWA manifest',async()=>{
+test('Public release checker accepts the real checked-in 111-asset PWA manifest',async()=>{
   const actual=JSON.parse(await readFile(
     new URL('../apps/vector-dj/public/web-app-shell.json',import.meta.url),'utf8'));
-  assert.equal(actual.files.length,108);
+  assert.equal(actual.files.length,111);
   assert.equal(actual.files.includes('service-worker.js'),false,
     'The worker updates itself and must not be cached inside its own offline shell');
   const result=await checkPublicRelease('https://dj.example.com/',{
