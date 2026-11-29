@@ -3,7 +3,8 @@
    implement proprietary Native Instruments algorithms or identical presets.
    AudioWorklet executes in the audio render thread, no network/DOM access. */
 const MODES=new Set(['Digital LoFi','Beatmasher 2','Reverse Grain','Turntable FX',
-  'Transpose Stretch','BeatSlicer Buffer','Auto Bouncer','Bouncer']);
+  'Transpose Stretch','BeatSlicer Buffer','Auto Bouncer','Bouncer',
+  'LaserSlicer','Bass-o-Matic','Strrretch (Slow)','Strrretch (Fast)']);
 const clamp=(value,min=0,max=1)=>Math.max(min,Math.min(max,Number(value)||0));
 const mod=(value,n)=>((value%n)+n)%n;
 class VectorBufferFx extends AudioWorkletProcessor {
@@ -52,6 +53,25 @@ class VectorBufferFx extends AudioWorkletProcessor {
       const mapped=mod(step*(style+1)+Math.floor(step/(pattern+1))*(pattern+1),steps);
       const buzz=1+Math.floor(p[0]*9);
       return mod(mapped*width+Math.floor(mod(phase,width)*buzz)%width,len);
+    }
+    if(this.mode==='LaserSlicer'||this.mode==='Bass-o-Matic'){
+      const triplet=this.mode==='Bass-o-Matic';
+      const division=triplet?3:4;
+      const width=Math.max(16,Math.floor(beat/(division*(1+Math.floor(p[0]*6)))));
+      const chunks=Math.max(1,Math.floor(len/width));
+      const sequence=Math.floor(phase/width);
+      const scramble=triplet?(sequence*3+Math.floor(sequence/3)*7):
+        (sequence*5+Math.floor(sequence/2)*11);
+      const slice=mod(scramble+Math.floor(p[1]*chunks),chunks);
+      const flutter=triplet?1+Math.floor(p[2]*6):1+Math.floor(p[2]*11);
+      return mod(slice*width+Math.floor(mod(phase*flutter,width)),len);
+    }
+    if(this.mode==='Strrretch (Slow)'||this.mode==='Strrretch (Fast)'){
+      const fast=this.mode==='Strrretch (Fast)';
+      const speed=fast?Math.max(.02,1.35-1.25*p[0]):Math.max(.02,1-.9*p[0]);
+      const grain=Math.max(64,Math.floor(sampleRate*(.015+.085*(1-p[1]))));
+      const step=Math.floor(phase/grain)*grain;
+      return mod(step+Math.floor(mod(phase*speed,grain)),len);
     }
     if(this.mode==='Reverse Grain'){
       const size=Math.max(64,Math.round(sampleRate*(.015+p[1]*.49)));
