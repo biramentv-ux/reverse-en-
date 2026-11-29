@@ -14,6 +14,14 @@ const runtimeBytes=await directoryBytes(path.join(root,'../../node_modules/elect
 const requiredBytes=2*runtimeBytes+64*1024*1024;
 for(const target of [root,tmpdir()]){const disk=await statfs(target),free=Number(disk.bavail)*Number(disk.bsize);if(free<requiredBytes)throw new Error(`Not enough disk space for Windows packaging at ${target}: need approximately ${Math.ceil(requiredBytes/1048576)} MiB free, have ${Math.floor(free/1048576)} MiB. Free space before retrying.`);}
 execFileSync(process.execPath,['--test','--test-concurrency=2',...(await readdir(path.join(root,'tests'))).filter(n=>n.endsWith('.test.mjs')).map(n=>path.join(root,'tests',n))],{stdio:'inherit'});
+// Building Windows from the target OS is required for the real Win32 native
+// mixer. This bundle must not silently ship a web-only audio backend.
+if(process.platform!=='win32')throw Error('Native Windows Electron packaging requires a Windows host with CMake/MSVC.');
+const nativeBuild=path.join(root,'native','build');
+execFileSync('cmake',['-S',path.join(root,'native'),'-B',nativeBuild],{stdio:'inherit'});
+execFileSync('cmake',['--build',nativeBuild,'--config','Release','--target','vector_wasapi_probe'],{stdio:'inherit'});
+const nativeExe=path.join(nativeBuild,'Release','vector_wasapi_probe.exe');
+await stat(nativeExe); // Fail closed when native binary is absent.
 const pkg=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
 const host=JSON.parse(await readFile(path.join(root,'../../package.json'),'utf8'));
 const stamp=new Date().toISOString().replace(/[:.]/g,'-');
@@ -21,7 +29,7 @@ const output=path.join(root,'dist',`windows-${pkg.version}-${stamp}`);
 const staging=await mkdtemp(path.join(tmpdir(),'vector-desktop-'));
 for(const name of ['desktop','public','README.md','docs']) await cp(path.join(root,name),path.join(staging,name),{recursive:true});
 await writeFile(path.join(staging,'package.json'),JSON.stringify({name:pkg.name,productName:'VECTOR DJ Studio',author:'VECTOR DJ Studio',version:pkg.version,main:'desktop/main.cjs',private:true},null,2));
-const [build]=await packager({dir:staging,out:output,name:'VECTOR DJ Studio',platform:'win32',arch:'x64',electronVersion:host.devDependencies.electron,asar:true,overwrite:false,prune:false,appVersion:pkg.version});
+const [build]=await packager({dir:staging,out:output,name:'VECTOR DJ Studio',platform:'win32',arch:'x64',electronVersion:host.devDependencies.electron,asar:true,extraResource:[nativeExe],overwrite:false,prune:false,appVersion:pkg.version});
 const files=[];
 async function inventory(folder){for(const entry of await readdir(folder,{withFileTypes:true})){const p=path.join(folder,entry.name);if(entry.isDirectory())await inventory(p);else files.push({path:path.relative(build,p).replaceAll('\\','/'),sha256:createHash('sha256').update(await readFile(p)).digest('hex')});}}
 await inventory(build);

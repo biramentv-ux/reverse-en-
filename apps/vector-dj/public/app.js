@@ -43,6 +43,11 @@ import {mountGlobalFxUnits} from './global-fx-ui.js';
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const engine = new AudioEngine();
+// Only the sandboxed Electron desktop main process may start native audio.
+// Pause Web Audio transports before main process mutes browser output.
+window.addEventListener('vector-native-pause',()=>{
+  engine.decks.forEach(deck=>deck.pause());
+});
 engine.onError=error=>fail(error);
 engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.decks.indexOf(link.follower)].toUpperCase(),source=DECK_IDS[engine.decks.indexOf(changed)].toUpperCase();notify(`Deck ${follower} tempo follow stopped: deck ${source} transport changed.`);};
 const decks = DECK_IDS.map(id=>({id,track:null,loading:false,taps:[],loops:0}));

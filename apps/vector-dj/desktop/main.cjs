@@ -1,6 +1,7 @@
 const {app,BrowserWindow,Menu,dialog}=require('electron');
 const path=require('node:path'),fs=require('node:fs');
 const {createLocalServer}=require('./static-server.cjs');
+const {NativeAudioSession}=require('./native-audio.cjs');
 const {audioOnlyMediaRequest,approvedAudioPermissionCheck}=require('./media-permissions.cjs');
 const qaProfile=process.env.VECTOR_QA_PROFILE,qaPort=Number(process.env.VECTOR_QA_PORT);
 const isolated=!!qaProfile&&path.isAbsolute(qaProfile)&&Number.isInteger(qaPort)&&qaPort>=1024&&qaPort<=65535;
@@ -8,8 +9,67 @@ const PORT=isolated?qaPort:4319,ORIGIN=`http://127.0.0.1:${PORT}`;
 const reportArg=process.argv.find(value=>value.startsWith('--vector-diagnostics='));
 const reportPath=reportArg?.slice('--vector-diagnostics='.length);
 let server,window,midiAllowed=false,microphoneAllowed=false;
+const nativeAudio=new NativeAudioSession({packaged:app.isPackaged,resourcesPath:process.resourcesPath});
 const report={version:app.getVersion(),pid:process.pid,origin:ORIGIN,packaged:app.isPackaged,events:[]};
 function note(event,data={}){report.events.push({event,at:new Date().toISOString(),...data});if(reportPath)try{fs.writeFileSync(reportPath,JSON.stringify(report,null,2));}catch{}}
+
+function stopNativeAudio(){
+  if(nativeAudio.stop())note('native-playback-stop-requested');
+}
+async function playNativeWavs(){
+  if(!window||window.isDestroyed())return;
+  if(process.platform!=='win32'||!nativeAudio.isAvailable()){
+    dialog.showErrorBox('Native WASAPI unavailable',
+      'This feature needs Windows and an Electron build containing the compiled C++ WASAPI engine.');
+    return;
+  }
+  if(nativeAudio.running){
+    dialog.showErrorBox('Native WASAPI already playing','Stop native playback before loading a new session.');
+    return;
+  }
+  const selection=await dialog.showOpenDialog(window,{
+    title:'Select 1–4 local WAV decks (48 kHz, stereo PCM16/float32)',
+    properties:['openFile','multiSelections'],
+    filters:[{name:'WAV audio files',extensions:['wav']}]
+  });
+  if(selection.canceled||!selection.filePaths.length)return;
+  if(selection.filePaths.length>4){
+    dialog.showErrorBox('Too many tracks','Select at most 4 WAV tracks (A/B/C/D).');
+    return;
+  }
+  const confirmation=await dialog.showMessageBox(window,{
+    type:'warning',
+    title:'Native WASAPI beta',
+    message:'Start native WAV playback on the Windows default audio device?',
+    detail:'All browser audio will be paused and muted until the native process stops. '+ 
+      'Only local 48 kHz 2-channel PCM16/float32 WAV files are supported. '+
+      'This standalone native output is not ASIO, scratch, DVS or a hardware-certified mix.',
+    buttons:['Cancel','Start native playback'],defaultId:0,cancelId:0
+  });
+  if(confirmation.response!==1)return;
+  const contents=window.webContents;
+  try{
+    await contents.executeJavaScript("window.dispatchEvent(new Event('vector-native-pause'))",true);
+    contents.setAudioMuted(true);
+    const status=nativeAudio.start(selection.filePaths,({code,message,report})=>{
+      note('native-session-exit',{exitCode:code,frames:report?.frames_rendered??null,
+        fifoUnderruns:report?.native_input_fifo_underruns??null});
+      if(!window||window.isDestroyed())return;
+      window.webContents.setAudioMuted(false);
+      if(code!==0)dialog.showMessageBox(window,{
+        type:'warning',title:'Native playback ended',
+        message,detail:'The selected format may be unsupported or the WASAPI device may not be available.',
+        buttons:['OK']
+      }).catch(()=>{});
+    });
+    note('native-audio-start',{deckCount:status.deckCount,mode:status.mode});
+  }catch(error){
+    contents.setAudioMuted(false);
+    note('native-start-failed',{message:error.message});
+    dialog.showErrorBox('Native playback could not start',error.message);
+  }
+}
+
 app.enableSandbox();app.commandLine.appendSwitch('force-renderer-accessibility');
 app.setPath('userData',isolated?qaProfile:path.join(app.getPath('appData'),'VECTOR DJ Studio'));
 if(!app.requestSingleInstanceLock())app.quit();
@@ -22,6 +82,7 @@ else{
     window=new BrowserWindow({width:1440,height:1000,minWidth:980,minHeight:700,title:'VECTOR DJ Studio',backgroundColor:'#101216',show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,spellcheck:false}});
     const contents=window.webContents,session=contents.session;
     contents.on('page-title-updated',event=>event.preventDefault());
+    contents.on('did-start-navigation',()=>stopNativeAudio());
     const local=url=>{try{return new URL(url).origin===ORIGIN;}catch{return false;}};
     session.setPermissionCheckHandler((wc,permission,requestingOrigin,details)=>
       local(requestingOrigin||wc?.getURL())&&(
@@ -61,11 +122,11 @@ else{
     contents.on('did-finish-load',()=>note('renderer-loaded',{url:contents.getURL(),preferences:{nodeIntegration:contents.getLastWebPreferences().nodeIntegration,contextIsolation:contents.getLastWebPreferences().contextIsolation,sandbox:contents.getLastWebPreferences().sandbox}}));
     contents.on('will-prevent-unload',event=>{const answer=dialog.showMessageBoxSync(window,{type:'question',title:'Recording not discarded',message:'Keep this window open to finish or save your recording?',detail:'Closing the window removes the in-app recording.',buttons:['Keep window open','Close window'],defaultId:0,cancelId:0});if(answer===1)event.preventDefault();});
     window.once('ready-to-show',()=>{window.show();note('window-shown');});
-    window.on('closed',()=>{microphoneAllowed=false;window=null;});
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'File',submenu:[{role:'quit'}]},{label:'View',submenu:[{role:'reload'},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{type:'separator'},{role:'togglefullscreen'}]},{label:'Help',submenu:[{label:'About VECTOR',click:()=>dialog.showMessageBox(window,{type:'info',title:'VECTOR DJ Studio',message:`VECTOR DJ Studio ${app.getVersion()}`,detail:'Four decks. Your music, on this computer.'})}]}]));
+    window.on('closed',()=>{stopNativeAudio();microphoneAllowed=false;window=null;});
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'File',submenu:[{label:'Play 1-4 native WAV decks (WASAPI beta)',click:()=>playNativeWavs().catch(error=>note('native-dialog-failed',{message:error.message}))},{label:'Stop native WASAPI playback',click:()=>stopNativeAudio()},{type:'separator'},{role:'quit'}]},{label:'View',submenu:[{role:'reload'},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{type:'separator'},{role:'togglefullscreen'}]},{label:'Help',submenu:[{label:'About VECTOR',click:()=>dialog.showMessageBox(window,{type:'info',title:'VECTOR DJ Studio',message:`VECTOR DJ Studio ${app.getVersion()}`,detail:'Four decks. Your music, on this computer.'})}]}]));
     await window.loadURL(ORIGIN);
   }).catch(error=>{note('startup-failed',{message:error.message});dialog.showErrorBox('VECTOR could not start',error.code==='EADDRINUSE'?'Local port 4319 is already in use. Close the other application using it, then start VECTOR again.':error.message);app.quit();});
   app.on('window-all-closed',()=>app.quit());
-  app.on('will-quit',()=>{server?.closeAllConnections();server?.close();note('quit');});
+  app.on('will-quit',()=>{stopNativeAudio();server?.closeAllConnections();server?.close();note('quit');});
 }
 
