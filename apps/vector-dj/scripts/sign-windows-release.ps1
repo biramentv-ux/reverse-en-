@@ -69,33 +69,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup assembly failed.' }
     $Installers=@(Get-ChildItem $Release -Filter '*.exe' -File)
     if ($Installers.Count -ne 1) { throw 'Expected exactly one installer.' }
-    $SignedInstaller=$Installers[0].FullName -replace '-UNSIGNED\.exe
-    $Attestation=[ordered]@{
-      schema=1;kind='vector-authenticode-manual-release-gate'
-      version=$Source.version
-      unsignedManifestSha256=(Get-FileHash $Manifest -Algorithm SHA256).Hash.ToLowerInvariant()
-      unsignedSourceVerified=$true
-      signerThumbprint=$Imported.Thumbprint
-      signedExecutableCount=$Targets.Count
-      installerName=$Installers[0].Name
-      installerSha256=(Get-FileHash $Installers[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-      installerSignature=(Get-AuthenticodeSignature $Installers[0].FullName).Status.ToString()
-      cleanWindowsInstallVerified=$false
-      windowsSmartScreenReputationCertified=$false
+    $SignedInstaller=$Installers[0].FullName -replace '-UNSIGNED\.exe$','-SIGNED.exe'
+    if ($SignedInstaller -eq $Installers[0].FullName) {
+        throw 'Unsigned installer naming convention changed; refuse signing.'
     }
-    $Attestation | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $Output 'SIGNING_ATTESTATION.json') -Encoding utf8
-    Write-Host 'Signed executable and installer Authenticode PASS. Clean machine installation not tested.'
-} finally {
-    if (Test-Path $CertFile) { Remove-Item $CertFile -Force }
-    if ($Imported -and $Imported.Thumbprint) { Remove-Item ("Cert:\CurrentUser\My\"+$Imported.Thumbprint) -ErrorAction SilentlyContinue }
-}
-,'-SIGNED.exe'
-    if($SignedInstaller -eq $Installers[0].FullName) { throw 'Unsigned installer naming convention changed; refuse signing.' }
     Move-Item -LiteralPath $Installers[0].FullName -Destination $SignedInstaller
     SignVerifiedFile $SignedInstaller
     $Installers=@(Get-Item $SignedInstaller)
     $Attestation=[ordered]@{
-      schema=1;kind='vector-authenticode-manual-release-gate'
+      schema=1
+      kind='vector-authenticode-manual-release-gate'
       version=$Source.version
       unsignedManifestSha256=(Get-FileHash $Manifest -Algorithm SHA256).Hash.ToLowerInvariant()
       unsignedSourceVerified=$true
@@ -111,5 +94,7 @@ try {
     Write-Host 'Signed executable and installer Authenticode PASS. Clean machine installation not tested.'
 } finally {
     if (Test-Path $CertFile) { Remove-Item $CertFile -Force }
-    if ($Imported -and $Imported.Thumbprint) { Remove-Item ("Cert:\CurrentUser\My\"+$Imported.Thumbprint) -ErrorAction SilentlyContinue }
+    if ($Imported -and $Imported.Thumbprint) {
+        Remove-Item ("Cert:\CurrentUser\My\"+$Imported.Thumbprint) -ErrorAction SilentlyContinue
+    }
 }
