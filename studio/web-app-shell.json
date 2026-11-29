@@ -77,6 +77,8 @@
     "rekordbox-suggestions.css",
     "rekordbox-suggestions.js",
     "rekordbox-ui.js",
+    "rekordbox-reference.css",
+    "rekordbox-reference.js",
     "rekordbox-workspace.css",
     "rekordbox-workspace.js",
     "rekordbox-xml.js",
