@@ -189,3 +189,74 @@ export class NativeInstrumentsHidProbe {
     }
   }
 }
+
+
+// Read-only, explicit user-consented WebHID diagnostics for Pioneer DJ and
+// AlphaTheta hardware. No vendor report parsing, MIDI/HID output or PRO DJ LINK
+// network transport. 0x2B73 is an AlphaTheta USB vendor ID; 0x08E4 covers
+// legacy Pioneer DJ Corporation models. Neither proves a specific product.
+export const ALPHATHETA_VENDOR_IDS=Object.freeze([0x2b73,0x08e4]);
+export const ALPHATHETA_HID_FORMAT='vector-alphatheta-hid-input-diagnostics';
+const MAX_REPORTS=128,MAX_BYTES=64;
+export class AlphaThetaHidProbe {
+  constructor({hid=globalThis.navigator?.hid,onRecord=()=>{}}={}){
+    this.hid=hid;this.onRecord=onRecord;this.device=null;
+    this.records=[];this.listener=null;this.epoch=0;
+  }
+  async connect(){
+    if(!this.hid?.requestDevice)throw Error('WebHID is unavailable: use a compatible secure desktop browser.');
+    if(this.device)throw Error('Disconnect the previous AlphaTheta device first.');
+    const generation=++this.epoch;
+    // requestDevice must only run inside a genuine user click handler.
+    const selected=await this.hid.requestDevice({
+      filters:ALPHATHETA_VENDOR_IDS.map(vendorId=>({vendorId}))
+    });
+    if(generation!==this.epoch||!Array.isArray(selected)||selected.length===0)return null;
+    const device=selected[0];
+    if(!ALPHATHETA_VENDOR_IDS.includes(device?.vendorId)||
+       !Number.isInteger(device?.productId)||
+       device.productId<0||device.productId>0xffff)
+      throw Error('Selected USB HID device does not match a supported vendor ID.');
+    await device.open();
+    if(generation!==this.epoch){await device.close();return null;}
+    this.device=device;this.records=[];
+    this.listener=event=>{
+      if(this.device!==device||this.records.length>=MAX_REPORTS)return;
+      const data=event?.data;
+      if(!data||!Number.isInteger(data.byteLength)||data.byteLength<=0)return;
+      if(!Number.isInteger(event.reportId)||event.reportId<0||event.reportId>255)return;
+      const length=Math.min(data.byteLength,MAX_BYTES),bytes=[];
+      for(let i=0;i<length;i++)bytes.push(data.getUint8(i));
+      const sample=Object.freeze({reportId:event.reportId,bytes,
+        truncated:data.byteLength>MAX_BYTES});
+      this.records.push(sample);
+      this.onRecord(sample,this.records.length);
+    };
+    device.addEventListener('inputreport',this.listener);
+    return Object.freeze({vendorId:device.vendorId,productId:device.productId,
+      name:String(device.productName||'Unknown Pioneer DJ / AlphaTheta device').slice(0,90),
+      verified:false,readOnly:true});
+  }
+  exportText(){
+    const device=this.device;
+    // Intentionally omit serial number, port path, labels, network IDs, timestamps.
+    return JSON.stringify({format:ALPHATHETA_HID_FORMAT,version:1,
+      readOnly:true,verified:false,protocolDecoded:false,
+      device:device?{
+        vendorId:device.vendorId,productId:device.productId,
+        productName:String(device.productName||'').slice(0,90)}:null,
+      evidence:'Raw input bytes require manual analysis on an authorized device; not manufacturer mapping or PRO DJ LINK integration.',
+      reports:this.records.slice(0,MAX_REPORTS)
+    },null,2);
+  }
+  async disconnect(){
+    ++this.epoch;
+    const device=this.device;
+    this.device=null;
+    if(device){
+      if(this.listener)device.removeEventListener('inputreport',this.listener);
+      this.listener=null;
+      if(device.opened)await device.close();
+    }
+  }
+}
