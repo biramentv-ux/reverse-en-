@@ -12,10 +12,11 @@ export function mountMidi({beforeConnect,notify,onError}){
     if(result.kind==='unavailable')$('#midi-feedback').textContent=`${name} is unavailable. Load or pause the deck as needed.`;
     if(result.kind==='applied'&&performance.now()-lastPaint>32){$('#midi-feedback').textContent=`${name}${result.value===undefined?'':` · ${Math.round(result.value*100)}%`}`;lastPaint=performance.now();}
   }});
-  const clockMonitor=new MidiClockMonitor();
+  const clockMonitor=new MidiClockMonitor();let lastClockPaint=0;
   const clock=new MidiClockOutput({onState:renderClock,onError});
   const connection=new MidiConnection({onMessage:(device,data)=>{
-    if(clockMonitor.observe(data,performance.now())&&(clockMonitor.intervals.length%24===0||!clockMonitor.running))renderClock();
+    const clockNow=performance.now();
+    if(clockMonitor.observe(data,clockNow)&&clockNow-lastClockPaint>250){lastClockPaint=clockNow;renderClock();}
     try{const parsed=parseMidi(data);if(parsed&&performance.now()-lastPaint>32)$('#midi-last').textContent=`CH ${parsed.channel+1} · ${parsed.type==='pitchbend'?'Pitch bend':`${parsed.type.toUpperCase()} ${parsed.number}`} · ${parsed.raw}`;router.handle(device,data);}catch(error){onError(error);}
   },onChange:renderConnection,onReset:id=>{router.resetInput(id);clockMonitor.reset();renderClock();renderLearn();},onError});
   const groups=new Map();for(const target of targets){if(!groups.has(target.group)){const group=document.createElement('optgroup');group.label=target.group;groups.set(target.group,group);$('#midi-target').append(group);}const option=document.createElement('option');option.value=target.id;option.textContent=target.label;groups.get(target.group).append(option);}
@@ -43,7 +44,7 @@ export function mountMidi({beforeConnect,notify,onError}){
       clock.stop({sendStop:false});
       clock.detach();
     }
-    const ports=live?[...live.outputs.values()].filter(p=>p.state==='connected'):[];
+    const ports=live?.outputs?.values?[...live.outputs.values()].filter(p=>p.state==='connected'):[];
     const selected=select.value;
     select.replaceChildren();
     const placeholder=document.createElement('option');placeholder.value='';
@@ -87,7 +88,7 @@ export function mountMidi({beforeConnect,notify,onError}){
   $('#midi-clock-start').onclick=safe(async()=>{
     if(!connection.access)throw Error('Connect MIDI before enabling Clock output.');
     const id=$('#midi-clock-output').value;
-    const port=connection.access.outputs.get(id);
+    const port=connection.access.outputs?.get(id);
     if(!port||port.state!=='connected')throw Error('Choose a connected MIDI output.');
     const bpm=Number($('#midi-clock-bpm').value);
     if(!Number.isFinite(bpm)||bpm<40||bpm>300)throw Error('Choose a tempo from 40 to 300 BPM.');
