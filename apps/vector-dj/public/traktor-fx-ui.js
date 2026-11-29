@@ -7,7 +7,8 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const options=TRAKTOR_DECK_FX.map(e=>
     '<option value="'+esc(e.id)+'"'+''+
-    '>'+esc(e.id)+(e.kind==='buffer'?' · AudioWorklet':'')+'</option>'
+    '>'+esc(e.id)+(e.kind==='buffer'?' · AudioWorklet':
+  e.status==='historical-macro-approximation'?' · historical Macro FX':'')+'</option>'
   ).join('');
   const slot=i=>'<div class="tfx-slot" data-fx-slot="'+i+'"><div class="tfx-row"><strong>FX '+(i+1)+
     '</strong><select class="tfx-select" aria-label="Deck '+letter+' FX '+(i+1)+' effect">'+
@@ -64,6 +65,10 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
       label.textContent=param;
       label.parentElement.querySelector('input').setAttribute('aria-label',
         'Deck '+letter+' '+name+' '+param);
+    });
+    const macro=definition?.status==='historical-macro-approximation';
+    node.querySelectorAll('.tfx-param').forEach((input,i)=>{
+      if(macro&&i>0)input.disabled=true;
     });
     node.querySelector('.tfx-mode-note').textContent=definition?
       definition.kind==='buffer'?'AudioWorklet capture / digital buffer DSP approximation; not Traktor-identical.':

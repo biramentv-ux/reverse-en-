@@ -341,7 +341,7 @@ async function main(){
         return {pass,mediaBytes:blob.size,mime:blob.type,webmHeader:isWebM};
       });
     });
-    await check(report,'all 31 documented Deck FX and 9 Mixer FX build live sound graphs',async()=>{
+    await check(report,'all 43 historically cross-referenced Deck FX and 9 Mixer FX build live sound graphs',async()=>{
       return devtools.evaluate(async function(){
         const {TRAKTOR_DECK_FX,TRAKTOR_MIXER_FX}=await import('./traktor-fx-catalog.js');
         const panel=document.querySelector('#deck-a .traktor-effects');
@@ -397,7 +397,7 @@ async function main(){
         }
         panel.querySelector('.tfx-reset').click();
         await waitFor('All FX units bypassed');
-        return {pass:TRAKTOR_DECK_FX.length===31&&TRAKTOR_MIXER_FX.length===9,
+        return {pass:TRAKTOR_DECK_FX.length===43&&TRAKTOR_MIXER_FX.length===9,
           testedDeckFx:TRAKTOR_DECK_FX.length,testedMixerFx:TRAKTOR_MIXER_FX.length,
           threeSlotGroup:true,allBypassedAfterTest:true};
       });
