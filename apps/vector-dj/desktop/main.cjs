@@ -2,7 +2,8 @@ const {app,BrowserWindow,Menu,dialog,ipcMain}=require('electron');
 const path=require('node:path'),fs=require('node:fs');
 const {createLocalServer}=require('./static-server.cjs');
 const {NativeAudioSession}=require('./native-audio.cjs');
-const {audioOnlyMediaRequest,approvedAudioPermissionCheck}=require('./media-permissions.cjs');
+const {audioOnlyMediaRequest,approvedAudioPermissionCheck,
+  eligibleDjHidDevices}=require('./media-permissions.cjs');
 const qaProfile=process.env.VECTOR_QA_PROFILE,qaPort=Number(process.env.VECTOR_QA_PORT);
 const isolated=!!qaProfile&&path.isAbsolute(qaProfile)&&Number.isInteger(qaPort)&&qaPort>=1024&&qaPort<=65535;
 const PORT=isolated?qaPort:4319,ORIGIN=`http://127.0.0.1:${PORT}`;
@@ -108,11 +109,14 @@ else{
     const local=url=>{try{return new URL(url).origin===ORIGIN;}catch{return false;}};
     session.setPermissionCheckHandler((wc,permission,requestingOrigin,details)=>
       local(requestingOrigin||wc?.getURL())&&(
-        permission==='speaker-selection'||permission==='midi'&&midiAllowed||
+        permission==='speaker-selection'||permission==='hid'||permission==='midi'&&midiAllowed||
         approvedAudioPermissionCheck(permission,details,microphoneAllowed)));
     session.setPermissionRequestHandler(async(wc,permission,callback,details)=>{
       if(!local(details.requestingUrl||wc.getURL())){callback(false);return;}
       if(permission==='speaker-selection'){callback(true);return;}
+      // WebHID still requires navigator.hid.requestDevice from the local UI
+      // and a separate explicit per-device native selection dialog below.
+      if(permission==='hid'){callback(true);return;}
       if(permission==='media'){
         // Browser requests must be for microphone/line IN only. Camera and
         // display capture are never authorized; the DVS panel calls
@@ -134,6 +138,41 @@ else{
       }
       if(permission!=='midi'){callback(false);return;}
       try{if(!midiAllowed){const response=await dialog.showMessageBox(window,{type:'question',title:'Connect MIDI',message:'Allow VECTOR to receive messages from local MIDI devices?',detail:'Receive-only controls. SysEx and MIDI output are not used. Permission lasts for this app session.',buttons:['Keep disconnected','Allow MIDI'],defaultId:0,cancelId:0});midiAllowed=response.response===1;}callback(midiAllowed);}catch{callback(false);}
+    });
+    // Do not auto-select devices or persist broad device permissions.
+    // The session event only fires AFTER a renderer user gesture calls
+    // navigator.hid.requestDevice. The Electron dialog requires a second,
+    // explicit selection of a known DJ vendor (NI/AlphaTheta/Pioneer DJ).
+    session.on('select-hid-device',async(event,details,callback)=>{
+      event.preventDefault();
+      let responded=false;
+      const done=deviceId=>{
+        if(responded)return;
+        responded=true;
+        try{callback(deviceId);}catch{/* renderer may have closed */}
+      };
+      const origin=details?.frame?.url||contents.getURL();
+      const choices=eligibleDjHidDevices(details?.deviceList);
+      if(!window||window.isDestroyed()||!local(origin)||!choices.length){
+        done();return;
+      }
+      try{
+        const buttons=[...choices.map(x=>x.name+' · USB '+
+          x.vendorId.toString(16).toUpperCase()+':'+
+          x.productId.toString(16).toUpperCase()),'Cancel'];
+        const cancel=buttons.length-1;
+        const result=await dialog.showMessageBox(window,{
+          type:'question',title:'VECTOR · USB HID controller permission',
+          message:'Choose a DJ hardware controller for read-only HID input capture',
+          detail:'Only NI / Pioneer / AlphaTheta devices are listed. This selection '+
+            'does not arm deck controls or enable HID output. '+
+            'You must separately confirm any calibrated hardware mapping.',
+          buttons,defaultId:cancel,cancelId:cancel,noLink:true
+        });
+        if(window?.isDestroyed()!==false||!local(contents.getURL())||
+           result.response<0||result.response>=choices.length)done();
+        else done(choices[result.response].deviceId);
+      }catch{done();}
     });
     contents.setWindowOpenHandler(()=>({action:'deny'}));
     contents.on('will-navigate',(event,url)=>{if(!local(url))event.preventDefault();});
