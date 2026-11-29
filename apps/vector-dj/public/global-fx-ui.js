@@ -159,6 +159,12 @@ export function mountGlobalFxUnits({document,engine,notify=()=>{},onError=()=>{}
     }catch(error){setStatus(error.message);onError(error);}
   });
   draw(state);
+  // Cache the validated preset before the user starts Web Audio. The engine
+  // restores it AFTER the AudioWorklet is registered, including after reload.
+  engine.pendingGlobalFxState=state;
+  globalThis.addEventListener?.('vector-global-fx-restored',()=>{
+    setStatus('Stored FX1–4 routing restored to the real audio engine.');
+  });
   return {root,getState:()=>validateGlobalFxState(getRows()),apply:update,draw,
     get ready(){return pending;}};
 }

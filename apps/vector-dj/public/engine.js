@@ -27,6 +27,21 @@ export class AudioEngine {
       });
     }
     if(this.fxBufferWorkletPromise)await this.fxBufferWorkletPromise;
+    if(this.pendingGlobalFxState){
+      const saved=this.pendingGlobalFxState;
+      this.pendingGlobalFxState=null;
+      try{
+        this.globalFx?.setState(saved);
+        globalThis.dispatchEvent?.(new CustomEvent('vector-global-fx-restored',{
+          detail:{unitCount:this.globalFx.state.units.length}
+        }));
+      }catch(error){
+        // An unsupported FX worklet or corrupted preset must not prevent
+        // basic music playback. The caller may reconfigure the FX manually.
+        console.warn('Stored FX routing could not be restored:',error);
+        this.onError?.(error);
+      }
+    }
     await this.ctx.resume();
     if (this.ctx.state !== 'running') throw new Error('Audio is suspended. Click Play again.');
   }
