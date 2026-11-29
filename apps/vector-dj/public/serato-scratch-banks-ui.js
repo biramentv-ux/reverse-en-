@@ -4,7 +4,7 @@ import {ScratchBankStore,ScratchBankSession,SCRATCH_BANK_COUNT,SCRATCH_PADS,
 // An independently designed Scratch Banks workflow, based on documented
 // Serato controls. Does not read or write Serato library databases.
 export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,getDeck,
-  loadTrack,onError=()=>{}}){
+  loadTrack,ensureAudio=async()=>{},onError=()=>{}}){
   if(!getTracks||!getDeckTrack||!getDeck||!loadTrack)
     throw Error('Scratch Banks require local tracks and real deck transports');
   const library=doc.querySelector('.library');
@@ -109,14 +109,16 @@ export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,
     if(!track||!track.blob&&!track.seed){
       status('Source audio is missing. Re-link the original music file.');return false;
     }
-    const deck=getDeck(index),was=getDeckTrack(index),previousPosition=deck?.position?.()??0;
-    if(!deck||deck.playing){status('Pause deck '+(index===0?'A':'B')+' before Scratch Bank loading.');return false;}
     let start;
     try{start=scratchStartPosition(track,assignment);}
     catch(error){status(error.message);onError(error);return false;}
     busy=true;refresh();
     try{
-      const loaded=await loadTrack(track,index);
+      // On fresh page loads AudioEngine.decks are created by init(), not at mount.
+      await ensureAudio();
+      const deck=getDeck(index),was=getDeckTrack(index),previousPosition=deck?.position?.()??0;
+      if(!deck||deck.playing){status('Pause deck '+(index===0?'A':'B')+' before Scratch Bank loading.');return false;}
+      const loaded=await loadTrack(track,index,{scratchBank:true});
       if(loaded!==true)throw Error('Scratch track was not loaded, source deck is unchanged');
       // Explicitly apply the persisted key lock and cue start only after decode.
       if(deck.keyLocked!==assignment.keyLock)
@@ -131,20 +133,31 @@ export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,
   }
   async function restore(index){
     if(busy)return false;
-    const previous=session.restore(index),deck=getDeck(index);
+    const previous=session.restore(index);
     if(!previous){status('No previous track to restore for deck '+(index===0?'A':'B')+'.');return false;}
-    if(!deck||deck.playing){status('Pause the deck before restoring its previous track.');return false;}
     const song=getTracks().find(t=>t.id===previous.trackId);
     if(!song||!song.seed&&!song.blob){status('The previous track is missing its linked audio.');return false;}
     busy=true;refresh();
     try{
-      if(await loadTrack(song,index)!==true)throw Error('Could not restore previous track');
+      await ensureAudio();
+      const deck=getDeck(index);
+      if(!deck||deck.playing){status('Pause the deck before restoring its previous track.');return false;}
+      if(!session.activeFor(index,getDeckTrack(index)?.id)){
+        session.reset(index);status('Scratch session changed; previous track restore canceled.');return false;
+      }
+      if(await loadTrack(song,index,{scratchBank:true})!==true)throw Error('Could not restore previous track');
       deck.seek(Math.min(Math.max(0,previous.position),deck.buffer.duration-.01));
       session.reset(index);
       status('Restored '+song.title+' to deck '+(index===0?'A':'B')+'.');
       return true;
     }catch(error){status(error.message);onError(error);return false;}
     finally{busy=false;refresh();}
+  }
+  function onExternalDeckLoad(index){
+    // An ordinary library load starts a new session. Never restore a stale
+    // pre-scratch track after the user intentionally loaded a different song.
+    session.reset(index);
+    refresh();
   }
   function onDeckEnded(index){
     const track=getDeckTrack(index);
@@ -179,6 +192,6 @@ export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,
   });
   $$('.scratch-restore').forEach(button=>button.onclick=()=>restore(Number(button.dataset.deck)).catch(onError));
   selectPad(0);
-  return {element:root,store,session,refresh,load,restore,onDeckEnded,selectPad,
+  return {element:root,store,session,refresh,load,restore,onDeckEnded,onExternalDeckLoad,selectPad,
     destroy:()=>{disposed=true;root.remove();}};
 }

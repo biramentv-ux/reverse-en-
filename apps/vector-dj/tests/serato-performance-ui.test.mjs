@@ -100,3 +100,80 @@ test('Cue Edit UI records actual Hot Cues, stores them and replays with live dec
   assert.equal(ui.store.list('audio').length,0);
   ui.destroy();
 });
+
+test('Scratch Bank can quick-load persisted assignment before Web Audio initialization',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const engine=new AudioEngine(),song={id:'fresh',title:'Fresh sample',seed:1,duration:8,cues:[1]};
+  let initializations=0,loads=0,current=null;
+  const ui=mountScratchBanks({document,getTracks:()=>[song],
+    getDeckTrack:()=>current,getDeck:index=>engine.decks[index],
+    ensureAudio:async()=>{if(!engine.ctx){engine.buildGraph(new SchedulingContext());initializations++;}},
+    loadTrack:async(track,index)=>{
+      loads++;engine.decks[index].load(engine.ctx.createBuffer(1,48000*8,48000));
+      current=track;return true;
+    }});
+  $('#scratch-track').value='fresh';$('#scratch-assign').click();
+  assert.equal(engine.decks.length,0);
+  $('.scratch-pad[data-deck="0"][data-pad="0"]').click();
+  await tick();await tick();await tick();
+  assert.equal(initializations,1);
+  assert.equal(loads,1);
+  assert.equal(current.id,'fresh');
+  assert.equal(engine.decks[0].playing,false);
+  ui.destroy();
+});
+test('Normal library loading resets stale Scratch Bank restore target',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const engine=makeEngine();
+  const tracks=['original','scratch-a','manual','scratch-b'].map(id=>({
+    id,title:id,seed:1,duration:8,cues:[.2]
+  }));
+  let current=tracks[0];
+  const deck=engine.decks[0];
+  deck.load(engine.ctx.createBuffer(1,48000*8,48000));deck.seek(.4);
+  const actualLoad=async(track,index)=>{
+    if(deck.playing)return false;
+    deck.load(engine.ctx.createBuffer(1,48000*8,48000));current=track;
+    return true;
+  };
+  const ui=mountScratchBanks({document,getTracks:()=>tracks,
+    getDeckTrack:()=>current,getDeck:()=>deck,loadTrack:actualLoad});
+  $('#scratch-track').value='scratch-a';$('#scratch-assign').click();
+  await ui.load(0,0);
+  assert.equal(ui.session.restore(0).trackId,'original');
+  await actualLoad(tracks[2],0);
+  deck.seek(1.25);
+  ui.onExternalDeckLoad(0);
+  assert.equal(ui.session.restore(0),null,'External track load invalidates stale original');
+  $('#scratch-edit-pad').value='1';
+  $('#scratch-edit-pad').dispatchEvent(new window.Event('change'));
+  $('#scratch-track').value='scratch-b';$('#scratch-assign').click();
+  await ui.load(0,1);
+  assert.deepEqual(ui.session.restore(0),{trackId:'manual',position:1.25});
+  assert.equal(await ui.restore(0),true);
+  assert.equal(current.id,'manual');
+  assert.ok(Math.abs(deck.position()-1.25)<.01);
+  ui.destroy();
+});
+test('Cue Edit UI newly saved selection displays its own name and Loop state',async t=>{
+  const {$,document}=await domFixture(t,'<div class="deck"><div class="transport"></div></div>');
+  const engine=makeEngine(),deck=engine.decks[0],track={id:'two-edits',duration:9,bpm:120,cues:[1,2]};
+  deck.load(engine.ctx.createBuffer(1,48000*9,48000));deck.play();
+  const ui=mountCueEdits({root:$('.deck'),letter:'A',getDeck:()=>deck,getTrack:()=>track});
+  $('.flip-record').click();deck.seek(1);ui.captureCue(track,0);
+  engine.ctx.currentTime=.3;$('.flip-stop').click();
+  $('.flip-name').value='First';$('.flip-loop').checked=false;$('.flip-save').click();
+  assert.equal(ui.store.list(track.id).length,1);
+  $('.flip-record').click();deck.seek(2);ui.captureCue(track,1);
+  engine.ctx.currentTime=.7;$('.flip-stop').click();
+  $('.flip-name').value='Second';$('.flip-loop').checked=true;$('.flip-save').click();
+  const edits=ui.store.list(track.id);
+  assert.equal(edits.length,2);
+  assert.equal($('.flip-select').value,edits[1].id);
+  assert.equal($('.flip-name').value,'Second');
+  assert.equal($('.flip-loop').checked,true);
+  $('.flip-save').click();
+  assert.equal(ui.store.list(track.id)[1].name,'Second',
+    'Saving the same clip again must not replace its metadata with the first edit');
+  ui.destroy();
+});

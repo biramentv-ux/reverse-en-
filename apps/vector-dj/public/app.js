@@ -276,7 +276,7 @@ function renderDecks() {
       pad.onkeydown=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();if(e.repeat)return;try{if(!e.shiftKey&&hotCueMode()==='gate'&&beginHotCueGate(i,'keyboard'))return;pad.onclick({shiftKey:!!e.shiftKey});}catch(error){fail(error);}};
       pad.onkeyup=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();releaseHotCueGate('keyboard');};pad.onblur=()=>releaseHotCueGate('keyboard');
       pad.addEventListener('hotcue-start',e=>{try{if(hotCueMode()==='gate'&&beginHotCueGate(i,`midi:${e.detail}`))return;pad.click();}catch(error){fail(error);}});pad.addEventListener('hotcue-end',e=>releaseHotCueGate(`midi:${e.detail}`));
-      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
+      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i,deck.loop);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
     });
     $('.hot-cue-mode',root).onchange=()=>releaseHotCueGate();
     $$('.beat-jump',root).forEach(button=>button.onclick=()=>{try{const deck=engine.decks[index],beats=Number(button.dataset.jumpBeats);if(deck.loop){const target=beatJumpLoop(d.track,deck.loop,deck.position(),beats,deck.buffer.duration);if(!deck.setLoopRegion(target.region,{position:target.position}))throw new Error('Could not move the loop.');d.loops=0;}else deck.seek(beatJumpPosition(d.track,deck.position(),beats,deck.buffer.duration));}catch(error){fail(error);}});
@@ -318,7 +318,7 @@ function updatePads(d) { $$('.pad', d.root).forEach((pad, i) => { const point = 
 function refreshMemory(d) {
   renderMemory($(".memory-points",d.root),d.track,engine.decks[decks.indexOf(d)],()=>{d.loops=0;notify("Memory point recalled. Press Play to start.");},async()=>{await persist(d.track);decks.filter(other=>other.track===d.track).forEach(refreshMemory);},fail);
 }
-async function loadTrack(track, index) {
+async function loadTrack(track, index,{scratchBank=false}={}) {
   if (!track.seed && !track.blob) { notify('Link the matching audio in Library Exchange before loading this track.'); return false; }
   const d = decks[index];
   if (d.loading) return false;
@@ -348,6 +348,7 @@ async function loadTrack(track, index) {
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
     if (!restoringSession) sessionDirty=true;
+    if(!scratchBank)scratchBanksUI?.onExternalDeckLoad(index);
     return true;
   } finally {
     d.loading = false;
@@ -819,7 +820,7 @@ remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,
   ensureAudio:()=>engine.init(),onError:fail});
 scratchBanksUI=mountScratchBanks({document,getTracks:()=>tracks,
   getDeckTrack:index=>decks[index]?.track||null,getDeck:index=>engine.decks[index],
-  loadTrack,onError:fail});
+  loadTrack,ensureAudio:()=>engine.init(),onError:fail});
 engine.onDeckEnded=audioDeck=>{
   const index=engine.decks.indexOf(audioDeck);
   if(index>=0)scratchBanksUI?.onDeckEnded(index);
