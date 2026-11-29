@@ -40,6 +40,16 @@ int main(){
   REQUIRE(frames[0].right==-1);
   REQUIRE(reader.read(frames.data(),256)==1);
   REQUIRE(reader.read(frames.data(),256)==0);
+  reader.seek_frame(2);
+  REQUIRE(reader.frames_read()==2);
+  REQUIRE(reader.read(frames.data(),1)==1);
+  REQUIRE(std::abs(frames[0].left-32765.f/32768)<.0001f);
+  reader.seek_frame(0);
+  REQUIRE(reader.read(frames.data(),1)==1);
+  REQUIRE(std::abs(frames[0].left-32767.f/32768)<.0001f);
+  fail=false;
+  try{reader.seek_frame(5);}catch(const std::out_of_range&){fail=true;}
+  REQUIRE(fail);
   fail=false;
   try{reader.read(frames.data(),257);}catch(const std::invalid_argument&){fail=true;}
   REQUIRE(fail);

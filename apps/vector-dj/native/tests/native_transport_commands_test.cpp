@@ -6,6 +6,18 @@
 #include <stdexcept>
 using namespace vector_audio;
 #define CHECK(x) do { if(!(x)) throw std::runtime_error("FAILED: " #x); } while(false)
+struct Timeline final : NativeTimelineActions {
+  std::size_t deck=999;
+  std::uint64_t start=0,end=0;
+  std::int64_t jog=0;
+  int seeks=0,loops=0,jogs=0,plays=0;
+  void set_playing(std::size_t d,bool) override{deck=d;++plays;}
+  bool seek_ms(std::size_t d,std::uint64_t ms) override{deck=d;start=ms;++seeks;return true;}
+  bool loop_ms(std::size_t d,std::uint64_t a,std::uint64_t b) override{
+    deck=d;start=a;end=b;++loops;return true;
+  }
+  bool jog_ms(std::size_t d,std::int64_t delta) override{deck=d;jog=delta;++jogs;return true;}
+};
 int main(){
   RealtimeMixer mixer;
   std::atomic<bool> running{true};
@@ -44,6 +56,29 @@ int main(){
                        "GAIN A 0.5 extra","PLAY AA","GAIN A 1e500"}){
     CHECK(!controls.handle(line));
   }
+
+  Timeline timeline;
+  NativeTransportCommands with_timeline(mixer,{true,true,false,false},running,&timeline);
+  CHECK(!controls.handle("SEEK A 100"));
+  CHECK(with_timeline.handle("SEEK A 23000"));
+  CHECK(timeline.seeks==1&&timeline.deck==0&&timeline.start==23000);
+  CHECK(with_timeline.handle("LOOP B 1200 4800"));
+  CHECK(timeline.loops==1&&timeline.deck==1&&timeline.start==1200&&timeline.end==4800);
+  CHECK(with_timeline.handle("LOOP B OFF"));
+  CHECK(timeline.loops==2&&timeline.start==0&&timeline.end==0);
+  CHECK(with_timeline.handle("JOG A -250"));
+  CHECK(timeline.jogs==1&&timeline.jog==-250);
+  CHECK(with_timeline.handle("PAUSE A")&&timeline.plays==1);
+  const int original_seeks=timeline.seeks,original_loops=timeline.loops,original_jogs=timeline.jogs;
+  for(const auto invalid:{"SEEK C 100","SEEK A -1","SEEK A 3600001","SEEK A 10foo",
+                          "SEEK A 10 20","LOOP A 500 200","LOOP A -2 300",
+                          "LOOP A 100 3600001","LOOP A OFF EXTRA",
+                          "JOG A 0","JOG A 501","JOG A -501","JOG A -nan",
+                          "JOG A 10 20","JOG D -50"}){
+    CHECK(!with_timeline.handle(invalid));
+  }
+  CHECK(timeline.seeks==original_seeks&&timeline.loops==original_loops&&
+        timeline.jogs==original_jogs);
   CHECK(running.load());
   CHECK(controls.handle("STOP"));
   CHECK(!running.load());

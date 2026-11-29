@@ -45,6 +45,22 @@ static void mixer_test(){
   REQUIRE(out[0].left==1&&mixer.clipped_frames()>=256);
   mixer.set_enabled(0,false);mixer.render(out.data(),nullptr,256);
   REQUIRE(out[0].left==0);
+  // SEEK/LOOP resets are requested on the producer, but performed solely
+  // by the realtime consumer. The old buffered sample is never leaked.
+  mixer.enqueue(0,loud.data(),256);
+  const auto token=mixer.request_flush(0);
+  REQUIRE(!mixer.flush_complete(0,token));
+  mixer.render(out.data(),nullptr,64);
+  REQUIRE(mixer.flush_complete(0,token));
+  REQUIRE(mixer.buffered(0)==0);
+  mixer.set_master_gain(1);mixer.set_gain(0,1);mixer.set_filter_hz(0,0);
+  mixer.set_enabled(0,true);
+  std::array<StereoFrame,64> quiet{};
+  for(auto& x:quiet)x={.125f,.125f};
+  REQUIRE(mixer.enqueue(0,quiet.data(),quiet.size())==quiet.size());
+  mixer.render(out.data(),nullptr,64);
+  REQUIRE(out[0].left>.088f&&out[0].left<.089f);
+  REQUIRE(mixer.buffered(0)==0);
 }
 static void stems_test(){
   FourStemBus bus;
