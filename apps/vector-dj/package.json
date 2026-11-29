@@ -25,7 +25,8 @@
     "qa:xml-roundtrip": "node scripts/audit-xml-roundtrip.mjs",
     "pack:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
     "qa:model-provenance": "node scripts/audit-local-onnx.mjs",
-    "qa:real-xml-corpus": "node scripts/audit-real-xml-fixtures.mjs"
+    "qa:real-xml-corpus": "node scripts/audit-real-xml-fixtures.mjs",
+    "qa:stems-quality": "node scripts/qa-stems-quality.mjs"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12",

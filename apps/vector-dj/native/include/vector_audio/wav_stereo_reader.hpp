@@ -70,6 +70,16 @@ public:
   StereoWavReader& operator=(const StereoWavReader&)=delete;
   [[nodiscard]] std::uint64_t total_frames()const noexcept{return data_bytes_/(2*(bits_/8));}
   [[nodiscard]] std::uint64_t frames_read()const noexcept{return frames_read_;}
+  // Seek is exclusively non-realtime. Caller first flushes old queued audio,
+  // then repositions this reader and resumes the feed.
+  void seek_frame(std::uint64_t frame){
+    if(frame>total_frames())throw std::out_of_range("WAV seek outside file");
+    const auto bytes_per_frame=static_cast<std::uint64_t>(2*(bits_/8));
+    file_.clear();
+    file_.seekg(static_cast<std::streamoff>(data_start_+frame*bytes_per_frame),std::ios::beg);
+    if(!file_)throw std::runtime_error("WAV seek failed");
+    frames_read_=frame;
+  }
   std::size_t read(StereoFrame* out,std::size_t count){
     if(!out||!count||count>256)throw std::invalid_argument("WAV read block must be 1..256 frames");
     const std::size_t frames=static_cast<std::size_t>(std::min<std::uint64_t>(count,total_frames()-frames_read_));

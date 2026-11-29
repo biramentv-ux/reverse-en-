@@ -40,6 +40,12 @@ public:
     if(count<frames)underruns_.fetch_add(1,std::memory_order_relaxed);
     return count;
   }
+  // Consumer-only discard. Called by the audio render callback after a
+  // command-thread request; producer must wait for the acknowledged token
+  // before writing samples from a new timeline position.
+  void discard_pending() noexcept {
+    read_.store(written_.load(std::memory_order_acquire),std::memory_order_release);
+  }
   [[nodiscard]] std::uint64_t overflows() const noexcept {return overflows_.load(std::memory_order_relaxed);}
   [[nodiscard]] std::uint64_t underruns() const noexcept {return underruns_.load(std::memory_order_relaxed);}
   [[nodiscard]] std::size_t capacity() const noexcept {return Capacity;}

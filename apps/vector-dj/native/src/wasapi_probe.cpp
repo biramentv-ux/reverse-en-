@@ -71,7 +71,7 @@ private:
 };
 // Real local file playback: file parsing/decoding only on a non-RT worker.
 // The WASAPI render thread only reads fixed-capacity deck queues.
-class WavSource final {
+class WavSource final : public NativeTimelineActions {
 public:
   WavSource(std::uint32_t rate,const std::array<std::filesystem::path,4>& files)
       :mixer_(rate),rate_(rate){
@@ -81,12 +81,13 @@ public:
       readers_[i]=std::make_unique<StereoWavReader>(files[i],rate_);
       mixer_.set_enabled(i,true);
       loaded_flags_[i]=true;
+      desired_playing_[i]=true;
       if(readers_[i]->total_frames()>longest_frames_)
         longest_frames_=readers_[i]->total_frames();
       ++loaded_;
     }
     if(!loaded_)throw std::invalid_argument("No WAV decks selected");
-    commands_=std::make_unique<NativeTransportCommands>(mixer_,loaded_flags_,running_);
+    commands_=std::make_unique<NativeTransportCommands>(mixer_,loaded_flags_,running_,this);
   }
   WavSource(const WavSource&)=delete;WavSource& operator=(const WavSource&)=delete;
   ~WavSource(){
@@ -112,6 +113,39 @@ public:
     for(std::size_t d=0;d<4;++d)total+=mixer_.underruns(d);
     return total;
   }
+  // Transport is invoked only by poll_commands in the non-realtime producer.
+  void set_playing(std::size_t d,bool playing) override{
+    desired_playing_[d]=playing;
+    if(!pending_[d].active)mixer_.set_enabled(d,playing);
+  }
+  bool seek_ms(std::size_t d,std::uint64_t ms) override{
+    if(!readers_[d])return false;
+    const auto frame=ms*rate_/1000;
+    if(frame>=readers_[d]->total_frames())return false;
+    if(loop_end_[d]&&(frame<loop_start_[d]||frame>=loop_end_[d]))loop_end_[d]=0;
+    return schedule_seek(d,frame);
+  }
+  bool loop_ms(std::size_t d,std::uint64_t start_ms,std::uint64_t end_ms) override{
+    if(!readers_[d])return false;
+    if(start_ms==0&&end_ms==0){loop_end_[d]=0;return true;}
+    const auto start=start_ms*rate_/1000;
+    const auto end=end_ms*rate_/1000;
+    if(start>=end||end>readers_[d]->total_frames()||end-start<256)return false;
+    loop_start_[d]=start;loop_end_[d]=end;
+    return schedule_seek(d,start);
+  }
+  bool jog_ms(std::size_t d,std::int64_t delta_ms) override{
+    if(!readers_[d]||delta_ms==0||delta_ms<-500||delta_ms>500)return false;
+    const auto buffered=static_cast<std::uint64_t>(mixer_.buffered(d));
+    const auto cursor=pending_[d].active?pending_[d].frame:
+      readers_[d]->frames_read()>buffered?readers_[d]->frames_read()-buffered:0;
+    const auto limit=static_cast<std::int64_t>(readers_[d]->total_frames()-1);
+    const auto shift=delta_ms*static_cast<std::int64_t>(rate_)/1000;
+    const auto target=static_cast<std::uint64_t>(std::clamp(
+      static_cast<std::int64_t>(cursor)+shift,static_cast<std::int64_t>(0),limit));
+    if(loop_end_[d]&&(target<loop_start_[d]||target>=loop_end_[d]))loop_end_[d]=0;
+    return schedule_seek(d,target);
+  }
   [[nodiscard]] std::uint64_t clipped_frames()const noexcept{return mixer_.clipped_frames();}
   [[nodiscard]] const std::atomic<bool>* running_flag()const noexcept{return &running_;}
   [[nodiscard]] std::uint64_t invalid_commands()const noexcept{return invalid_commands_.load(std::memory_order_relaxed);}
@@ -122,6 +156,17 @@ public:
     return static_cast<std::uint32_t>(std::min<std::uint64_t>(3600,seconds));
   }
 private:
+  struct PendingSeek final{
+    bool active{false};
+    std::uint64_t token{0},frame{0};
+  };
+  bool schedule_seek(std::size_t d,std::uint64_t frame){
+    if(!readers_[d]||frame>=readers_[d]->total_frames())return false;
+    mixer_.set_enabled(d,false);
+    const auto token=mixer_.request_flush(d);
+    pending_[d]=PendingSeek{true,token,frame};
+    return true;
+  }
   // Windows anonymous pipe from Electron child.stdin: bounded nonblocking
   // ReadFile after PeekNamedPipe. Never touches the render callback.
   void poll_commands(){
@@ -147,13 +192,26 @@ private:
   }
   void feed_once(){
     for(std::size_t d=0;d<4;++d){
-      if(!readers_[d]||eof_[d]||mixer_.buffered(d)>RealtimeMixer::fifo_frames-256)continue;
+      if(!readers_[d])continue;
+      if(pending_[d].active){
+        if(!mixer_.flush_complete(d,pending_[d].token))continue;
+        readers_[d]->seek_frame(pending_[d].frame);
+        eof_[d]=false;pending_[d].active=false;
+        mixer_.set_enabled(d,desired_playing_[d]);
+      }
+      if(eof_[d]||mixer_.buffered(d)>RealtimeMixer::fifo_frames-256)continue;
+      if(loop_end_[d]&&readers_[d]->frames_read()>=loop_end_[d])
+        readers_[d]->seek_frame(loop_start_[d]);
+      std::uint64_t remaining=readers_[d]->total_frames()-readers_[d]->frames_read();
+      if(loop_end_[d])remaining=(std::min)(remaining,loop_end_[d]-readers_[d]->frames_read());
+      if(remaining==0){eof_[d]=true;continue;}
+      const auto frames_requested=static_cast<std::size_t>((std::min)(remaining,static_cast<std::uint64_t>(256)));
       std::array<StereoFrame,256> frames{};
-      const auto count=readers_[d]->read(frames.data(),256);
+      const auto count=readers_[d]->read(frames.data(),frames_requested);
       if(count==0){eof_[d]=true;continue;}
       if(mixer_.enqueue(d,frames.data(),count)!=count)
         throw std::runtime_error("Unexpected native audio FIFO overrun");
-      if(readers_[d]->frames_read()==readers_[d]->total_frames())eof_[d]=true;
+      if(!loop_end_[d]&&readers_[d]->frames_read()==readers_[d]->total_frames())eof_[d]=true;
     }
   }
   RealtimeMixer mixer_;
@@ -161,6 +219,9 @@ private:
   std::array<std::unique_ptr<StereoWavReader>,4> readers_{};
   std::array<bool,4> eof_{};
   std::array<bool,4> loaded_flags_{};
+  std::array<bool,4> desired_playing_{};
+  std::array<PendingSeek,4> pending_{};
+  std::array<std::uint64_t,4> loop_start_{},loop_end_{};
   std::unique_ptr<NativeTransportCommands> commands_;
   std::string command_line_;
   bool dropping_line_{false};
@@ -206,6 +267,7 @@ int wmain(int argc,wchar_t** argv){
         std::cout<<"VECTOR Native Mixer + WASAPI (Windows desktop)\n"
           <<"--shared | --exclusive  --seconds=1..3600  --rate=48000  --buffer=256\n"
           <<"--deck-a=full.wav [--deck-b=full.wav --deck-c=full.wav --deck-d=full.wav]\n"
+          <<"Electron stdin: SEEK A 10000 | LOOP A 1000 5000 | LOOP A OFF | JOG A -50\n"
           <<"Requires 2-channel PCM16/float32 WAV matching output rate. No resampling.\n"
           <<"Without any WAV decks, plays an opt-in quiet synthetic 440Hz tone.\n"
           <<"Reports CPU processing, not physical round-trip or driver-certified xruns.\n";
