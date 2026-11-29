@@ -1,7 +1,7 @@
 import {MidiRouter,parseMidi} from './midi-router.js';
 import {MidiConnection,MidiClockOutput,MidiClockMonitor} from './midi-connection.js';
 import {midiTargets} from './midi-targets.js';
-export function mountMidi({beforeConnect,notify,onError}){
+export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}){
   const $=s=>document.querySelector(s),targets=midiTargets(document),byId=new Map(targets.map(t=>[t.id,t]));let lastPaint=0,exportUrl=null;
   const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{ $('#midi-feedback').textContent=error.message;onError(error);renderConnection();});
   const router=new MidiRouter(targets,{onMappings:()=>{save();renderMappings();renderLearn();},onResult:result=>{
@@ -12,8 +12,9 @@ export function mountMidi({beforeConnect,notify,onError}){
     if(result.kind==='unavailable')$('#midi-feedback').textContent=`${name} is unavailable. Load or pause the deck as needed.`;
     if(result.kind==='applied'&&performance.now()-lastPaint>32){$('#midi-feedback').textContent=`${name}${result.value===undefined?'':` · ${Math.round(result.value*100)}%`}`;lastPaint=performance.now();}
   }});
-  const clockMonitor=new MidiClockMonitor();let lastClockPaint=0;
-  const clock=new MidiClockOutput({onState:renderClock,onError});
+  const clockMonitor=new MidiClockMonitor();let lastClockPaint=0,followTimer=null;
+  const stopFollowing=()=>{if(followTimer!==null){window.clearInterval(followTimer);followTimer=null;}};
+  const clock=new MidiClockOutput({onState:()=>{if(!clock.running)stopFollowing();renderClock();},onError});
   const connection=new MidiConnection({onMessage:(device,data)=>{
     const clockNow=performance.now();
     if(clockMonitor.observe(data,clockNow)&&clockNow-lastClockPaint>250){lastClockPaint=clockNow;renderClock();}
@@ -59,8 +60,10 @@ export function mountMidi({beforeConnect,notify,onError}){
     select.disabled=!live||!ports.length||clock.running;
     $('#midi-clock-start').disabled=!live||!select.value||clock.running;
     $('#midi-clock-stop').disabled=!clock.running;
-    $('#midi-clock-bpm').disabled=clock.running;
-    status.textContent=clock.running?'TRANSMITTING '+clock.bpm.toFixed(2)+' BPM · '+clock.pulses+' scheduled pulses':
+    $('#midi-clock-bpm').disabled=clock.running||$('#midi-clock-follow').checked;
+    $('#midi-clock-follow').disabled=clock.running;
+    status.textContent=clock.running?'TRANSMITTING '+clock.bpm.toFixed(2)+' BPM · '+clock.pulses+
+      ' scheduled pulses · '+($('#midi-clock-follow').checked?'following SYNC MASTER BPM (tempo only)':'manual tempo'):
       live?'Clock output OFF · select a port and press START':'Clock output OFF · connect MIDI first';
     const incoming=clockMonitor.snapshot();
     $('#midi-clock-in').textContent=incoming.locked?
@@ -85,15 +88,29 @@ export function mountMidi({beforeConnect,notify,onError}){
   $('#midi-disconnect').onclick=safe(async()=>{router.cancelLearn();const port=clock.port;clock.detach();await port?.close?.();await connection.disconnect();$('#midi-feedback').textContent='MIDI disconnected. Your mapping is kept.';});
   $('#midi-input').onchange=safe(async event=>{if(event.target.value)await connection.select(event.target.value);});
   $('#midi-clock-output').onchange=()=>renderClock();
+  $('#midi-clock-follow').onchange=()=>renderClock();
   $('#midi-clock-start').onclick=safe(async()=>{
     if(!connection.access)throw Error('Connect MIDI before enabling Clock output.');
     const id=$('#midi-clock-output').value;
     const port=connection.access.outputs?.get(id);
     if(!port||port.state!=='connected')throw Error('Choose a connected MIDI output.');
-    const bpm=Number($('#midi-clock-bpm').value);
-    if(!Number.isFinite(bpm)||bpm<40||bpm>300)throw Error('Choose a tempo from 40 to 300 BPM.');
+    const follow=$('#midi-clock-follow').checked;
+    const bpm=Number(follow?getMasterTempo():$('#midi-clock-bpm').value);
+    if(!Number.isFinite(bpm)||bpm<40||bpm>300)
+      throw Error(follow?'Play a loaded SYNC MASTER deck at 40–300 BPM first.':'Choose a tempo from 40 to 300 BPM.');
     await port.open();
     clock.attach(port);clock.start(bpm);
+    if(follow)followTimer=window.setInterval(()=>{
+      if(!clock.running){stopFollowing();return;}
+      try{
+        const live=Number(getMasterTempo());
+        if(!Number.isFinite(live)||live<40||live>300){
+          clock.stop();$('#midi-feedback').textContent='MIDI Clock stopped: SYNC MASTER is no longer playing.';
+          return;
+        }
+        if(Math.abs(live-clock.bpm)>.04)clock.setTempo(live);
+      }catch(error){clock.stop();onError(error);}
+    },150);
   });
   $('#midi-clock-stop').onclick=()=>clock.stop();
   document.addEventListener('visibilitychange',()=>{
