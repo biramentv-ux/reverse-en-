@@ -8,6 +8,17 @@ export function midiTargets(document){
   for(let i=1;i<=4;i++){button(`sampler.pad${i}`,`Sampler pad ${i}`,`.sample-pad:nth-child(${i})`,'Sampler');const pad=()=>document.querySelector(`.sample-pad:nth-child(${i})`);targets.at(-1).run=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-trigger',{detail:source}));targets.at(-1).release=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-release',{detail:source}));}
   for(const id of DECK_IDS){
     const letter=id.toUpperCase(),root=`#deck-${id}`,group=`Deck ${letter}`;
+    for(let slot=0;slot<3;slot++){
+      const prefix=`${root} .tfx-slot[data-fx-slot="${slot}"]`,label=`${letter} · FX ${slot+1}`;
+      button(`deck.${id}.fx${slot+1}.toggle`,label+' toggle',prefix+' .tfx-on','FX');
+      range(`deck.${id}.fx${slot+1}.wet`,label+' dry wet',prefix+' .tfx-amount','FX');
+      for(let param=0;param<3;param++)range(
+        `deck.${id}.fx${slot+1}.param${param+1}`,
+        label+' parameter '+(param+1),
+        prefix+' .tfx-param[data-fx-param="${param}"]','FX');
+    }
+    button(`deck.${id}.fxMixer.toggle`,`${letter} · Mixer FX toggle`,root+' .tfx-mixer-on','FX');
+    range(`deck.${id}.fxMixer.wet`,`${letter} · Mixer FX amount`,root+' .tfx-mixer-amount','FX');
     for(const [name,label,selector] of [['play','Play / pause','.play'],['sync','Beat sync','.sync'],['follow','Tempo follow','.tempo-follow'],['pfl','Headphone preview','.pfl'],['key','Key lock','.key-lock'],['loopOff','Loop off','.loop-off'],['loopIn','Manual loop IN','[aria-label="Set manual loop IN"]'],['loopOut','Manual loop OUT','[aria-label="Set manual loop OUT"]'],['reloop','Recall last loop','[aria-label="Recall last loop"]'],['fxReset','Reset FX','.fx-clear']])button(`deck.${id}.${name}`,`${letter} · ${label}`,`${root} ${selector}`,group);
     button(`deck.${id}.cue`,`${letter} · Cue`,`${root} .cue-button`,group);{const element=()=>document.querySelector(`${root} .cue-button`);targets.at(-1).run=source=>element()?.dispatchEvent(new document.defaultView.CustomEvent('cue-start',{detail:source}));targets.at(-1).release=source=>element()?.dispatchEvent(new document.defaultView.CustomEvent('cue-end',{detail:source}));}
     button(`deck.${id}.smartCue`,`${letter} · Smart Cue`,`${root} .smart-cue`,group);
