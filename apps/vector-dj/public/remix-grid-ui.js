@@ -9,6 +9,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
   let storage=null;try{storage=doc.defaultView?.localStorage||null;}catch{}
   let state=readRemixSet(storage),ready=false,selectedSlot=0,selectedCell=0;
   let busy=false,generation=0,disposed=false;
+  const gateOwners=Array(4).fill(null);
   const root=doc.createElement('section');
   root.className='traktor-remix-grid';root.id='traktor-remix-grid';
   root.setAttribute('aria-label','VECTOR Remix Deck four by sixteen sample grid');
@@ -135,11 +136,14 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
     const descriptor=state.slots[slot].cells[index];
     if(!descriptor){selectCell(slot,index);return;}
     try{
+      if(owner!=='click'&&gateOwners[slot]!==owner)return;
       await ensureAudio();ensureState();
+      if(owner!=='click'&&gateOwners[slot]!==owner)return;
       if(!engine.remix.cell(slot,index)?.audio){
         const ok=await loadCell(slot,index,{preserve:true});
         if(!ok)return;
       }
+      if(owner!=='click'&&gateOwners[slot]!==owner)return;
       engine.remix.setTempo(beatClock(),0);
       engine.remix.trigger(slot,index,{owner});
       render();
@@ -147,7 +151,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
     }catch(error){message(error.message);onError(error);}
   }
   const stopAll=()=>{
-    generation++;engine.remix?.stopAll();render();message('Remix cells stopped.');
+    generation++;gateOwners.fill(null);engine.remix?.stopAll();render();message('Remix cells stopped.');
   };
   $('#remix-stop-all').onclick=stopAll;
   $('#remix-slot').onchange=()=>selectCell(Number($('#remix-slot').value),selectedCell);
@@ -209,24 +213,24 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
       };
       button.onpointerdown=e=>{
         if(e.button!==0||state.slots[slot].cells[index]?.mode!=='gate')return;
-        const owner='pointer:'+e.pointerId;button.dataset.owner=owner;
+        const owner='pointer:'+e.pointerId;button.dataset.owner=owner;gateOwners[slot]=owner;
         button.setPointerCapture?.(e.pointerId);
         trigger(slot,index,owner).catch(onError);
       };
       const release=e=>{
         if(button.dataset.owner!=='pointer:'+e.pointerId)return;
-        delete button.dataset.owner;
+        delete button.dataset.owner;gateOwners[slot]=null;
         engine.remix?.release(slot,'pointer:'+e.pointerId);render();
       };
       button.onpointerup=release;button.onpointercancel=release;
       button.onlostpointercapture=release;
       button.onkeydown=e=>{
         if(state.slots[slot].cells[index]?.mode!=='gate'||![' ','Enter'].includes(e.key))return;
-        e.preventDefault();if(e.repeat)return;trigger(slot,index,'keyboard').catch(onError);
+        e.preventDefault();if(e.repeat)return;gateOwners[slot]='keyboard';trigger(slot,index,'keyboard').catch(onError);
       };
       button.onkeyup=e=>{
         if(![' ','Enter'].includes(e.key))return;
-        engine.remix?.release(slot,'keyboard');render();e.preventDefault();
+        gateOwners[slot]=null;engine.remix?.release(slot,'keyboard');render();e.preventDefault();
       };
     });
   });
