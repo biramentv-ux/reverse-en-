@@ -360,7 +360,7 @@ export function parseNiNativeHidProfile(text,device,targets){
       value.buttons.length>32||value.jogs.length>4)
     throw hidError();
   const available=new Map((targets||[]).map(t=>[t.id,t]));
-  const sources=new Set(),deckJogs=new Set(),usedTargets=new Set();
+  const sources=new Set(),deckJogs=new Set(),jogSources=new Set(),usedTargets=new Set();
   const shift=value.shift===null||value.shift===undefined?null:value.shift;
   if(shift!==null){
     if(!safeHidBit(shift))throw Error('Invalid NI HID SHIFT report bit');
@@ -393,11 +393,11 @@ export function parseNiNativeHidProfile(text,device,targets){
     const off=row.target.replace('.scratchSpeed','.scratchOff');
     if(available.get(off)?.kind!=='button')throw Error('Native scratch OFF target is unavailable');
     const deck=row.target.split('.')[2],key=row.reportId+':'+row.byteOffset;
-    if(deckJogs.has(deck)||[...sources].some(v=>v.startsWith(row.reportId+':'+row.byteOffset+':')||
-       v.startsWith(row.reportId+':'+(row.byteOffset+1)+':'))||
-       [...deckJogs].length>=4)
+    const occupied=[row.reportId+':'+row.byteOffset,row.reportId+':'+(row.byteOffset+1)];
+    if(deckJogs.has(deck)||occupied.some(v=>jogSources.has(v))||
+       [...sources].some(v=>occupied.some(k=>v.startsWith(k+':'))))
       throw Error('NI HID jog overlaps another route or deck');
-    deckJogs.add(deck);
+    deckJogs.add(deck);for(const key of occupied)jogSources.add(key);
     return Object.freeze({reportId:row.reportId,byteOffset:row.byteOffset,
       endian:row.endian,target:row.target,off,ticksPerSecond:row.ticksPerSecond,
       maxDelta:row.maxDelta,idleMs:row.idleMs});
