@@ -22,6 +22,7 @@ public:
   virtual bool seek_ms(std::size_t deck,std::uint64_t milliseconds)=0;
   virtual bool loop_ms(std::size_t deck,std::uint64_t start,std::uint64_t end)=0;
   virtual bool jog_ms(std::size_t deck,std::int64_t delta)=0;
+  virtual bool scratch_rate(std::size_t deck,double speed,bool active)=0;
 };
 class NativeTransportCommands final {
 public:
@@ -54,7 +55,7 @@ public:
       return true;
     }
     if(action!="PLAY"&&action!="PAUSE"&&action!="GAIN"&&
-       action!="SEEK"&&action!="LOOP"&&action!="JOG")return false;
+       action!="SEEK"&&action!="LOOP"&&action!="JOG"&&action!="SCRATCH")return false;
     if(!(input>>deck)||deck.size()!=1||deck[0]<'A'||deck[0]>'D')return false;
     const auto index=static_cast<std::size_t>(deck[0]-'A');
     if(!loaded_[index])return false;
@@ -70,6 +71,27 @@ public:
       return true;
     }
     if(!timeline_||!(input>>token))return false;
+    if(action=="SCRATCH"){
+      if(input>>extra)return false;
+      if(token=="OFF")return timeline_->scratch_rate(index,0,false);
+      // Parse canonical signed decimal; reject NaN, Infinity, exponents,
+      // whitespace, silent locale coercions and other commands.
+      if(token.size()>12)return false;
+      std::size_t digits=0,dots=0;
+      for(std::size_t i=0;i<token.size();++i){
+        const char c=token[i];
+        if(c>='0'&&c<='9'){++digits;continue;}
+        if(c=='.'){if(++dots>1)return false;continue;}
+        if(c=='-'&&i==0)continue;
+        return false;
+      }
+      if(digits==0)return false;
+      double speed=0;
+      const auto result=std::from_chars(token.data(),token.data()+token.size(),speed);
+      return result.ec==std::errc{}&&result.ptr==token.data()+token.size()&&
+        std::isfinite(speed)&&speed>=-4.0&&speed<=4.0&&
+        timeline_->scratch_rate(index,speed,true);
+    }
     if(action=="SEEK"){
       if(input>>extra)return false;
       const auto ms=unsigned_number(token,3600000);
