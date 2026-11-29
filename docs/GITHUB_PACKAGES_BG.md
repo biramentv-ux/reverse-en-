@@ -7,7 +7,7 @@ Packages tab: https://github.com/biramentv-ux/reverse-en-/packages
 
 Workflow `.github/workflows/publish-ghcr-web.yml` пакетира **генерирания статичен VECTOR DJ Web/PWA сайт** като OCI/Docker image, а не Electron инсталатор, платен DJ софтуер или лицензирани външни DSP компоненти. В image-а има само позволените файлове, произведени от `scripts/build-pages.mjs`: начална страница в `/` и приложението в `/studio/`.
 
-- Пакет: `ghcr.io/biramentv-ux/reverse-en-`
+- Пакет: `ghcr.io/biramentv-ux/orbit-dj-web`
 - Таг `:edge` = последен успешен publish от `main` (подвижен).
 - Таг `:sha-<40-символен-git-sha>` = конкретен source commit; при production използвай изричния image **digest**, а не изменяем таг.
 - Архитектури: `linux/amd64`, `linux/arm64`.
@@ -24,8 +24,8 @@ Workflow `.github/workflows/publish-ghcr-web.yml` пакетира **генер�
 ## Локално стартиране
 
 ```bash
-docker pull ghcr.io/biramentv-ux/reverse-en-:edge
-docker run --rm --name vector-dj-web -p 127.0.0.1:8080:8080 ghcr.io/biramentv-ux/reverse-en-:edge
+docker pull ghcr.io/biramentv-ux/orbit-dj-web:edge
+docker run --rm --name vector-dj-web -p 127.0.0.1:8080:8080 ghcr.io/biramentv-ux/orbit-dj-web:edge
 ```
 
 После отвори `http://127.0.0.1:8080/studio/`. При private package е необходим `docker login ghcr.io` с разрешено GitHub удостоверяване. За deploy предпочитай pin-натия `@sha256:...` от действително публикуваната версия.
