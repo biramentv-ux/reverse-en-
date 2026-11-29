@@ -21,9 +21,11 @@ class NativeAudioSession {
   }
   binaryPath(){
     if(this.platform!=='win32')return null;
-    return this.packaged?
-      path.join(this.resourcesPath,'vector_wasapi_probe.exe'):
-      path.join(this.appRoot,'native','build','Release','vector_wasapi_probe.exe');
+    if(this.packaged){
+      if(typeof this.resourcesPath!=='string'||!path.win32.isAbsolute(this.resourcesPath))return null;
+      return path.join(this.resourcesPath,'vector_wasapi_probe.exe');
+    }
+    return path.join(this.appRoot,'native','build','Release','vector_wasapi_probe.exe');
   }
   isAvailable(){
     const binary=this.binaryPath();
