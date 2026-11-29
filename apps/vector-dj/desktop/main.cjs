@@ -57,11 +57,28 @@ async function playNativeWavs(){
     dialog.showErrorBox('Too many tracks','Select at most 4 WAV tracks (A/B/C/D).');
     return;
   }
+  const endpoints=await nativeAudio.listOutputs();
+  const names=['Windows system default (stereo)',...endpoints.map(x=>x.name),'Cancel'];
+  const cancelOutput=names.length-1;
+  const chosen=await dialog.showMessageBox(window,{
+    type:'question',title:'Choose Windows WASAPI output',
+    message:'Select the physical playback device for the native four-deck WAV mixer',
+    detail:'This selection applies only to VECTOR native audio. Device output remains stereo. '+
+      'Master/Cue output 1–2 / 3–4, ASIO, motorized jog and DVS require '+
+      'separately verified hardware routing. Windows default is not modified.',
+    buttons:names,defaultId:cancelOutput,cancelId:cancelOutput,noLink:true
+  });
+  if(chosen.response<0||chosen.response>=cancelOutput)return;
+  const endpoint=chosen.response===0?{endpointId:'',endpointName:''}:{
+    endpointId:endpoints[chosen.response-1].id,
+    endpointName:endpoints[chosen.response-1].name
+  };
   const confirmation=await dialog.showMessageBox(window,{
     type:'warning',
     title:'Native WASAPI beta',
     message:'Start native WAV playback on the Windows default audio device?',
-    detail:'All browser audio will be paused and muted until the native process stops. '+ 
+    detail:'Selected Windows output: '+(endpoint.endpointName||'system default')+
+      '. All browser audio will be paused and muted until the native process stops. '+ 
       'Only local 48 kHz 2-channel PCM16/float32 WAV files are supported. '+
       'This standalone native output is not ASIO, scratch, DVS or a hardware-certified mix.',
     buttons:['Cancel','Start native playback'],defaultId:0,cancelId:0
@@ -82,8 +99,9 @@ async function playNativeWavs(){
         message,detail:'The selected format may be unsupported or the WASAPI device may not be available.',
         buttons:['OK']
       }).catch(()=>{});
-    });
-    note('native-audio-start',{deckCount:status.deckCount,mode:status.mode});
+    },endpoint);
+    note('native-audio-start',{deckCount:status.deckCount,mode:status.mode,
+      selectedOutput:!!endpoint.endpointId});
     reportNativeState();
   }catch(error){
     contents.setAudioMuted(false);
