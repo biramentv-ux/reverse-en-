@@ -12,3 +12,14 @@
 
 .midi-clock-controls label.midi-clock-follow{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:8px;font-size:10px;color:#c6b7e6;padding:4px 0;}
 .midi-clock-follow input{width:auto;accent-color:#a36be6;}
+
+/* Traktor controller profile library: no vendor CC assignments are assumed. */
+.traktor-preset-library{margin:18px 0;padding:14px;background:#131b24;border:1px solid #465d57;border-radius:7px}
+.traktor-preset-library summary{font-weight:700;color:#b3eb81;cursor:pointer}
+.traktor-preset-library p{font-size:11px;line-height:1.55;color:#b4c3d1}
+.traktor-preset-library label{display:block;font-size:12px;color:#d6e5eb;margin:10px 0}
+.traktor-preset-library select{width:100%;max-width:520px;display:block;margin-top:6px;padding:9px;background:#1b2631;border:1px solid #526476;color:#f0f4ff;border-radius:5px}
+.traktor-pack-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.traktor-pack-actions button{min-height:38px;font-size:11px}
+#traktor-pack-progress{border-left:2px solid #ace66b;padding:8px 12px;min-height:36px;white-space:normal}
+.traktor-preset-library a{color:#addf75}

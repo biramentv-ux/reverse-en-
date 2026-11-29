@@ -25,6 +25,8 @@ async function fixture(t){
   await writeFile(path.join(app,'remote-peer.js'),"import './remote-protocol.js'; export const RemotePeer=true;");
   await writeFile(path.join(app,'remote-protocol.js'),'export const ok=true;');
   await writeFile(path.join(app,'remote-desktop.js'),"import './remote-peer.js';");
+  await writeFile(path.join(app,'traktor-mapping-packs.js'),'export const packs=[];');
+  await writeFile(path.join(app,'traktor-mapping-ui.js'),"import './traktor-mapping-packs.js';");
   await writeFile(path.join(app,'qa.html'),'<html>internal test</html>');
   await writeFile(path.join(app,'qa.js'),'console.log("internal test");');
   await writeFile(path.join(app,'vendor/soundtouch-2.1.1/orbit-pitch-processor.js'),'// licensed');
@@ -38,7 +40,7 @@ async function fixture(t){
     start_url:'./',scope:'./',icons:[{sizes:'192x192',src:'./icon-192.png'},{sizes:'512x512',src:'./icon-512.png'}]
   }));
   await writeFile(path.join(app,'web-app-shell.json'),JSON.stringify({version:1,files:[
-    'index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
+    'index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','traktor-mapping-packs.js','traktor-mapping-ui.js','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
   ]}));
   return {root,app};
 }
@@ -56,6 +58,7 @@ test('Pages builder publishes landing and functional studio assets but not QA-on
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('service-worker.js'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('mobile.html'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('remote-peer.js'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('traktor-mapping-packs.js'));
   assert.match(await readFile(path.join(root,'_site/studio/web-app-shell.json'),'utf8'),/icon-512.png/);
 });
 test('Builder fails on missing imports rather than silently shipping a broken DJ UI',async t=>{
