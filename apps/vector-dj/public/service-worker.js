@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v28';
+const VERSION = 'vector-studio-shell-v29';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -84,6 +84,8 @@ const CACHEABLE_FILES = new Set([
   "master-maximizer.js",
   "master-maximizer-ui.js",
   "traktor4-advanced.css",
+  "traktor-cockpit.css",
+  "traktor-cockpit.js",
   "serato-scratch-banks.js",
   "serato-scratch-banks-ui.js",
   "serato-cue-edits.js",
@@ -121,7 +123,7 @@ let shellPromise;
 
 function validateShell(value) {
   if(!value || value.version !== 1 || !Array.isArray(value.files) ||
-      !value.files.length || value.files.length > 114) throw Error('Invalid offline manifest');
+      !value.files.length || value.files.length > 120) throw Error('Invalid offline manifest');
   const unique=new Set();
   for(const file of value.files){
     if(typeof file !== 'string'||file.length>180 ||
