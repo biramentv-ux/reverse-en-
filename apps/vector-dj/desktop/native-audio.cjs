@@ -1,5 +1,5 @@
 'use strict';
-const {spawn}=require('node:child_process');
+const {spawn,execFile}=require('node:child_process');
 const fs=require('node:fs');
 const path=require('node:path');
 
@@ -7,12 +7,15 @@ const path=require('node:path');
 // paths or arbitrary command line. Browser/PWA NEVER launches a subprocess.
 class NativeAudioSession {
   constructor({platform=process.platform,packaged=false,resourcesPath=process.resourcesPath,
-    appRoot=path.resolve(__dirname,'..'),spawnProcess=spawn,exists=fs.existsSync}={}){
+    appRoot=path.resolve(__dirname,'..'),spawnProcess=spawn,
+    execProcess=execFile,exists=fs.existsSync}={}){
     this.platform=platform;
     this.packaged=packaged;
     this.resourcesPath=resourcesPath;
     this.appRoot=appRoot;
     this.spawnProcess=spawnProcess;
+    this.execProcess=execProcess;
+    this.outputLabel='System default · stereo';
     this.exists=exists;
     this.child=null;
     this.onExit=null;
@@ -34,7 +37,33 @@ class NativeAudioSession {
     return !!binary&&this.exists(binary);
   }
   get running(){return this.child!==null;}
-  start(files,onExit){
+  // Native-only read-only discovery. No audio is played, and the renderer
+  // never receives raw executable access or arbitrary command arguments.
+  async listOutputs(){
+    if(!this.isAvailable())throw Error('Windows native WASAPI backend is unavailable.');
+    const output=await new Promise((resolve,reject)=>{
+      this.execProcess(this.binaryPath(),['--list-endpoints'],{
+        encoding:'utf8',windowsHide:true,shell:false,timeout:6000,maxBuffer:65536
+      },(error,stdout)=>{
+        if(error)reject(Error('Cannot enumerate active Windows playback devices.'));
+        else resolve(stdout);
+      });
+    });
+    let parsed;
+    try{parsed=JSON.parse(output);}catch{throw Error('Invalid WASAPI endpoint discovery response.');}
+    if(parsed?.format!=='vector-wasapi-endpoints-v1'||!Array.isArray(parsed.outputs)||
+       parsed.outputs.length>32)throw Error('Unexpected WASAPI endpoint inventory.');
+    const seen=new Set();
+    return parsed.outputs.map(row=>{
+      if(!row||typeof row.id!=='string'||!row.id||row.id.length>1024||
+         /[\\u0000-\\u001f]/.test(row.id)||seen.has(row.id)||
+         typeof row.name!=='string'||!row.name||row.name.length>160)
+        throw Error('Invalid or ambiguous WASAPI endpoint metadata.');
+      seen.add(row.id);
+      return {id:row.id,name:row.name};
+    });
+  }
+  start(files,onExit,{endpointId='',endpointName=''}={}){
     if(this.platform!=='win32')throw Error('Native WASAPI requires Windows.');
     if(this.running)throw Error('Stop the previous native session first.');
     if(!this.isAvailable())throw Error('Native WASAPI engine is not installed; rebuild the Windows package with CMake.');
@@ -51,7 +80,12 @@ class NativeAudioSession {
       seen.add(file.toLowerCase());
       normalized.push(file);
     }
+    if(typeof endpointId!=='string'||endpointId.length>1024||
+       /[\\u0000-\\u001f]/.test(endpointId)||
+       typeof endpointName!=='string'||endpointName.length>160)
+      throw Error('Invalid selected WASAPI output.');
     const args=['--shared','--seconds=3600','--rate=48000','--buffer=256',
+      ...(endpointId?['--endpoint-id='+endpointId]:[]),
       ...normalized.map((file,index)=>'--deck-'+String.fromCharCode(97+index)+'='+file)];
     const child=this.spawnProcess(this.binaryPath(),args,{
       stdio:['pipe','pipe','pipe'],
@@ -66,6 +100,7 @@ class NativeAudioSession {
     this.stopping=false;
     this.onExit=typeof onExit==='function'?onExit:null;
     this.lastReport=null;
+    this.outputLabel=endpointId?(endpointName||'Explicit Windows output'):'System default · stereo';
     let out='',error='';
     const add=(current,chunk)=>current.length>=8192?current:
       (current+String(chunk)).slice(-8192);
@@ -95,11 +130,12 @@ class NativeAudioSession {
     };
     child.once('error',()=>finished(2,'error'));
     child.once('close',code=>finished(Number.isInteger(code)?code:2,'close'));
-    return {running:true,deckCount:normalized.length,mode:'wasapi-shared',rate:48000};
+    return {running:true,deckCount:normalized.length,mode:'wasapi-shared',rate:48000,
+      output:this.outputLabel};
   }
   snapshot(){
     return {available:this.isAvailable(),running:this.running,deckCount:this.deckCount,
-      playing:[...this.deckPlaying],output:'WASAPI shared 48 kHz'};
+      playing:[...this.deckPlaying],output:'WASAPI shared 48 kHz · '+this.outputLabel};
   }
   control(request){
     if(!this.running||!this.child?.stdin?.writable||typeof this.child.stdin.write!=='function')
