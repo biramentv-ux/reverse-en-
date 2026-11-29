@@ -406,3 +406,25 @@ export const BG_STUDIO_DESIGN=Object.freeze({
   'Enable high contrast':'Включи висок контраст',
   'Disable high contrast':'Изключи висок контраст'
 });
+
+
+// Screenshot-grounded independent Traktor-style cockpit v29.
+export const BG_TRAKTOR_COCKPIT=Object.freeze({
+  'Original Traktor-inspired control ribbon':'Оригинална контролна лента в стил Traktor',
+  'Global FX Units 1 and 2':'Глобални FX единици 1 и 2',
+  'Global FX Units 3 and 4':'Глобални FX единици 3 и 4',
+  'Show real original VECTOR global FX settings':'Отвори истинските глобални FX настройки на VECTOR',
+  'FX route state':'Състояние на FX маршрутизирането',
+  'EFFECT':'ЕФЕКТ',
+  'MASTER DECK':'ГЛАВЕН ДЕК',
+  'Traktor cockpit sync leader':'Главен дек за синхронизация в Traktor изглед',
+  'Selected leader track BPM':'BPM на песента в избрания главен дек',
+  'TRACK BPM':'BPM НА ПЕСЕНТА',
+  'DRY / WET':'СУХ / ОБРАБОТЕН',
+  'AUTO SYNC':'АВТО СИНХР.',
+  'STEM STAGE':'STEM МИКСЕР',
+  'PATTERN PLAYER':'РИТЪМ СЕКВЕНСЕР',
+  'ADVANCED CONTROLS':'РАЗШИРЕНИ КОНТРОЛИ',
+  'COMPACT DECKS':'КОМПАКТНИ ДЕКОВЕ',
+  'ORIGINAL VECTOR DSP · TRAKTOR-INSPIRED VIEW':'ОРИГИНАЛЕН VECTOR DSP · ИЗГЛЕД В СТИЛ TRAKTOR'
+});
