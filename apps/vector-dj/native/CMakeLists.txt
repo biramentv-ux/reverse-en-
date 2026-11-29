@@ -35,3 +35,27 @@ add_test(NAME vector_transport_commands_test COMMAND vector_transport_commands_t
 if(WIN32)
   add_test(NAME vector_wasapi_cli_help COMMAND vector_wasapi_probe --help)
 endif()
+
+# Optional external SDK diagnostic. Never part of default CI or installers.
+option(VECTOR_ENABLE_EXTERNAL_ASIO "Build opt-in ASIO driver diagnostic" OFF)
+option(VECTOR_ASIO_LICENSE_ACK "Operator accepts applicable ASIO SDK licensing" OFF)
+set(VECTOR_ASIO_SDK_ROOT "" CACHE PATH "Licensed external Steinberg ASIO SDK folder")
+if(VECTOR_ENABLE_EXTERNAL_ASIO)
+  if(NOT WIN32 OR NOT VECTOR_ASIO_LICENSE_ACK)
+    message(FATAL_ERROR "ASIO requires Windows and explicit operator SDK license consent")
+  endif()
+  foreach(sdk_file common/asio.h common/asiosys.h common/asio.cpp
+                   host/asiodrivers.h host/asiodrivers.cpp host/pc/asiolist.cpp)
+    if(NOT EXISTS "${VECTOR_ASIO_SDK_ROOT}/${sdk_file}")
+      message(FATAL_ERROR "Missing licensed external ASIO SDK file: ${sdk_file}")
+    endif()
+  endforeach()
+  add_executable(vector_asio_probe src/asio_probe.cpp
+    "${VECTOR_ASIO_SDK_ROOT}/common/asio.cpp"
+    "${VECTOR_ASIO_SDK_ROOT}/host/asiodrivers.cpp"
+    "${VECTOR_ASIO_SDK_ROOT}/host/pc/asiolist.cpp")
+  target_include_directories(vector_asio_probe PRIVATE
+    "${VECTOR_ASIO_SDK_ROOT}/common" "${VECTOR_ASIO_SDK_ROOT}/host" "${VECTOR_ASIO_SDK_ROOT}/host/pc")
+  target_compile_features(vector_asio_probe PRIVATE cxx_std_20)
+  target_link_libraries(vector_asio_probe PRIVATE ole32 uuid)
+endif()
