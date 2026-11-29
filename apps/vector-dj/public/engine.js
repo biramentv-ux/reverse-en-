@@ -9,6 +9,7 @@ import {GlobalFxMatrix,defaultGlobalFxState} from './global-fx-matrix.js';
 import {Sampler} from './sampler.js';
 import {PatternPlayer} from './pattern-player.js';
 import {PreviewDeck} from './preview-deck.js';
+import {RemixGrid} from './remix-grid.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
 function levelValue(value) {
@@ -79,6 +80,7 @@ export class AudioEngine {
       this.sampler=new Sampler(this);
       this.pattern=new PatternPlayer(this);
       this.preview=new PreviewDeck(this);
+       this.remix=new RemixGrid(this);
       this.setOutputMode(this.outputMode);
   }
   setOutputMode(mode) {
