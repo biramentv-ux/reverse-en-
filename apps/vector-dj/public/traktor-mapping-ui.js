@@ -1,7 +1,7 @@
 import {TRAKTOR_CONTROLLER_PACKS,getTraktorPack,traktorLayout,
   exportTraktorLearningPack,createReferenceMidiMap,NI_MIDI_GUIDE,NI_CONTROLLER_GUIDE} from './traktor-mapping-packs.js';
 
-export function mountTraktorMappingPacks({document,router,connection,onError=()=>{}}){
+export function mountTraktorMappingPacks({document,router,connection,onError=()=>{},onStart=()=>{}}){
   if(!document?.createElement||!router||!connection)throw Error('MIDI library needs a live MIDI panel');
   const parent=document.querySelector('#midi-dialog .midi-transfer');
   if(!parent)throw Error('MIDI panel is unavailable');
@@ -76,7 +76,7 @@ export function mountTraktorMappingPacks({document,router,connection,onError=()=
       if(pack.status!=='learn-required')throw Error('This model requires a native protocol, not a fabricated MIDI map.');
       if(router.mappings.length&&typeof document.defaultView?.confirm==='function'&&
         !document.defaultView.confirm('Existing mapping entries stay, but learning the same physical control can replace them. Export a backup first. Continue?'))return;
-      reset();queue=traktorLayout(pack.id);deviceId=connection.port.id;index=0;
+      onStart();reset();queue=traktorLayout(pack.id);deviceId=connection.port.id;index=0;
       describe();next();
     }catch(error){report(error);}
   });
@@ -105,7 +105,7 @@ export function mountTraktorMappingPacks({document,router,connection,onError=()=
       const port=connection.port;
       if(!port||connection.selecting)throw Error('Connect and select an active MIDI input.');
       if(!document.defaultView.confirm('Apply VECTOR programmable MIDI reference layout? This REPLACES all existing mappings. Your controller must be configured for these exact notes and CCs. Export a backup first.'))return;
-      const payload=createReferenceMidiMap({id:port.id,name:connection.inputs().find(i=>i.id===port.id)?.name||port.name||port.id});
+      onStart();const payload=createReferenceMidiMap({id:port.id,name:connection.inputs().find(i=>i.id===port.id)?.name||port.name||port.id});
       router.importText(payload);
       status('Programmable 2-deck reference mapping installed. Not an NI factory map: configure channel 1–2 notes 36–51, CC 20–27; channel 1 CC 50–51. Test at zero volume first.');
     }catch(error){report(error);}
