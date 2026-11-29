@@ -798,7 +798,8 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,
 previewUI=mountPreviewDeck({document,engine,getTracks:()=>tracks,
   decodeTrack,ensureAudio:()=>engine.init(),notify,onError:fail});
 smartUI=mountSmartPlaylists({document,getTracks:()=>tracks,onChange:renderLibrary,onError:fail});
-remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,decodeTrack,
+remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,
+  getDeckTrack:index=>decks[index]?.track||null,decodeTrack,
   ensureAudio:()=>engine.init(),onError:fail});
 renderLibrary();restoreSessionButton.disabled=!sessionRecovery.read();requestAnimationFrame(frame);
 

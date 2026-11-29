@@ -186,3 +186,26 @@ test('Remix pending auto-decodes of different slots complete independently',asyn
   assert.equal(ui.getState().slots[1].cells[0].trackId,'b');
   ui.stopAll();ui.destroy();
 });
+
+test('Remix quantization locks to deck beatgrid phase rather than absolute audio time',async t=>{
+  const {$,document}=await domFixture(t,'<section class="sampler"></section>');
+  const engine=makeEngine(),track={id:'source',title:'Source',seed:1,bpm:120,gridAnchor:.1};
+  const deck=engine.decks[0],audio=engine.ctx.createBuffer(1,48000*8,48000);
+  engine.ctx.currentTime=1.21;
+  deck.load(audio);deck.setBpm(120);deck.seek(.35);deck.play();
+  const ui=mountRemixGrid({document,engine,getTracks:()=>[track],
+    getDeckTrack:i=>i===0?track:null,ensureAudio:async()=>{},
+    decodeTrack:async()=>engine.ctx.createBuffer(1,48000*3,48000)});
+  $('#remix-deck').value='0';
+  $('#remix-deck').dispatchEvent(new window.Event('change'));
+  $('#remix-assign').click();await tick();await tick();
+  assert.equal(ui.getState().slots[0].cells[0].trackId,'source');
+  $('.remix-cell').click();
+  await tick();await tick();
+  const actual=engine.remix.slots[0].active?.at;
+  // currentTime 1.21, deck at .35 and grid anchor .10 => clock anchor .96
+  // next 120-BPM beat is 1.46, NOT global AudioContext 1.50.
+  assert.ok(Math.abs(actual-1.46)<.0001,
+    'Remix trigger '+actual+' should follow grid phase at 1.46 rather than 1.50');
+  ui.stopAll();ui.destroy();
+});

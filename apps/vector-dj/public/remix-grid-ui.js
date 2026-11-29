@@ -1,7 +1,8 @@
 import {REMIX_STORAGE_KEY,REMIX_MODES,readRemixSet,validateRemixSet} from './remix-grid.js';
+import {trackGrid} from './beatgrid.js';
 // Independent sample grid: choose empty cell to assign, click filled cell to
 // trigger. Shift+click selects a filled cell to edit. Alt+click clears it.
-export function mountRemixGrid({document:doc=document,engine,getTracks,
+export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTrack=()=>null,
   decodeTrack,ensureAudio,onError=()=>{}}){
   if(!engine||!getTracks||!decodeTrack||!ensureAudio)throw Error('Remix Grid requires local audio');
   const anchor=doc.querySelector('.traktor-pattern-player')||doc.querySelector('.sampler');
@@ -136,8 +137,18 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
     }
   }
   const beatClock=()=>{
-    const d=engine.decks[state.deck],bpm=d?.bpm*d?.rateAtTime?.(engine.ctx.currentTime);
-    return Number.isFinite(bpm)&&bpm>=40&&bpm<=300?bpm:120;
+    const deck=engine.decks[state.deck],now=engine.ctx.currentTime;
+    const rate=deck?.rateAtTime?.(now),track=getDeckTrack(state.deck);
+    if(deck?.playing&&track&&Number.isFinite(rate)&&rate>0){
+      // AudioContext phase of the deck's beatgrid marker, including a nonzero
+      // Rekordbox tempo marker or a manually edited grid anchor.
+      const position=deck.positionAtTime(now),grid=trackGrid(track,position);
+      const bpm=grid?.bpm*rate,anchor=now-(position-grid.anchor)/rate;
+      if(Number.isFinite(bpm)&&bpm>=40&&bpm<=300&&Number.isFinite(anchor))
+        return {bpm,anchor};
+    }
+    const bpm=deck?.bpm*rate;
+    return {bpm:Number.isFinite(bpm)&&bpm>=40&&bpm<=300?bpm:120,anchor:0};
   };
   async function trigger(slot,index,owner='click'){
     const descriptor=state.slots[slot].cells[index];
@@ -151,8 +162,9 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
         if(!ok)return;
       }
       if(owner!=='click'&&gateOwners[slot]!==owner)return;
-      engine.remix.setTempo(beatClock(),0);
-      engine.remix.trigger(slot,index,{owner});
+      const beat=beatClock();
+      engine.remix.setTempo(beat.bpm,beat.anchor);
+      engine.remix.trigger(slot,index,{owner,bpm:beat.bpm,anchor:beat.anchor});
       render();
       message('Remix slot '+(slot+1)+', cell '+(index+1)+' triggered.');
     }catch(error){message(error.message);onError(error);}
