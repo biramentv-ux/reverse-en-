@@ -163,8 +163,7 @@ export function mountRekordboxSuggestions({
   function scheduleRefresh(){
     if(refreshScheduled||!root.open)return;
     refreshScheduled=true;
-    const schedule=doc.defaultView?.requestAnimationFrame||((f)=>setTimeout(f,0));
-    schedule(()=>{refreshScheduled=false;if(root.open){refreshSelectors();render();}});
+    queueMicrotask(()=>{refreshScheduled=false;if(root.open){refreshSelectors();render();}});
   }
   for(const id of ['rbx-suggest-mode','rbx-suggest-source','rbx-suggest-track',
     'rbx-suggest-scope','rbx-suggest-key','rbx-suggest-ready','rbx-suggest-bpm']){
