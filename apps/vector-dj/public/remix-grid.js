@@ -172,7 +172,8 @@ export class RemixGrid {
       voice.gain.gain.cancelScheduledValues(now);
       voice.gain.gain.setValueAtTime(voice.gain.gain.value,now);
       voice.gain.gain.linearRampToValueAtTime(0,now+.006);
-      voice.source.stop(Math.max(now+.008,voice.at+.009));
+      // A gate released before its quantized launch must not sound at all.
+      voice.source.stop(now<voice.at?now+.008:now+.009);
     }catch{}
     return true;
   }
