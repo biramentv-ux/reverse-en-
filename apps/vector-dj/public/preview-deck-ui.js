@@ -36,8 +36,10 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
     const preview=engine.preview,playing=!!preview?.playing;
     $('#preview-play').textContent=playing?'Ⅱ PAUSE':'▶ PREVIEW';
     $('#preview-play').setAttribute('aria-pressed',String(playing));
-    const duration=preview?.buffer?.duration||getTracks().find(t=>t.id===$('#preview-track').value)?.duration||0;
-    const position=preview?.id===$('#preview-track').value?preview.position():0;
+    const own=preview?.id===$('#preview-track').value;
+    const duration=(own?preview?.buffer?.duration:null)||
+      getTracks().find(t=>t.id===$('#preview-track').value)?.duration||0;
+    const position=own?preview.position():0;
     if(!$('#preview-position').matches(':active'))
       $('#preview-position').value=String(Math.round(duration?position/duration*1000:0));
     $('#preview-clock').textContent=clock(position)+' / '+clock(duration);
