@@ -422,6 +422,86 @@ async function main(){
       return {pass:results.length===variants.length&&results.every(x=>x.pass),
         kind:'real-CSS-layout-check-and-captured-PNG-NOT-pixel-identity',results};
     });
+    await check(report,'Rekordbox 7-style: five real deck layouts, local metadata, live waveforms and responsive PNGs',async()=>{
+      const observed=[];
+      try{
+        const audit=await devtools.evaluate(async function(){
+          const skin=document.querySelector('#dj-skin');
+          skin.value='rekordbox';
+          skin.dispatchEvent(new Event('change',{bubbles:true}));
+          await new Promise(resolve=>setTimeout(resolve,180));
+          const root=document.querySelector('#rb7-workspace');
+          const control=document.querySelector('#rb7-layout');
+          const play=document.querySelector('#deck-a .play');
+          const consoleEl=document.querySelector('.console');
+          const mixer=document.querySelector('.console>.mixer');
+          const browser=document.querySelector('#tracks');
+          const layouts=['four-horizontal','two-horizontal','four-vertical','two-vertical','browse'];
+          const states=[];
+          for(const layout of layouts){
+            control.value=layout;control.dispatchEvent(new Event('change',{bubbles:true}));
+            await new Promise(resolve=>setTimeout(resolve,90));
+            const overview=document.querySelector('#orbit-overview');
+            const spine=document.querySelector('#rbx-reference-spine');
+            const vertical=layout.includes('vertical');
+            const ok=document.body.dataset.rb7Layout===layout&&
+              document.querySelector('#deck-a .play')===play&&
+              document.querySelector('.console')===consoleEl&&
+              document.querySelector('.console>.mixer')===mixer&&
+              document.querySelector('#tracks')===browser&&
+              [...'abcd'].every(id=>!!document.querySelector('#deck-'+id))&&
+              (vertical?getComputedStyle(spine).display!=='none'&&
+                spine.querySelectorAll('canvas').length===4:
+                getComputedStyle(overview).display!==(layout==='browse'?'grid':'none'));
+            states.push({layout,ok,vertical});
+          }
+          control.value='four-horizontal';control.dispatchEvent(new Event('change',{bubbles:true}));
+          const rows=[...document.querySelectorAll('#tracks tr')];
+          const panel=document.querySelector('#rb7-track-inspector');
+          const overview=document.querySelector('#orbit-overview');
+          const canvas=overview?.querySelector('.orbit-lane canvas');
+          return {pass:!!root&&getComputedStyle(root).display!=='none'&&
+            states.length===5&&states.every(x=>x.ok)&&
+            !!panel&&getComputedStyle(panel).display!=='none'&&
+            root.querySelectorAll('[data-rb7-deck]').length===4&&
+            !!canvas&&canvas.width>100&&
+            !!document.querySelector('#rekordbox-preset-library')&&
+            rows.length>0,
+            states,rows:rows.length,spineCount:document.querySelectorAll('#rbx-reference-spine canvas').length,
+            selected:document.querySelector('#rb7-track-title')?.textContent||''};
+        });
+        if(!audit.pass)return audit;
+        for(const v of [
+          {width:1536,height:864,mobile:false,deviceScaleFactor:1},
+          {width:390,height:844,mobile:true,deviceScaleFactor:2}
+        ]){
+          await devtools.send('Emulation.setDeviceMetricsOverride',v);
+          await devtools.evaluate(async function(){window.scrollTo(0,0);return true;});
+          await delay(270);
+          const result=await devtools.evaluate(async function(){
+            const full=document.documentElement.scrollWidth;
+            const viewport=document.documentElement.clientWidth;
+            const root=document.querySelector('#rb7-workspace');
+            return {skin:document.body.dataset.djSkin,layout:document.body.dataset.rb7Layout,
+              fullWidth:full,viewport,visible:!!root&&getComputedStyle(root).display!=='none',
+              deckCount:document.querySelectorAll('#rb7-live-decks .rb7-deck-meter').length};
+          });
+          const png=await devtools.send('Page.captureScreenshot',
+            {format:'png',captureBeyondViewport:false,fromSurface:true});
+          const filename='reference-rekordbox7-'+v.width+'x'+v.height+'.png';
+          if(!png.data)throw Error('Missing real rekordbox screenshot');
+          await writeFile(join(OUT,filename),Buffer.from(png.data,'base64'));
+          observed.push({...result,screenshot:filename});
+        }
+        report.referenceRekordbox7={audit,screenshots:observed};
+        return {pass:observed.length===2&&observed.every(x=>x.visible&&
+          x.skin==='rekordbox'&&x.deckCount===4&&x.fullWidth<=x.viewport+12),
+          audit,screenshots:observed};
+      }finally{
+        await devtools.send('Emulation.setDeviceMetricsOverride',
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+      }
+    });
     await check(report,'ORBIT Pro visual skin uses four real decks and live seek/FX controls',async()=>{
       return devtools.evaluate(async function(){
         const skin=document.querySelector('#dj-skin');
