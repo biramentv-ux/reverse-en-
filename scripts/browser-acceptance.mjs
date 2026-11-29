@@ -796,7 +796,11 @@ async function main(){
       await loaded;
       await eventually(async()=>devtools.evaluate(async function(){
         return document.querySelectorAll('.gfu-unit').length===4&&
-          document.querySelectorAll('.deck .play').length===4;
+          document.querySelectorAll('.deck .play').length===4&&
+          // The deck shell renders synchronously, but the local IndexedDB
+          // collection hydrates asynchronously; loading a row before it exists
+          // is a harness race, not an audio engine failure.
+          document.querySelectorAll('#tracks tr').length>=1;
       }),18000);
       return devtools.evaluate(async function(){
         const ui=document.querySelector('#global-fx-units'),
