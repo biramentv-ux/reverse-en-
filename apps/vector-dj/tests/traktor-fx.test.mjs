@@ -25,12 +25,12 @@ function ctxFixture(){
 }
 test('Official effect reference contains 31 deck names, 9 mixer choices, no duplicates',()=>{
   const stats=catalogStats();
-  assert.deepEqual(stats,{deckFx:31,mixerFx:9,enabledDeckFx:31,workletFx:7});
+  assert.deepEqual(stats,{deckFx:31,mixerFx:9,enabledDeckFx:31,workletFx:8});
   assert.equal(DECK_FX_BY_NAME.size,31);
   assert.equal(new Set(TRAKTOR_MIXER_FX.map(x=>x.id)).size,9);
-  assert.equal(TRAKTOR_DECK_FX.filter(x=>x.kind==='buffer').length,7);
+  assert.equal(TRAKTOR_DECK_FX.filter(x=>x.kind==='buffer').length,8);
   assert.equal(DECK_FX_BY_NAME.get('Beatmasher 2').status,'buffer-worklet-approximation');
-  assert.equal(DECK_FX_BY_NAME.get('Digital LoFi').status,'partial-bitcrush');
+  assert.equal(DECK_FX_BY_NAME.get('Digital LoFi').status,'buffer-worklet-approximation');
   for(const effect of TRAKTOR_DECK_FX){
     assert.equal(effect.params.length,3,effect.id);
     assert.match(effect.source,/docs.native-instruments.com\/online-guides/);

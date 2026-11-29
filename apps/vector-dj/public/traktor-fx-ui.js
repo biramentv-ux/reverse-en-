@@ -66,8 +66,7 @@ export function mountTraktorFxPanel({root,letter,ensureAudio,getRack,notify=()=>
         'Deck '+letter+' '+name+' '+param);
     });
     node.querySelector('.tfx-mode-note').textContent=definition?
-      definition.status==='partial-bitcrush'?'Bit reduction only: sample-rate hold is not implemented.':
-      definition.kind==='buffer'?'AudioWorklet buffer approximation; not identical to Traktor.':
+      definition.kind==='buffer'?'AudioWorklet capture / digital buffer DSP approximation; not Traktor-identical.':
       'Original VECTOR approximation; not Traktor-identical.':'Bypassed';
     node.hidden=mode.value==='single'&&index>0;
     node.querySelectorAll('input,select').forEach(input=>{

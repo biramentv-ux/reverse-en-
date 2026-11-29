@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const script=new URL('../public/traktor-buffer-worklet.js',import.meta.url);
-const modes=['Beatmasher 2','Reverse Grain','Turntable FX','Transpose Stretch',
+const modes=['Digital LoFi','Beatmasher 2','Reverse Grain','Turntable FX','Transpose Stretch',
  'BeatSlicer Buffer','Auto Bouncer','Bouncer'];
 async function fixture(){
   let Processor,registered;
@@ -19,7 +19,7 @@ async function fixture(){
   assert.equal(registered,'vector-traktor-buffer');
   return Processor;
 }
-test('All seven specialty effects have independent real-time AudioWorklet modes',async()=>{
+test('All eight specialty effects have independent real-time AudioWorklet modes',async()=>{
  const Processor=await fixture();
  for(const mode of modes){
    const dsp=new Processor({processorOptions:{mode}});
