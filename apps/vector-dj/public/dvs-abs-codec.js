@@ -56,7 +56,7 @@ export function generateVectorAbs({firstCounter=0,frames=8,amplitude=.24}={}){
 }
 function demodulate(left,right,start,length){
   const table=waves(length);
-  const energies=[0,0];let rms=0;
+  const energies=[0,0];let rms=0,leftPower=0,rightPower=0;
   for(let channel=0;channel<2;channel++){
     const {sin,cos}=table[channel];
     let ls=0,lc=0,rs=0,rc=0;
@@ -64,12 +64,13 @@ function demodulate(left,right,start,length){
       const l=left[start+i],r=right[start+i];
       if(!Number.isFinite(l)||!Number.isFinite(r)||Math.abs(l)>.98||Math.abs(r)>.98)return null;
       ls+=l*sin[i];lc+=l*cos[i];rs+=r*sin[i];rc+=r*cos[i];
-      if(channel===0)rms+=l*l+r*r;
+      if(channel===0){rms+=l*l+r*r;leftPower+=l*l;rightPower+=r*r;}
     }
     energies[channel]=(ls*ls+lc*lc+rs*rs+rc*rc)/(length*length);
   }
   const strong=Math.max(...energies),weak=Math.min(...energies);
-  if(rms/(2*length)<.001||strong<.001||strong<weak*2.25)return null;
+  if(rms/(2*length)<.001||leftPower<.35*rightPower||
+     rightPower<.35*leftPower||strong<.001||strong<weak*2.25)return null;
   return {bit:energies[1]>energies[0]?1:0,certainty:1-weak/strong};
 }
 function decodeBits(bits,start,reversed){
