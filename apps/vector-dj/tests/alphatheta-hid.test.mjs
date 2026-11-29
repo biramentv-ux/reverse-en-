@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AlphaThetaHidProbe,ALPHATHETA_VENDOR_IDS,ALPHATHETA_HID_FORMAT}
+import {AlphaThetaHidProbe,ALPHATHETA_VENDOR_IDS,ALPHATHETA_HID_FORMAT,
+  HID_BUTTON_FORMAT,HidButtonBridge,parseHidButtonProfile}
   from '../public/controller-hardware.js';
 import {mountTraktorMappingPacks} from '../public/traktor-mapping-ui.js';
 import {mountControllerHardware} from '../public/controller-hardware-ui.js';
@@ -89,4 +90,40 @@ test('Hardware lab exposes separate opt-in AlphaTheta capture; recording never s
   await lab.close();
   assert.equal($('#alphatheta-hid-lab'),null);
   packs.close();
+});
+
+test('strict user-authored report bit mapping drives real VECTOR button targets only when armed',()=>{
+  const calls=[],target={id:'deck.a.play',kind:'button',available:()=>true,
+    run:key=>calls.push(['run',key]),release:key=>calls.push(['release',key])};
+  let now=1000;
+  const bridge=new HidButtonBridge({targets:[target],clock:()=>now});
+  const physical={vendorId:0x2b73,productId:0x0123};
+  const profile=JSON.stringify({format:HID_BUTTON_FORMAT,version:1,
+    vendorId:physical.vendorId,productId:physical.productId,
+    routes:[{reportId:1,byteOffset:0,mask:4,activeHigh:true,target:'deck.a.play'}]});
+  const zero={reportId:1,bytes:[0]},pressed={reportId:1,bytes:[4]};
+  assert.equal(bridge.handle(pressed),0,'disabled bridge never plays music');
+  assert.equal(bridge.arm(profile,physical),1);
+  assert.equal(bridge.handle(zero),0,'baseline input report never triggers audio');
+  assert.equal(bridge.handle(pressed),1);
+  assert.equal(bridge.handle(pressed),0,'held control never retriggers action');
+  assert.equal(bridge.handle(zero),0);
+  assert.deepEqual(calls,[['run','hid:0'],['release','hid:0']]);
+  bridge.disarm();
+  assert.equal(bridge.handle(pressed),0,'disarm immediately disables input actions');
+  assert.equal(bridge.armed,false);
+});
+test('HID input mapping rejects unknown targets, forged VID/PID, duplicate bits and raw packet paths',()=>{
+  const physical={vendorId:0x2b73,productId:0x0001};
+  const targets=[{id:'deck.a.cue',kind:'button',run:()=>{}}];
+  const row={reportId:5,byteOffset:0,mask:2,activeHigh:false,target:'deck.a.cue'};
+  const text=value=>JSON.stringify({format:HID_BUTTON_FORMAT,version:1,
+    vendorId:physical.vendorId,productId:physical.productId,routes:value});
+  assert.equal(parseHidButtonProfile(text([row]),physical,targets).length,1);
+  assert.throws(()=>parseHidButtonProfile(text([{...row,target:'native.deck.a.toggle'}]),physical,targets),/Unsafe/);
+  assert.throws(()=>parseHidButtonProfile(text([{...row,mask:3}]),physical,targets),/Unsafe/);
+  assert.throws(()=>parseHidButtonProfile(text([row,row]),physical,targets),/Duplicate/);
+  assert.throws(()=>parseHidButtonProfile(text([row]),{vendorId:0x08e4,productId:1},targets),/must match/);
+  assert.throws(()=>parseHidButtonProfile(text([row]),{vendorId:0x2b73,productId:5},targets),/must match/);
+  assert.throws(()=>parseHidButtonProfile('not json',physical,targets),/not valid JSON/);
 });
