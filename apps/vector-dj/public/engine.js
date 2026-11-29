@@ -84,6 +84,9 @@ export class AudioEngine {
       this.maximizer=new MasterMaximizer(this);
        this.remix=new RemixGrid(this);
       this.setOutputMode(this.outputMode);
+      // Called only after every Web Audio bus/DSP node has been installed.
+      // Optional app hook restores persisted control state even for sample-only starts.
+      this.onGraphReady?.(this);
   }
   setOutputMode(mode) {
     if (!['stereo', 'split', 'dual'].includes(mode)) throw new Error('Unknown audio output mode');
