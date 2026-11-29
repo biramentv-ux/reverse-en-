@@ -1,5 +1,5 @@
 import {MidiRouter,parseMidi} from './midi-router.js';
-import {MidiConnection} from './midi-connection.js';
+import {MidiConnection,MidiClockOutput,MidiClockMonitor} from './midi-connection.js';
 import {midiTargets} from './midi-targets.js';
 export function mountMidi({beforeConnect,notify,onError}){
   const $=s=>document.querySelector(s),targets=midiTargets(document),byId=new Map(targets.map(t=>[t.id,t]));let lastPaint=0,exportUrl=null;
@@ -12,9 +12,12 @@ export function mountMidi({beforeConnect,notify,onError}){
     if(result.kind==='unavailable')$('#midi-feedback').textContent=`${name} is unavailable. Load or pause the deck as needed.`;
     if(result.kind==='applied'&&performance.now()-lastPaint>32){$('#midi-feedback').textContent=`${name}${result.value===undefined?'':` · ${Math.round(result.value*100)}%`}`;lastPaint=performance.now();}
   }});
+  const clockMonitor=new MidiClockMonitor();
+  const clock=new MidiClockOutput({onState:renderClock,onError});
   const connection=new MidiConnection({onMessage:(device,data)=>{
+    if(clockMonitor.observe(data,performance.now())&&(clockMonitor.intervals.length%24===0||!clockMonitor.running))renderClock();
     try{const parsed=parseMidi(data);if(parsed&&performance.now()-lastPaint>32)$('#midi-last').textContent=`CH ${parsed.channel+1} · ${parsed.type==='pitchbend'?'Pitch bend':`${parsed.type.toUpperCase()} ${parsed.number}`} · ${parsed.raw}`;router.handle(device,data);}catch(error){onError(error);}
-  },onChange:renderConnection,onReset:id=>{router.resetInput(id);renderLearn();},onError});
+  },onChange:renderConnection,onReset:id=>{router.resetInput(id);clockMonitor.reset();renderClock();renderLearn();},onError});
   const groups=new Map();for(const target of targets){if(!groups.has(target.group)){const group=document.createElement('optgroup');group.label=target.group;groups.set(target.group,group);$('#midi-target').append(group);}const option=document.createElement('option');option.value=target.id;option.textContent=target.label;groups.get(target.group).append(option);}
   function save(){try{localStorage.setItem('vector-midi-mapping',router.exportText());}catch{notify('MIDI mapping is available for this session; browser storage is unavailable.');}}
   function renderMappings(){
@@ -32,13 +35,44 @@ export function mountMidi({beforeConnect,notify,onError}){
     $('#midi-mode').disabled=!continuous;$('#midi-invert').disabled=!continuous;$('#midi-pickup').disabled=!continuous||relative;$('#midi-step').disabled=!continuous||!relative;
     $('#midi-learn').disabled=!connection.port||connection.selecting;$('#midi-learn').textContent=router.learning?'Listening…':'Learn control';$('#midi-cancel-learn').disabled=!router.learning;
   }
+  function renderClock(){
+    const select=$('#midi-clock-output'),status=$('#midi-clock-status');
+    if(!select||!status)return;
+    const live=connection?.access;
+    if(clock.running&&(!live||clock.port?.state==='disconnected')){
+      clock.stop({sendStop:false});
+      clock.detach();
+    }
+    const ports=live?[...live.outputs.values()].filter(p=>p.state==='connected'):[];
+    const selected=select.value;
+    select.replaceChildren();
+    const placeholder=document.createElement('option');placeholder.value='';
+    placeholder.textContent=ports.length?'Choose MIDI Clock output':'No MIDI outputs';
+    select.append(placeholder);
+    for(const port of ports){
+      const opt=document.createElement('option');
+      opt.value=port.id;opt.textContent=[port.manufacturer,port.name].filter(Boolean).join(' · ')||port.id;
+      select.append(opt);
+    }
+    select.value=ports.some(port=>port.id===selected)?selected:clock.port?.id&&ports.some(p=>p.id===clock.port.id)?clock.port.id:'';
+    select.disabled=!live||!ports.length||clock.running;
+    $('#midi-clock-start').disabled=!live||!select.value||clock.running;
+    $('#midi-clock-stop').disabled=!clock.running;
+    $('#midi-clock-bpm').disabled=clock.running;
+    status.textContent=clock.running?'TRANSMITTING '+clock.bpm.toFixed(2)+' BPM · '+clock.pulses+' scheduled pulses':
+      live?'Clock output OFF · select a port and press START':'Clock output OFF · connect MIDI first';
+    const incoming=clockMonitor.snapshot();
+    $('#midi-clock-in').textContent=incoming.locked?
+      'Clock IN: '+incoming.bpm.toFixed(2)+' BPM detected · '+(incoming.running?'RUNNING':'clock received'):
+      incoming.running?'Clock IN: receiving pulses, measuring tempo…':'Clock IN: idle · listening only';
+  }
   function renderConnection(){
     const state=connection.snapshot(),select=$('#midi-input');select.replaceChildren();const empty=document.createElement('option');empty.value='';empty.disabled=true;empty.textContent=state.inputs.length?'Choose an input':'No MIDI inputs';select.append(empty);
     for(const input of state.inputs){const option=document.createElement('option');option.value=input.id;option.textContent=input.name;select.append(option);}select.value=state.selectedId;
     select.disabled=!state.connected||!state.inputs.length||state.selecting;
     $('#midi-connect').disabled=state.pending||state.connected;$('#midi-disconnect').disabled=!state.pending&&!state.connected;$('#midi-retarget').disabled=!state.selectedId;
     $('#midi-status').textContent=state.pending?'Waiting for browser MIDI access…':state.selecting?'Opening selected MIDI input…':state.selectedId?'Receiving from selected MIDI input':state.connected?`Access ready · ${state.inputs.length} input${state.inputs.length===1?'':'s'} available`:'Not connected';
-    $('#midi-indicator').textContent=state.pending?'WAIT':state.selectedId?'ON':'OFF';$('#midi-button').classList.toggle('active',!!state.selectedId);renderLearn();
+    $('#midi-indicator').textContent=state.pending?'WAIT':state.selectedId?'ON':'OFF';$('#midi-button').classList.toggle('active',!!state.selectedId);renderLearn();renderClock();
   }
   async function support(){
     if(!globalThis.isSecureContext){$('#midi-permission').textContent='MIDI needs a secure page or loopback address.';$('#midi-connect').disabled=true;return;}
@@ -47,15 +81,32 @@ export function mountMidi({beforeConnect,notify,onError}){
   }
   $('#midi-button').onclick=()=>{$('#midi-dialog').showModal();support().catch(onError);};$('#close-midi').onclick=()=>$('#midi-dialog').close();
   $('#midi-connect').onclick=safe(async()=>{$('#midi-connect').disabled=true;await beforeConnect();await connection.connect();await support();});
-  $('#midi-disconnect').onclick=safe(async()=>{router.cancelLearn();await connection.disconnect();$('#midi-feedback').textContent='MIDI disconnected. Your mapping is kept.';});
+  $('#midi-disconnect').onclick=safe(async()=>{router.cancelLearn();const port=clock.port;clock.detach();await port?.close?.();await connection.disconnect();$('#midi-feedback').textContent='MIDI disconnected. Your mapping is kept.';});
   $('#midi-input').onchange=safe(async event=>{if(event.target.value)await connection.select(event.target.value);});
+  $('#midi-clock-output').onchange=()=>renderClock();
+  $('#midi-clock-start').onclick=safe(async()=>{
+    if(!connection.access)throw Error('Connect MIDI before enabling Clock output.');
+    const id=$('#midi-clock-output').value;
+    const port=connection.access.outputs.get(id);
+    if(!port||port.state!=='connected')throw Error('Choose a connected MIDI output.');
+    const bpm=Number($('#midi-clock-bpm').value);
+    if(!Number.isFinite(bpm)||bpm<40||bpm>300)throw Error('Choose a tempo from 40 to 300 BPM.');
+    await port.open();
+    clock.attach(port);clock.start(bpm);
+  });
+  $('#midi-clock-stop').onclick=()=>clock.stop();
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&clock.running){
+      clock.stop();$('#midi-feedback').textContent='MIDI Clock stopped because the browser tab is hidden.';
+    }
+  });
   $('#midi-target').onchange=$('#midi-mode').onchange=()=>{router.cancelLearn();renderLearn();};
   $('#midi-learn').onclick=safe(()=>{if(!connection.port)return;if(!$('#midi-step').disabled&&!$('#midi-step').checkValidity())throw new Error('Encoder step must be between 0.1% and 10%.');router.learn($('#midi-target').value,{mode:$('#midi-mode').value,pickup:$('#midi-pickup').checked,invert:$('#midi-invert').checked,step:$('#midi-step').disabled?.01:Number($('#midi-step').value)/100});$('#midi-feedback').textContent='Touch the physical control to map it. No action will run during capture.';renderLearn();});
   $('#midi-cancel-learn').onclick=()=>{router.cancelLearn();$('#midi-feedback').textContent='Learning canceled.';renderLearn();};
   $('#midi-export').onclick=()=>{if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([router.exportText()],{type:'application/json'}));const link=document.createElement('a');link.href=exportUrl;link.download='vector-midi-mapping.json';link.click();};
   $('#midi-import').onclick=safe(()=>{const selected=connection.inputs().find(input=>input.id===connection.port?.id);if($('#midi-retarget').checked&&!selected)throw new Error('Select a connected MIDI input before retargeting.');router.importText($('#midi-json').value,$('#midi-retarget').checked?selected:null);$('#midi-feedback').textContent='Mapping imported and saved in this browser.';});
   try{const stored=localStorage.getItem('vector-midi-mapping');if(stored)router.importText(stored);}catch{notify('Saved MIDI mapping could not be loaded. Connect and learn controls again.');}
-  renderMappings();renderConnection();window.addEventListener('pagehide',()=>{connection.disconnect().catch(onError);if(exportUrl)URL.revokeObjectURL(exportUrl);});
-  return {disconnect:()=>connection.disconnect()};
+  renderMappings();renderConnection();window.addEventListener('pagehide',()=>{clock.detach();connection.disconnect().catch(onError);if(exportUrl)URL.revokeObjectURL(exportUrl);});
+  return {disconnect:async()=>{const port=clock.port;clock.detach();await port?.close?.();await connection.disconnect();},clock,clockMonitor};
 }
 
