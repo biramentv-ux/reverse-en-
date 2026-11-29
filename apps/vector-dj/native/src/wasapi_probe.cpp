@@ -318,14 +318,50 @@ int wmain(int argc,wchar_t** argv){
   AudioSpec spec{48000,256};
   WasapiMode mode=WasapiMode::shared;
   std::uint32_t seconds=0;
+  std::wstring endpoint_id;
   std::array<std::filesystem::path,4> files{};
   std::array<bool,4> seen{};
   bool wav=false;
   try{
+    if(argc==2&&std::wstring(argv[1])==L"--list-endpoints"){
+      const auto endpoints=list_wasapi_endpoints();
+      const auto utf8=[](const std::wstring& wide){
+        if(wide.empty())return std::string{};
+        const int count=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
+          wide.data(),static_cast<int>(wide.size()),nullptr,0,nullptr,nullptr);
+        if(count<=0)throw std::runtime_error("Cannot encode WASAPI endpoint as UTF-8");
+        std::string bytes(static_cast<std::size_t>(count),'\0');
+        if(WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide.data(),
+           static_cast<int>(wide.size()),bytes.data(),count,nullptr,nullptr)!=count)
+          throw std::runtime_error("WASAPI UTF-8 conversion failed");
+        return bytes;
+      };
+      const quote=[](const std::string& text){
+        static constexpr char digits[]="0123456789abcdef";
+        std::string out="\"";
+        for(const unsigned char c:text){
+          if(c=='"'||c=='\\'){out+='\\';out+=static_cast<char>(c);}
+          else if(c<32){
+            out+="\\u00";out+=digits[c>>4];out+=digits[c&15];
+          }else out+=static_cast<char>(c);
+        }
+        return out+"\"";
+      };
+      std::cout<<"{\"format\":\"vector-wasapi-endpoints-v1\",\"outputs\":[";
+      for(std::size_t i=0;i<endpoints.size();++i){
+        if(i)std::cout<<",";
+        std::cout<<"{\"id\":"<<quote(utf8(endpoints[i].id))
+          <<",\"name\":"<<quote(utf8(endpoints[i].name))<<"}";
+      }
+      std::cout<<"]}\n";
+      return 0;
+    }
     for(int i=1;i<argc;++i){
       const std::wstring a=argv[i];
       if(a==L"--help"){
         std::cout<<"VECTOR Native Mixer + WASAPI (Windows desktop)\n"
+          <<"--list-endpoints (list active Windows playback devices; no audio starts)\n"
+          <<"--endpoint-id=<WASAPI device ID> (exact output; default is system output)\n"
           <<"--shared | --exclusive  --seconds=1..3600  --rate=48000  --buffer=256\n"
           <<"--deck-a=full.wav [--deck-b=full.wav --deck-c=full.wav --deck-d=full.wav]\n"
           <<"Electron stdin: SEEK A 10000 | LOOP A 1000 5000 | LOOP A OFF | JOG A -50\n"
@@ -338,6 +374,11 @@ int wmain(int argc,wchar_t** argv){
       }
       if(a==L"--shared")mode=WasapiMode::shared;
       else if(a==L"--exclusive")mode=WasapiMode::exclusive;
+      else if(a.rfind(L"--endpoint-id=",0)==0){
+        endpoint_id=a.substr(14);
+        if(endpoint_id.empty()||endpoint_id.size()>1024)
+          throw std::invalid_argument("WASAPI output endpoint ID is missing or oversized");
+      }
       else if(a.rfind(L"--seconds=",0)==0)seconds=number(a,L"--seconds=");
       else if(a.rfind(L"--rate=",0)==0)spec.sample_rate=number(a,L"--rate=");
       else if(a.rfind(L"--buffer=",0)==0)spec.frames_per_buffer=number(a,L"--buffer=");
@@ -367,7 +408,7 @@ int wmain(int argc,wchar_t** argv){
       callback=&render_synthetic_deck;context=tone.get();
     }
     const auto stats=run_wasapi(spec,mode,seconds,callback,context,
-      wav?wave->running_flag():nullptr);
+      wav?wave->running_flag():nullptr,endpoint_id);
     const auto fifo_underruns=wav?wave->underruns():tone->underruns();
     const auto read_failed=wav&&wave->read_failed();
     std::cout<<"{\"backend\":\"wasapi\",\"dsp\":\"native-four-deck-mixer\",\"source\":\""
