@@ -1,0 +1,590 @@
+/*
+ * ORBIT Studio Pro Visual System v28
+ * Original, professional DJ workstation direction inspired by accepted
+ * ergonomic patterns: always-visible deck identity, waveform priority,
+ * compact central mixer, dense browser and accessible performance controls.
+ * Pure presentation. NEVER intercepts transport, DSP, MIDI or media data.
+ */
+
+/* Shared studio surfaces for four existing independent skin modes */
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) {
+  --studio-canvas:#090d14;
+  --studio-surface:#111823;
+  --studio-elevated:#171f2b;
+  --studio-raised:#202a38;
+  --studio-border:#364459;
+  --studio-border-soft:#263344;
+  --studio-ink:#f1f5ff;
+  --studio-muted:#aebdd2;
+  --studio-blue:#35baff;
+  --studio-purple:#ae7cfa;
+  --studio-green:#a8ef52;
+  --studio-amber:#ffb75e;
+  --studio-red:#ff6876;
+  --studio-row:34px;
+  --studio-control:30px;
+  background:var(--studio-canvas);
+  color:var(--studio-ink);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) :is(button,select,input,textarea,a) {
+  accent-color:var(--studio-blue);
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) :is(button,select,input,textarea,a,summary):focus-visible{
+  outline:2px solid #8dd5ff;
+  outline-offset:2px;
+  box-shadow:0 0 0 4px #1681d23d;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) :is(select,input:not([type=range]),textarea) {
+  color:var(--studio-ink);
+  border-color:var(--studio-border);
+  background-color:#101723;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) :is(button,select) {
+  transition:background-color .1s linear,border-color .1s linear,color .1s linear;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) button:disabled{
+  cursor:not-allowed;filter:saturate(.7);opacity:.55;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) :is(.topbar,.dj-workspace) {
+  box-sizing:border-box;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) .topbar {
+  background:#0e131c;
+  border-bottom:1px solid #303c50;
+}
+body[data-dj-skin="orbit"] .topbar {
+  position:sticky;top:0;z-index:20;
+  min-height:51px;height:auto;padding:6px 17px;
+  box-shadow:0 5px 18px #0007;
+}
+body[data-dj-skin="orbit"] .brand-mark {
+  color:#b67bfd;text-shadow:0 0 9px #a464ff48;
+}
+body[data-dj-skin="orbit"] .orbit-nav button {
+  min-height:31px;
+  border-radius:5px;
+  letter-spacing:.15px;
+  font-weight:600;
+}
+body[data-dj-skin="orbit"] .orbit-nav button.active {
+  background:#422d61;
+  box-shadow:inset 0 -2px 0 #bc91ff;
+  color:#f9f3ff;
+}
+body[data-dj-skin="orbit"] .orbit-head-right {
+  color:var(--studio-muted);font:10px ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+body[data-dj-skin="orbit"] .orbit-head-right .orbit-meter {
+  width:68px;height:6px;
+  border:1px solid #404a58;
+  background:repeating-linear-gradient(90deg,#263241 0 5px,#111821 5px 7px);
+}
+body[data-dj-skin="orbit"] .orbit-head-right .orbit-meter i {
+  background:linear-gradient(90deg,#7af04e 0 65%,#e8c94b 85%,#ff6570);
+}
+body[data-dj-skin="orbit"] .dj-workspace{
+  padding:6px 16px;min-height:43px;
+  background:#121925;border-bottom:1px solid #324156;
+}
+body[data-dj-skin="orbit"] .dj-workspace select {
+  min-height:29px;min-width:0;
+  font-size:10px;padding:4px 6px;
+  background:#151f2d;border:1px solid #46546b;border-radius:4px;
+}
+body[data-dj-skin="orbit"] .dj-workspace label{
+  gap:4px;font-size:9px;font-weight:650;color:#bac9df;
+}
+.studio-pro-display {
+  display:inline-flex;align-items:center;gap:10px;
+  margin-left:auto;
+  padding:0 0 0 12px;
+  border-left:1px solid var(--studio-border,#354150);
+  min-width:0;
+}
+.studio-pro-display>label{
+  display:inline-flex;flex-direction:row;align-items:center;gap:7px;
+  white-space:nowrap;color:#b6c9e1;font:700 9px "Segoe UI",Arial,sans-serif;
+}
+.studio-pro-display select {
+  min-width:94px;min-height:29px;padding:4px 7px;
+  background:#182435;color:#e7f2ff;
+  border:1px solid #526882;border-radius:4px;
+}
+.studio-pro-display .studio-contrast-label {
+  cursor:pointer;
+}
+.studio-pro-display .studio-contrast-label input {
+  width:15px;height:15px;margin:0;
+  accent-color:#a47ef9;
+}
+/* Four-lane overview is the visual hierarchy's anchor. */
+body[data-dj-skin="orbit"] #orbit-overview {
+  padding:6px 12px 8px;
+  gap:3px;background:#090e16;
+  border-bottom:1px solid #304052;
+}
+body[data-dj-skin="orbit"] .orbit-wave-tools {
+  border-radius:5px;
+}
+body[data-dj-skin="orbit"] .orbit-lane {
+  height:36px;grid-template-columns:32px minmax(0,1fr) 80px;
+  padding:2px 5px;gap:8px;
+  background:linear-gradient(180deg,#101823,#080d15);
+  border:1px solid #243447;border-radius:4px;
+}
+body[data-dj-skin="orbit"] .orbit-lane:hover{
+  border-color:#5f7795;background:#162237;
+}
+body[data-dj-skin="orbit"] .orbit-lane[data-live="true"]{
+  border-left:2px solid var(--lane-color);
+}
+body[data-dj-skin="orbit"] .orbit-lane strong {
+  height:27px;width:27px;font-size:14px;
+}
+body[data-dj-skin="orbit"] .orbit-lane canvas{
+  height:30px;image-rendering:auto;
+}
+body[data-dj-skin="orbit"] .orbit-lane output {
+  font:11px ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-variant-numeric:tabular-nums;color:#d0ddef;
+}
+/* Left/right two rows of decks, compact mixing rack in the center */
+body[data-dj-skin="orbit"] main {padding:9px 9px 0;}
+body[data-dj-skin="orbit"] .console {
+  grid-template-columns:minmax(0,1fr) minmax(230px,250px) minmax(0,1fr);
+  gap:6px;
+  background:transparent;
+}
+body[data-dj-skin="orbit"] .deck{
+  --studio-deck:var(--accent);
+  isolation:isolate;
+  border:1px solid #3c4c60;
+  border-top:2px solid var(--studio-deck);
+  background:linear-gradient(180deg,#182231 0,#101722 34%,#0d131b 100%);
+  border-radius:6px;padding:11px 10px 10px;
+  box-shadow:0 3px 12px #02060a55,inset 0 1px 0 #fff0;
+}
+body[data-dj-skin="orbit"] .deck-a {--studio-deck:#31c9ff;}
+body[data-dj-skin="orbit"] .deck-b {--studio-deck:#ff43ae;}
+body[data-dj-skin="orbit"] .deck-c {--studio-deck:#a2f24c;}
+body[data-dj-skin="orbit"] .deck-d {--studio-deck:#ffb23d;}
+body[data-dj-skin="orbit"] .deck .deck-label strong{
+  background:#151b2a;color:var(--studio-deck);
+  border:1px solid var(--studio-deck);
+  box-shadow:inset 0 0 0 1px #0006;
+}
+body[data-dj-skin="orbit"] .track-header {
+  min-height:48px;height:48px;
+  margin-right:104px;
+}
+body[data-dj-skin="orbit"] .track-header h2 {
+  font-size:14px;line-height:1.25;
+  color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+body[data-dj-skin="orbit"] .track-meta {
+  color:#b5c6dd;line-height:1.5;font-size:10px;
+}
+body[data-dj-skin="orbit"] .orbit-jog {
+  width:92px;height:92px;
+  border:3px solid var(--studio-deck);
+  background:radial-gradient(circle at 50% 40%,#1d2939,#0b121d 72%);
+  box-shadow:0 0 0 5px #101722,inset 0 0 0 2px #3b475b,0 2px 14px #000a;
+}
+body[data-dj-skin="orbit"] .orbit-jog:before {
+  background:var(--studio-deck);
+}
+body[data-dj-skin="orbit"] .orbit-jog strong {
+  color:#f4f8ff;font:700 16px ui-monospace,Consolas,monospace;
+  font-variant-numeric:tabular-nums;
+}
+body[data-dj-skin="orbit"] .orbit-jog small {
+  color:#bccbde;font:10px ui-monospace,Consolas,monospace;
+}
+body[data-dj-skin="orbit"] .deck-display{
+  margin:5px 107px 4px 35px;
+  min-height:75px;padding:4px 6px 0;
+  background:#071019;border:1px solid #2d4054;border-radius:3px;
+}
+body[data-dj-skin="orbit"] .waveform {
+  height:49px;
+  image-rendering:auto;
+}
+body[data-dj-skin="orbit"] .detail-wave{
+  height:28px;
+  border:1px solid #263e52;background:#070c13;
+  border-radius:2px;
+}
+body[data-dj-skin="orbit"] :is(.elapsed,.remaining,.bpm-input,.tempo-reset) {
+  font-variant-numeric:tabular-nums;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+body[data-dj-skin="orbit"] .elapsed{font-size:12px;font-weight:650;color:#f2f7ff;}
+body[data-dj-skin="orbit"] .remaining{font-size:11px;color:#adbbd1;}
+body[data-dj-skin="orbit"] .bpm-input{width:62px;font-size:12px;font-weight:700;color:#fff;}
+body[data-dj-skin="orbit"] .seek {accent-color:var(--studio-deck);height:10px!important;}
+body[data-dj-skin="orbit"] .transport{
+  display:flex;gap:5px;align-items:center;
+}
+body[data-dj-skin="orbit"] .transport button {
+  min-height:32px;height:auto;
+  padding:5px 8px;font-size:10px;
+  font-weight:650;letter-spacing:.05px;
+  background:#1b2635;border:1px solid #40526a;
+}
+body[data-dj-skin="orbit"] .transport button:hover:not(:disabled){
+  background:#263c55;border-color:#729ac4;
+}
+body[data-dj-skin="orbit"] .transport .play{
+  min-height:34px;width:52px;
+  background:#203b1b;color:#d3ff99;
+  border:1px solid #7dcd47;
+  box-shadow:inset 0 0 0 1px #0a130a;
+  font-size:14px;
+}
+body[data-dj-skin="orbit"] .transport :is(.sync,.tempo-follow)[aria-pressed="true"],
+body[data-dj-skin="orbit"] .transport :is(.sync,.tempo-follow).active{
+  color:#f2fbff;background:#16495c;border-color:#37bef6;
+}
+body[data-dj-skin="orbit"] .pad {
+  border:1px solid color-mix(in srgb,var(--studio-deck) 65%,#39485a);
+  color:var(--studio-deck);
+  border-radius:3px;background:#161d27;
+  height:29px;min-height:29px;
+  font-weight:700;
+}
+body[data-dj-skin="orbit"] .pad.saved,
+body[data-dj-skin="orbit"] .pad[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--studio-deck) 30%,#172332);
+  box-shadow:inset 0 -2px 0 var(--studio-deck);
+}
+body[data-dj-skin="orbit"] .loop-row {
+  min-height:29px;
+}
+body[data-dj-skin="orbit"] .loop-row button{
+  min-height:26px;padding:4px 7px;
+  background:#172231;border:1px solid #3f526b;
+}
+body[data-dj-skin="orbit"] .mixer {
+  background:linear-gradient(180deg,#182232,#101824);
+  border:1px solid #3c5067;border-radius:6px;
+  box-shadow:0 3px 12px #0008;
+  padding:10px 8px;
+}
+body[data-dj-skin="orbit"] .mixer-heading{
+  padding:3px 0 7px;
+  border-bottom:1px solid #35465b;
+  font-size:10px;color:#dce9fb;
+}
+body[data-dj-skin="orbit"] .four-channels{gap:5px;}
+body[data-dj-skin="orbit"] .channel-strip {
+  border-right:1px solid #2d3b4f;padding:2px 4px 4px 0;
+}
+body[data-dj-skin="orbit"] .channel-strip:last-child{border-right:0;}
+body[data-dj-skin="orbit"] .channel-strip h3{
+  margin:2px 0 12px;font-size:17px;
+  font-weight:800;text-shadow:0 1px 0 #0009;
+}
+body[data-dj-skin="orbit"] .strip-control {color:#aebed1;}
+body[data-dj-skin="orbit"] .strip-fader{
+  border-top:1px solid #31435b;
+  padding-top:9px;
+}
+body[data-dj-skin="orbit"] .strip-fader meter {
+  height:86px;width:8px;
+}
+body[data-dj-skin="orbit"] .strip-fader input {height:89px!important;}
+body[data-dj-skin="orbit"] .strip-route select {
+  min-height:25px;width:100%;
+  border:1px solid #42546c;color:#d9ebfb;
+}
+body[data-dj-skin="orbit"] .mixer :is(.crossfade,.master) {
+  border-top:1px solid #35465a;
+}
+body[data-dj-skin="orbit"] #orbit-fx-shortcuts {
+  gap:6px;margin:7px 0;
+}
+body[data-dj-skin="orbit"] .orbit-fx-bank{
+  min-height:42px;
+  background:#151d2a;
+  border:1px solid #3a475d;
+  box-shadow:inset 0 1px 0 #ffffff0d;
+}
+body[data-dj-skin="orbit"] .orbit-fx-bank>button {
+  min-height:30px;padding:5px 10px;
+  color:#f5eaff;border-color:#9167c3;
+  background:#4c3269;
+}
+body[data-dj-skin="orbit"] .orbit-fx-bank b {color:#e0bfff;}
+/* Library: the second main working surface */
+body[data-dj-skin="orbit"] .library {
+  grid-template-columns:210px minmax(0,1fr) 220px;
+  min-height:275px;
+  margin-top:8px;
+  border:1px solid #36475d;
+  background:#111925;border-radius:6px;
+  box-shadow:0 2px 10px #0006;
+}
+body[data-dj-skin="orbit"] .library aside {
+  background:#101825;
+  padding:11px 8px;
+  border-right:1px solid #334055;
+}
+body[data-dj-skin="orbit"] .library aside :is(.nav-item.selected,.nav-item[aria-current="true"]){
+  background:#3e2c61;border-color:#976ccb;
+  color:#fff;
+  box-shadow:inset 3px 0 0 #bc90ff;
+}
+body[data-dj-skin="orbit"] .library-toolbar{
+  background:#121b29;
+  border-bottom:1px solid #35455a;
+  padding:11px 13px;
+  align-items:center;
+}
+body[data-dj-skin="orbit"] .library-toolbar h3{
+  color:#ecf4ff;
+  font-size:12px;font-weight:700;
+}
+body[data-dj-skin="orbit"] .library-actions{
+  gap:7px;
+}
+body[data-dj-skin="orbit"] #search {
+  min-height:33px;
+  width:clamp(185px,25vw,335px);
+  background:#0d1520;border:1px solid #425872;
+  color:#f2f7ff;font-size:11px;
+}
+body[data-dj-skin="orbit"] #search:focus {
+  border-color:#83b8e8;
+}
+body[data-dj-skin="orbit"] .table-scroll{
+  max-height:min(40vh,450px);
+  min-height:180px;
+  scrollbar-color:#495d79 #0d1420;
+}
+body[data-dj-skin="orbit"] .library thead {
+  position:sticky;top:0;z-index:2;background:#1e2a39;
+}
+body[data-dj-skin="orbit"] .library th {
+  height:30px;padding:6px 8px;
+  color:#bed2e8;font-size:9px;font-weight:700;
+  letter-spacing:.35px;
+  border-bottom:1px solid #496078;
+}
+body[data-dj-skin="orbit"] .library td {
+  height:var(--studio-row);padding:5px 8px;
+  color:#cad6e7;font-size:11px;
+  border-bottom:1px solid #223044;
+}
+body[data-dj-skin="orbit"] .library tbody tr:nth-child(2n){
+  background:#141d2a;
+}
+body[data-dj-skin="orbit"] .library tbody tr:hover{
+  background:#25364d;
+}
+body[data-dj-skin="orbit"] .track-cell b{
+  font-size:11px;color:#f4f8ff;font-weight:650;
+}
+body[data-dj-skin="orbit"] .artwork{
+  width:27px;height:27px;border:1px solid #394c62;border-radius:3px;
+}
+body[data-dj-skin="orbit"] .load-button{
+  min-height:26px;padding:4px 7px;font-size:9px;font-weight:700;
+}
+body[data-dj-skin="orbit"] .orbit-preparation {
+  background:#141d2b;
+  border-left:1px solid #34465d;
+}
+body[data-dj-skin="orbit"] .statusbar {
+  background:#0b111a;
+  border-top:1px solid #283a51;
+  color:#b6c8dc;
+  font-variant-numeric:tabular-nums;
+}
+/* Advanced feature modules: visual grouping and consistent type scale */
+body[data-dj-skin="orbit"] :is(.rbx-track-suggestion,.rbx-local-modes,.global-fx-units,
+ .smart-playlists,.traktor-effects,.rbx-effects,.rbx-cue-assistant,.pattern-player) {
+  border-color:#40516a;
+  border-radius:6px;
+  background:linear-gradient(180deg,#141e2c,#101721);
+  color:#dce7f7;
+}
+body[data-dj-skin="orbit"] :is(.rbx-track-suggestion,.rbx-local-modes,.global-fx-units)>summary {
+  min-height:34px;
+  font-size:11px;color:#b9d8ff;
+  border-bottom-color:#33465e;
+}
+body[data-dj-skin="orbit"] :is(.rbx-suggest-item,.rbx-match-row,.rbx-local-section){
+  border-color:#3a506b;
+}
+body[data-dj-skin="orbit"] :is(.rbx-suggest-controls select,.rbx-suggest-controls input,.rbx-local-section select,.rbx-local-section input){
+  border-color:#506783;background:#111c2b;
+}
+body[data-dj-skin="orbit"] :is(.rbx-local-section button,.rbx-suggest-actions button,.rbx-suggest-controls button){
+  min-height:30px;
+}
+body[data-dj-skin="orbit"] dialog {
+  background:#101724;border:1px solid #4c607b;
+  box-shadow:0 20px 55px #000d;
+  color:#f0f5ff;
+}
+/* Studio density control tweaks the entire workstation, no track edits */
+body[data-studio-density="compact"] {
+  --studio-row:27px;
+  --studio-control:26px;
+}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .orbit-lane{height:29px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .orbit-lane canvas{height:24px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .deck{padding:7px 7px 6px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .track-header{min-height:38px;height:38px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .track-header h2{font-size:12px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .deck-display{min-height:60px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .waveform{height:37px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .detail-wave{height:20px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .transport button {min-height:26px;padding:3px 5px;font-size:9px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .pad{height:24px;min-height:24px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .strip-fader input {height:70px!important;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .strip-fader meter {height:67px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .library td{padding:3px 6px;font-size:10px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .artwork{height:22px;width:22px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .library-toolbar{padding:7px 10px;}
+body[data-studio-density="compact"][data-dj-skin="orbit"] .table-scroll{max-height:min(36vh,380px);}
+body[data-studio-density="touch"]{--studio-row:44px;--studio-control:40px;}
+body[data-studio-density="touch"][data-dj-skin="orbit"] .deck{padding:12px 10px;}
+body[data-studio-density="touch"][data-dj-skin="orbit"] .transport button{
+  min-height:43px;padding:9px 11px;
+}
+body[data-studio-density="touch"][data-dj-skin="orbit"] .pad{min-height:42px;height:42px;}
+body[data-studio-density="touch"][data-dj-skin="orbit"] .loop-row button{min-height:40px;}
+body[data-studio-density="touch"][data-dj-skin="orbit"] .library td{padding:9px 8px;}
+body[data-studio-density="touch"][data-dj-skin="orbit"] .load-button{min-height:39px;}
+body[data-studio-density="touch"] .studio-pro-display select{min-height:40px;}
+/* Higher contrast is optional and respects existing distinct deck colors. */
+body[data-studio-contrast="high"]{
+  --studio-ink:#fff;
+  --studio-muted:#d3e1f2;
+  --studio-border:#91a2bb;
+  --studio-border-soft:#627793;
+}
+body[data-studio-contrast="high"][data-dj-skin="orbit"] :is(.deck,.mixer,.library,.rbx-local-modes,.rbx-track-suggestion){
+  border-color:#8194b1;
+}
+body[data-studio-contrast="high"][data-dj-skin="orbit"] :is(.library td,.track-meta,.remaining,.orbit-fx-summary){
+  color:#e4effd;
+}
+body[data-studio-contrast="high"][data-dj-skin="orbit"] :is(.transport button,.loop-row button,.load-button){
+  border-color:#9db0c9;color:#fff;
+}
+body[data-studio-contrast="high"][data-dj-skin="orbit"] .deck .pad{
+  border-width:2px;
+}
+body[data-studio-contrast="high"][data-dj-skin="orbit"] .library tbody tr:hover{
+  outline:1px solid #b3d4fd;outline-offset:-1px;
+}
+
+/* Scale with the available viewport. Never hide record, language or audio actions. */
+@media(min-width:1600px){
+ body[data-dj-skin="orbit"] .console {
+   grid-template-columns:minmax(0,1fr) minmax(250px,270px) minmax(0,1fr);
+ }
+ body[data-dj-skin="orbit"] .deck {padding:12px 14px;}
+ body[data-dj-skin="orbit"] .track-header h2{font-size:15px;}
+ body[data-dj-skin="orbit"] .waveform{height:58px;}
+ body[data-dj-skin="orbit"] .deck-display{min-height:83px;}
+ body[data-dj-skin="orbit"] .library{
+   grid-template-columns:235px minmax(0,1fr) 240px;
+ }
+ body[data-dj-skin="orbit"] .table-scroll{max-height:min(48vh,550px);}
+ body[data-dj-skin="orbit"]:not(.orbit-advanced) .deck .pad:nth-child(n+5):nth-child(-n+8){display:flex;}
+}
+@media(max-width:1420px){
+ body[data-dj-skin="orbit"] .console {
+   grid-template-columns:minmax(0,1fr) minmax(212px,225px) minmax(0,1fr);
+ }
+ body[data-dj-skin="orbit"] .track-header{margin-right:90px;}
+ body[data-dj-skin="orbit"] .deck-display{margin-right:91px;}
+ body[data-dj-skin="orbit"] .orbit-jog{width:79px;height:79px;}
+ body[data-dj-skin="orbit"] .library{
+   grid-template-columns:162px minmax(0,1fr) 185px;
+ }
+ body[data-dj-skin="orbit"] .studio-pro-display{gap:6px;padding-left:8px;}
+}
+@media(max-width:1100px){
+ body[data-dj-skin="orbit"] .topbar{position:static;}
+ body[data-dj-skin="orbit"] .console{
+   grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+   grid-template-areas:"a b" "mixer mixer" "c d";
+ }
+ body[data-dj-skin="orbit"] .mixer{
+   display:grid;grid-template-columns:minmax(0,2fr) minmax(155px,1fr);
+ }
+ body[data-dj-skin="orbit"] .library{
+   grid-template-columns:175px minmax(0,1fr);
+ }
+ .studio-pro-display {margin-left:0;}
+}
+@media(max-width:760px){
+ .studio-pro-display {
+   width:100%;justify-content:flex-start;
+   border-left:0;border-top:1px solid #344257;
+   padding:8px 0 0;
+ }
+ body[data-dj-skin="orbit"] .top-actions{
+   flex-wrap:wrap;justify-content:flex-end;
+ }
+ body[data-dj-skin="orbit"] #orbit-overview{
+   padding:6px;
+ }
+ body[data-dj-skin="orbit"] .orbit-lane{
+   grid-template-columns:27px minmax(0,1fr) 60px;
+   gap:5px;height:35px;
+ }
+ body[data-dj-skin="orbit"] .orbit-lane canvas{height:27px;}
+ body[data-dj-skin="orbit"] .orbit-lane output{font-size:9px;}
+ body[data-dj-skin="orbit"] .deck-display{min-height:68px;}
+ body[data-dj-skin="orbit"] .waveform{height:44px;}
+ body[data-dj-skin="orbit"] .library{
+   grid-template-columns:minmax(0,1fr);
+ }
+ body[data-dj-skin="orbit"] .library aside{
+   border-right:0;border-bottom:1px solid #34475e;
+ }
+}
+@media(max-width:620px){
+ body[data-dj-skin="orbit"] .console{
+   grid-template-columns:minmax(0,1fr);
+   grid-template-areas:"a" "b" "mixer" "c" "d";
+ }
+ body[data-dj-skin="orbit"] .mixer{display:block;}
+ body[data-dj-skin="orbit"] .track-header{margin-right:94px;}
+ body[data-dj-skin="orbit"] .deck-display{margin-right:92px;}
+ body[data-dj-skin="orbit"] .orbit-jog{width:83px;height:83px;}
+ body[data-dj-skin="orbit"] .track-header h2{font-size:13px;}
+ body[data-dj-skin="orbit"] .library-toolbar{flex-wrap:wrap;}
+ body[data-dj-skin="orbit"] #search{width:100%;}
+ body[data-dj-skin="orbit"] .library-actions{width:100%;}
+ body[data-dj-skin="orbit"] .table-scroll{max-height:40vh;}
+ body[data-dj-skin="orbit"] .transport button{min-height:36px;}
+}
+@media(max-width:430px){
+ body[data-dj-skin="orbit"] .topbar{gap:5px;}
+ body[data-dj-skin="orbit"] .top-actions{gap:3px;}
+ body[data-dj-skin="orbit"] .top-actions button{padding:4px 6px;}
+ body[data-dj-skin="orbit"] .orbit-wave-tools select{min-height:31px;}
+ body[data-dj-skin="orbit"] .orbit-jog{width:77px;height:77px;}
+ body[data-dj-skin="orbit"] .track-header{margin-right:86px;}
+ body[data-dj-skin="orbit"] .deck-display{margin-right:85px;}
+ body[data-dj-skin="orbit"] .library-actions{flex-wrap:wrap;}
+ body[data-dj-skin="orbit"] .studio-pro-display select{max-width:98px;}
+}
+@media(prefers-reduced-motion:reduce){
+ body:is([data-dj-skin="orbit"],[data-dj-skin="rekordbox"],[data-dj-skin="traktor"]) :is(button,select,dialog){
+   transition:none!important;animation:none!important;scroll-behavior:auto!important;
+ }
+}
+@media(prefers-contrast:more){
+ body[data-dj-skin="orbit"] :is(.deck,.mixer,.library) {
+   border-color:#a5b8cf;
+ }
+}
