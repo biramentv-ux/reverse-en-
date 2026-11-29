@@ -19,11 +19,21 @@ export function mountCrates({getTracks,getView,setView,onChange,notify,onError})
   const safe=fn=>(...args)=>{try{return Promise.resolve(fn(...args)).catch(report);}catch(error){report(error);}};
   async function editRow(change){try{return await withCrateLock(change);}catch(error){onChange();throw error;}}
   function selectView(value){setView(value);onChange();}
+  // Only rows actually shown after workspace filters are eligible for bulk actions.
+  function displayedIds(){
+    const available=new Set(visible.map(track=>track.id));
+    return [...document.querySelectorAll('#tracks tr')].
+      filter(row=>!row.hidden&&row.dataset.track&&available.has(row.dataset.track)).
+      map(row=>row.dataset.track);
+  }
+  const displayedTracks=()=>new Set(displayedIds());
   function selectionState(){
     for(const id of selected)if(!getTracks().some(t=>t.id===id))selected.delete(id);
     actions.hidden=selected.size===0;$('#crate-selection-count').textContent=`${selected.size} selected`;
     $('#crate-add').disabled=selected.size===0||!$('#crate-destination').value;$('#crate-remove').disabled=!current()?.trackIds.some(id=>selected.has(id));
-    const box=$('#crate-select-visible'),count=visible.filter(t=>selected.has(t.id)).length;box.checked=visible.length>0&&count===visible.length;box.indeterminate=count>0&&count<visible.length;box.disabled=visible.length===0;
+    const box=$('#crate-select-visible'),shown=displayedIds(),count=shown.filter(id=>selected.has(id)).length;
+    box.checked=shown.length>0&&count===shown.length;
+    box.indeterminate=count>0&&count<shown.length;box.disabled=shown.length===0;
   }
   function render({tracks,sort,query,filterActive=false}){
     visible=tracks;const snapshot=store.snapshot(),crates=snapshot.crates,crate=current(),destination=$('#crate-destination').value;rowCrate=crate;rowRevision=snapshot.revision;canReorder=!!crate&&sort==='default'&&!query.trim()&&!filterActive;const known=new Set(getTracks().map(t=>t.id));rowIndexes=canReorder?crate.trackIds.flatMap((id,i)=>known.has(id)?[i]:[]):[];$('#crate-order').hidden=!crate;
@@ -41,7 +51,13 @@ export function mountCrates({getTracks,getView,setView,onChange,notify,onError})
   $('#tracks').addEventListener('change',event=>{if(!event.target.matches('.track-select'))return;const id=event.target.closest('tr').dataset.track;if(event.target.checked)selected.add(id);else selected.delete(id);for(const row of $('#tracks').rows)if(row.dataset.track===id)row.querySelector('.track-select').checked=selected.has(id);selectionState();});
   $('#tracks').addEventListener('click',safe(async event=>{const button=event.target.closest('[data-crate-move]');if(!button||button.disabled||!canReorder)return;const id=button.closest('tr').dataset.track,direction=Number(button.dataset.crateMove),index=Number(button.dataset.crateIndex),crateId=current().id,revision=rowRevision;await editRow(()=>store.moveAt(crateId,index,id,direction,revision));onChange();$(`#tracks [data-crate-index="${index+direction}"][data-crate-move="${direction}"]`)?.focus();}));
   $('#tracks').addEventListener('click',safe(async event=>{const button=event.target.closest('[data-crate-edit]');if(!button||button.disabled||!canReorder)return;const id=button.closest('tr').dataset.track,index=Number(button.dataset.crateIndex),operation=button.dataset.crateEdit,crateId=current().id,revision=rowRevision;await editRow(()=>store.editAt(crateId,index,id,operation,revision));onChange();notify(operation==='duplicate'?'Track repeated after this row.':'One occurrence removed. Audio stays in your library.');}));
-  $('#crate-select-visible').onchange=event=>{for(const track of visible)if(event.target.checked)selected.add(track.id);else selected.delete(track.id);onChange();};
+  $('#crate-select-visible').onchange=event=>{
+    for(const id of displayedTracks())if(event.target.checked)selected.add(id);else selected.delete(id);
+    onChange();
+  };
+  // The rekordbox workspace announces every new row-filter result. Updating
+  // header state never changes the selection or invokes a destructive action.
+  $('#tracks').addEventListener('vector-library-visibility-changed',selectionState);
   $('#crate-view').onchange=event=>selectView(event.target.value);$('#crate-destination').onchange=selectionState;
   $('#crate-order').onclick=()=>{$('#search').value='';selectView(getView());};
   $('#crate-clear-selection').onclick=()=>{selected.clear();onChange();};
