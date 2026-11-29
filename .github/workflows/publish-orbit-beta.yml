@@ -79,6 +79,13 @@ jobs:
       - name: Install pinned Electron runtime for desktop packaging
         shell: pwsh
         run: npm ci --no-audit --no-fund
+      - name: Explicitly download Electron 45 Windows runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node .\node_modules\electron\install.js
+          if ($LASTEXITCODE -ne 0) { throw 'Electron runtime download failed' }
+          if (-not (Test-Path .\node_modules\electron\dist)) { throw 'Electron win32 runtime is unavailable after explicit install' }
       - name: Install pinned VECTOR test modules
         shell: pwsh
         working-directory: apps/vector-dj
