@@ -17,6 +17,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
   const buttons=[];
   for(let i=0;i<4;i++){
     const button=document.createElement('button');button.type='button';button.disabled=true;
+    button.className='native-deck-toggle';button.dataset.deck=String(i);
     button.textContent='Deck '+String.fromCharCode(65+i)+' · unavailable';
     button.onclick=async()=>{
       const playing=last.playing?.[i]===true;
@@ -28,7 +29,7 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
     actions.append(button);buttons.push(button);
   }
   const fade=document.createElement('input');
-  fade.type='range';fade.min='-1';fade.max='1';fade.step='0.05';fade.value='0';
+  fade.type='range';fade.className='native-crossfade';fade.min='-1';fade.max='1';fade.step='0.05';fade.value='0';
   fade.setAttribute('aria-label','Native crossfader');fade.disabled=true;
   fade.onchange=async()=>{
     try{await bridge.control({action:'crossfade',value:Number(fade.value)});}
