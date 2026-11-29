@@ -3,6 +3,16 @@
 // Values are UI strings, NOT user-provided track metadata.
 export const BG_STRINGS=Object.freeze({
   'Language':'Език',
+  'Rekordbox-inspired deck and collection layout':'Изглед на дековете и колекцията в стил rekordbox',
+  'Deck layout':'Подредба на дековете',
+  'REKORDBOX-INSPIRED WORKSPACE':'РАБОТНА СРЕДА В СТИЛ REKORDBOX',
+  '2 PLAYER':'2 ДЕКА',
+  '2 DECK VERTICAL':'2 ДЕКА · ВЕРТИКАЛНО',
+  '1 PLAYER · EXPORT':'1 ДЕК · ЕКСПОРТ',
+  'FOCUS DECK':'АКТИВЕН ДЕК',
+  'Foreground deck in single-player layout':'Активен дек в еднодековия изглед',
+  'MEMORY':'ПАМЕТ',
+  'COLLECTION':'КОЛЕКЦИЯ'
   'Interface language':'Език на интерфейса',
   'LOCAL SESSION':'ЛОКАЛНА СЕСИЯ',
   'OFF':'ИЗКЛ.',
