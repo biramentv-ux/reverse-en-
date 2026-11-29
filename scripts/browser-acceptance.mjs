@@ -441,6 +441,101 @@ async function main(){
           differences};
       });
     });
+    await check(report,'four global FX Units assign decks and persist validated presets in browser',async()=>{
+      return devtools.evaluate(async function(){
+        const root=document.querySelector('#global-fx-units');
+        if(!root)throw Error('Four global FX Units panel missing');
+        const cards=[...root.querySelectorAll('.gfu-unit')];
+        if(cards.length!==4||cards.some(card=>card.querySelectorAll('.gfu-assign').length!==4))
+          throw Error('Incomplete FX unit/deck routing grid');
+        const card=cards[0],status=root.querySelector('#gfu-status');
+        const saved=JSON.parse(localStorage.getItem('vector-dj-global-fx-v1')||'null');
+        const assignment=card.querySelector('.gfu-assign[data-deck="0"]');
+        assignment.checked=true;
+        assignment.dispatchEvent(new Event('change',{bubbles:true}));
+        const start=Date.now();
+        while(!status.textContent.includes('FX routing applied')){
+          if(Date.now()-start>12000)
+            throw Error('Global FX route did not save: '+status.textContent);
+          await new Promise(resolve=>setTimeout(resolve,65));
+        }
+        const stored=JSON.parse(localStorage.getItem('vector-dj-global-fx-v1'));
+        if(!stored?.units?.[0]?.decks?.[0])
+          throw Error('Global FX assignment not persisted');
+        const routing=card.querySelector('.gfu-routing');
+        routing.value='post-fader';
+        routing.dispatchEvent(new Event('change',{bubbles:true}));
+        const wait=Date.now();
+        while(JSON.parse(localStorage.getItem('vector-dj-global-fx-v1')).units[0].routing!=='post-fader'){
+          if(Date.now()-wait>11000)throw Error('Post-fader route not persisted');
+          await new Promise(resolve=>setTimeout(resolve,65));
+        }
+        const {parseGlobalFxPreset,serializeGlobalFxState}=await import('./global-fx-matrix.js');
+        const settings=parseGlobalFxPreset(serializeGlobalFxState(
+          JSON.parse(localStorage.getItem('vector-dj-global-fx-v1'))));
+        if(settings.units[0].routing!=='post-fader')throw Error('FX preset did not roundtrip');
+        root.querySelector('#gfu-defaults').click();
+        const reset=Date.now();
+        while(true){
+          const now=JSON.parse(localStorage.getItem('vector-dj-global-fx-v1'));
+          if(now.units[0].decks.every(x=>!x))break;
+          if(Date.now()-reset>11000)throw Error('FX reset was not saved');
+          await new Promise(resolve=>setTimeout(resolve,65));
+        }
+        return {pass:true,globalUnits:cards.length,deckAssignToggles:16,
+          presetSaved:true,postFaderValidated:true,resetSaved:true};
+      });
+    });
+    await check(report,'measured pre-fader, post-fader and AUX send DSP routing with real audio',async()=>{
+      return devtools.evaluate(async function(){
+        const {GlobalFxMatrix,defaultGlobalFxState}=await import('./global-fx-matrix.js');
+        async function render(mode,assigned){
+          const ctx=new OfflineAudioContext(2,44100,44100);
+          const master=ctx.createGain();master.gain.value=.6;master.connect(ctx.destination);
+          const node=()=>ctx.createGain();
+          const decks=Array.from({length:4},()=>({
+            bpm:125,rateAtTime:()=>1,level:node(),cueSend:node(),blend:node(),
+            traktorFx:{output:node()}
+          }));
+          for(const deck of decks){
+            deck.traktorFx.output.connect(deck.level);
+            deck.traktorFx.output.connect(deck.cueSend);
+            deck.level.connect(deck.blend);deck.blend.connect(master);
+          }
+          const matrix=new GlobalFxMatrix({ctx,decks,master});
+          const state=defaultGlobalFxState();
+          state.units[0].routing=mode;
+          state.units[0].decks=[assigned,false,false,false];
+          state.units[0].slots[0]={name:'Delay',enabled:true,amount:.8,params:[.3,.5,.2]};
+          matrix.setState(state);
+          const osc=ctx.createOscillator();
+          osc.type='sawtooth';osc.frequency.value=237;
+          osc.connect(decks[0].traktorFx.output);
+          osc.start(.06);osc.stop(.65);
+          const finished=await ctx.startRendering();
+          const mono=finished.getChannelData(0);
+          if(!mono.every(Number.isFinite))
+            throw Error('Global FX route generated nonfinite audio');
+          return mono;
+        }
+        const baseline=await render('insert',false);
+        const insert=await render('insert',true);
+        const post=await render('post-fader',true);
+        const aux=await render('aux-send',true);
+        function distance(other){
+          let sum=0;
+          for(let i=0;i<baseline.length;i++){
+            const d=other[i]-baseline[i];sum+=d*d;
+          }
+          return Math.sqrt(sum/baseline.length);
+        }
+        const values={insert:distance(insert),postFader:distance(post),aux:distance(aux)};
+        if(Object.values(values).some(x=>x<.004))
+          throw Error('FX unit route did not change the actual signal: '+JSON.stringify(values));
+        return {pass:true,digitalRenderFrames:baseline.length,
+          effectRoutingRms:values};
+      });
+    });
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
