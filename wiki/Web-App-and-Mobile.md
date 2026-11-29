@@ -1,11 +1,11 @@
 # Уеб приложение, PWA и Android/iPhone
 
-Проектът `reverse-en-` поддържа експериментална browser версия на VECTOR DJ, с допълнена **PWA/offline основа**. Целевият адрес е `https://dyrakarmy.eu/studio/`, след активиране на DNS, HTTPS и GitHub Pages.
+Проектът `reverse-en-` поддържа браузърна версия на VECTOR DJ с **PWA/offline основа**. Провереният публичен бета адрес е **https://orbit-dj-studio.vercel.app/studio/**. Домейнът `dyrakarmy.eu` е отделен и изисква проверени DNS, HTTPS и GitHub Pages настройки. Източникът в `main` вече съдържа **v28**, но публикуването ѝ във Vercel още не е потвърдено. Виж [Публична бета и версии](Public-Beta-and-Releases.md).
 
 ## Какво е добавено
 
 - Публикувани PWA manifest, PNG 192/512, Service Worker и ръчна инсталация чрез Chrome/Edge или Safari Add to Home Screen.
-- Офлайн cache на 45 изрично разрешени статични app файла; **никакво кеширане на музика/външни API/QA ресурси** от Service Worker.
+- Офлайн cache на 113 изрично разрешени статични app файла в source PWA v28; **никакво кеширане на музика/външни API/QA ресурси** от Service Worker.
 - Информация за използвана браузърна памет, по желание `navigator.storage.persist()`, и проверка на API поддръжката.
 - Локален HTTPS/localhost режим; файловете от библиотеката остават в локалния IndexedDB профил и не се синхронизират между устройства.
 

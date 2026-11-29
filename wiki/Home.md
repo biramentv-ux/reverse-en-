@@ -2,6 +2,17 @@
 
 **Официална документация на проекта** [biramentv-ux/reverse-en-](https://github.com/biramentv-ux/reverse-en-). Език: български. Проектът е **в активна разработка**, не е сертифициран професионален заместител на Traktor, Rekordbox или Serato.
 
+## 🚀 Текущо състояние · 29 ноември 2026 г.
+
+**[Отвори публичната бета на ORBIT/VECTOR DJ Studio](https://orbit-dj-studio.vercel.app/studio/)** · [Изходен код](https://github.com/biramentv-ux/reverse-en-) · [Докладвай проблем](https://github.com/biramentv-ux/reverse-en-/issues/new)
+
+Уеб бета версията е достъпна чрез **Vercel**. Българският езиков пакет **v27** е публикуван и проверен публично; професионалният дизайн **v28** вече е слят в `main`, но **публичното му публикуване още не е потвърдено** поради дневен Vercel deployment лимит. Истинският статус на онлайн версията се потвърждава от последния `READY` production deployment и независим HTTPS тест, а не само от merge към `main`.
+
+**Нови ръководства:**
+- [🎛️ Studio Pro дизайн и български език](Studio-Pro-and-Localization.md): Deck A–D, mixer, waveforms, Studio / Compact / Touch и High Contrast, превключване BG ↔ EN.
+- [🎚️ Rekordbox-подобни функции](Rekordbox-Workflows.md): локални EXPORT, EDIT, VIDEO и LIGHTING инструменти и точните им ограничения.
+- [🌐 Публична бета и release статус](Public-Beta-and-Releases.md): проверени версии, PWA, Vercel и критерии за публикация.
+
 ## Какво представлява
 
 Това хранилище съдържа две отделни, свързани направления:

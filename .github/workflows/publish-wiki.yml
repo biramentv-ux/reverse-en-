@@ -1,0 +1,64 @@
+name: Publish DyrakArmySTUDIO Wiki
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview changes without publishing'
+        type: boolean
+        default: true
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reverse-en-wiki-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Validate and synchronize source wiki
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact main commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Clone the separate GitHub Wiki and stage Markdown only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -s wiki/Home.md
+          test -s wiki/_Sidebar.md
+          wiki_url="https://github.com/${GITHUB_REPOSITORY}.wiki.git"
+          # Use a one-shot HTTP header rather than a token in the remote URL or a file.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if ! git -c "http.extraheader=AUTHORIZATION: basic $auth" ls-remote "$wiki_url" HEAD >/dev/null 2>&1; then
+            echo "::error::Initialize Home via https://github.com/${GITHUB_REPOSITORY}/wiki/_new first, then run this workflow again."
+            exit 1
+          fi
+          target="$RUNNER_TEMP/reverse-en-wiki"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --depth 1 "$wiki_url" "$target"
+          find wiki -maxdepth 1 -type f -name '*.md' -print0 |
+            while IFS= read -r -d '' file; do cp -- "$file" "$target/$(basename "$file")"; done
+          git -C "$target" add -- '*.md'
+          if git -C "$target" diff --cached --quiet; then
+            echo "Wiki is already up to date."
+            exit 0
+          fi
+          git -C "$target" diff --cached --stat
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry-run only. No Wiki commit or push."
+            exit 0
+          fi
+          git -C "$target" config user.name "github-actions[bot]"
+          git -C "$target" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$target" commit -m "docs: synchronize Bulgarian ORBIT DJ wiki"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" -C "$target" push origin HEAD
+          echo "Published https://github.com/${GITHUB_REPOSITORY}/wiki"
