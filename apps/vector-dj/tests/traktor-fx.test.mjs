@@ -25,11 +25,11 @@ function ctxFixture(){
 }
 test('Official effect reference contains 31 deck names, 9 mixer choices, no duplicates',()=>{
   const stats=catalogStats();
-  assert.deepEqual(stats,{deckFx:31,mixerFx:9,enabledDeckFx:24,pending:7});
+  assert.deepEqual(stats,{deckFx:31,mixerFx:9,enabledDeckFx:31,workletFx:7});
   assert.equal(DECK_FX_BY_NAME.size,31);
   assert.equal(new Set(TRAKTOR_MIXER_FX.map(x=>x.id)).size,9);
-  assert.equal(TRAKTOR_DECK_FX.filter(x=>x.status==='pending-worklet').length,7);
-  assert.equal(DECK_FX_BY_NAME.get('Beatmasher 2').status,'pending-worklet');
+  assert.equal(TRAKTOR_DECK_FX.filter(x=>x.kind==='buffer').length,7);
+  assert.equal(DECK_FX_BY_NAME.get('Beatmasher 2').status,'buffer-worklet-approximation');
   assert.equal(DECK_FX_BY_NAME.get('Digital LoFi').status,'partial-bitcrush');
   for(const effect of TRAKTOR_DECK_FX){
     assert.equal(effect.params.length,3,effect.id);
@@ -47,7 +47,8 @@ test('Every selectable deck FX builds a distinct Web Audio processing path and c
     fx.setEnabled(false);
     assert.equal(fx.wet.gain.value,0,effect.id);
   }
-  assert.throws(()=>fx.select('Beatmasher 2'),/requires an audio-buffer worklet/);
+  fx.select('Beatmasher 2'); // The context has no AudioWorklet.
+  assert.equal(fx.name,'Beatmasher 2');
   assert.throws(()=>fx.select('unknown name'),/Unknown effect/);
   fx.dispose();
 });
@@ -83,3 +84,5 @@ test('Bad values and invalid slot indices are rejected before touching a sound g
  assert.throws(()=>fx.slots[0].setAmount(NaN),/Invalid wet amount/);
  fx.dispose();
 });
+
+// Worklet-based buffering is tested separately with actual processor hooks.
