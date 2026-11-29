@@ -1,6 +1,8 @@
 import {learnedLedProfile,validateLedProfile,MidiLedFeedback,
   NativeInstrumentsHidProbe,AlphaThetaHidProbe,HidButtonBridge,
   NativeTraktorHidBridge} from './controller-hardware.js';
+import {niHardwareCatalog,HARDWARE_GATES,NiHardwareQaStore,previewNativeFeedback}
+  from './ni-hardware-acceptance.js';
 
 export function mountControllerHardware({document,router,connection,clock,onError=()=>{}}){
   if(!document?.createElement||!router||!connection)throw Error('Hardware panel requires MIDI controls');
@@ -61,6 +63,90 @@ export function mountControllerHardware({document,router,connection,clock,onErro
     '<button id="alphatheta-hid-disarm" type="button" disabled>Disarm HID mapping</button></div>'+ 
     '<p id="alphatheta-hid-map-status" role="status" aria-live="polite">No HID actions armed. Capturing input does not affect music.</p></details>';
   root.after(alphaPanel);
+  // Device QA is a separate, non-actuating panel. It never sends proprietary
+  // HID output, even if the user enters an "LED" or "motor" PASS result.
+  const qaPanel=document.createElement('details');
+  qaPanel.id='vector-native-hardware-qa';qaPanel.className='traktor-preset-library';
+  qaPanel.innerHTML='<summary>TRAKTOR KONTROL HARDWARE QA · 18 MODELS · NO MOTOR OUTPUT</summary>'+
+    '<p>Model catalog is NOT factory HID/NHL compatibility. Real motor, screens, LEDs, independent Cue and controller ASIO require measured, per-firmware evidence and safe vendor protocols. An operator PASS is not independent certification.</p>'+
+    '<label>NI model<select id="vector-qa-model"></select></label>'+
+    '<label>Physical firmware revision<input id="vector-qa-firmware" maxlength="80" placeholder="Enter measured firmware version"></label>'+
+    '<label>Hardware acceptance gate<select id="vector-qa-gate"></select></label>'+
+    '<label>Observed result<select id="vector-qa-result"><option value="blocked">Blocked / not supported</option><option value="fail">Physical test failed</option><option value="pass">Physically tested by operator</option></select></label>'+
+    '<label>Physical test evidence<textarea id="vector-qa-notes" maxlength="240" rows="3" placeholder="Measured device firmware, steps, outcome, audio routing, logs or source"></textarea></label>'+
+    '<div class="traktor-pack-actions">'+
+      '<button type="button" id="vector-qa-record">Record observed result (confirm)</button>'+
+      '<button type="button" id="vector-qa-preview">Preview virtual LED / display / jog motor · OUTPUT OFF</button>'+
+      '<button type="button" id="vector-qa-export">Export hardware QA report JSON</button>'+
+    '</div>'+
+    '<p id="vector-qa-status" role="status" aria-live="polite">No physical hardware certified. All proprietary HID output OFF.</p>'+
+    '<pre id="vector-qa-preview-status" aria-live="polite">Virtual feedback preview not started.</pre>';
+  alphaPanel.after(qaPanel);
+  const qa$=selector=>qaPanel.querySelector(selector);
+  const store=new NiHardwareQaStore({storage:(()=>{
+    try{return document.defaultView?.localStorage;}catch{return null;}
+  })()});
+  for(const item of niHardwareCatalog()){
+    const opt=document.createElement('option');opt.value=item.id;opt.textContent=item.name;
+    qa$('#vector-qa-model').append(opt);
+  }
+  for(const gate of HARDWARE_GATES){
+    const opt=document.createElement('option');opt.value=gate.id;opt.textContent=gate.name;
+    qa$('#vector-qa-gate').append(opt);
+  }
+  let connectedNiProductId=null;
+  const qaStatus=value=>{qa$('#vector-qa-status').textContent=value;};
+  const renderQa=()=>{
+    const modelId=qa$('#vector-qa-model').value;
+    const firmware=qa$('#vector-qa-firmware').value.trim();
+    const report=store.report(modelId,connectedNiProductId??-1,firmware||'unselected');
+    const model=report.model;
+    qaStatus(model.name+' · '+model.inputMode+' · '+report.tested+'/'+
+      report.gates.length+' operator observations for '+(connectedNiProductId===null?
+      'NO connected NI device':'USB PID '+connectedNiProductId)+' / firmware '+
+      (firmware||'NOT selected')+' · '+report.operatorPass+
+      ' reported passes. NOT independently verified; native motor and HID display output disabled.');
+  };
+  let qaExportUrl=null;
+  qa$('#vector-qa-model').addEventListener('change',renderQa);
+  qa$('#vector-qa-firmware').addEventListener('input',renderQa);
+  qa$('#vector-qa-record').addEventListener('click',()=>{
+    try{
+      const device=probe.device;
+      if(!device||device.vendorId!==0x17cc)
+        throw Error('Connect your OWN NI HID controller before recording a physical observation.');
+      const input={modelId:qa$('#vector-qa-model').value,
+        gate:qa$('#vector-qa-gate').value,
+        result:qa$('#vector-qa-result').value,
+        firmware:qa$('#vector-qa-firmware').value,
+        note:qa$('#vector-qa-notes').value,
+        source:'operator-measured',measuredAt:new Date().toISOString().slice(0,10),
+        vendorId:device.vendorId,productId:device.productId};
+      if(typeof document.defaultView?.confirm!=='function'||
+         !document.defaultView.confirm('Save this MANUAL hardware observation for your connected NI controller? It is not an independent test or factory certification. Continue?'))return;
+      store.record(input);renderQa();
+    }catch(error){qaStatus(error.message);onError(error);}
+  });
+  qa$('#vector-qa-preview').addEventListener('click',()=>{
+    try{
+      const snapshot=previewNativeFeedback(document,{rpm:33.333,deck:'a'});
+      qa$('#vector-qa-preview-status').textContent=JSON.stringify(snapshot,null,2);
+      qaStatus('Simulation only: zero HID/LED/motor packets sent to physical Traktor hardware.');
+    }catch(error){qaStatus(error.message);onError(error);}
+  });
+  qa$('#vector-qa-export').addEventListener('click',()=>{
+    try{
+      const report=store.report(qa$('#vector-qa-model').value,
+        probe.device?.productId??null,
+        qa$('#vector-qa-firmware').value.trim()||null);
+      if(qaExportUrl)URL.revokeObjectURL(qaExportUrl);
+      qaExportUrl=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=qaExportUrl;
+      a.download='vector-ni-hardware-acceptance.json';document.body.append(a);a.click();a.remove();
+      qaStatus('Exported operator QA report. Not hardware certified.');
+    }catch(error){qaStatus(error.message);onError(error);}
+  });
+  renderQa();
   const $=selector=>root.querySelector(selector);
   const a$=selector=>alphaPanel.querySelector(selector);
   const alphaStatus=message=>{a$('#alphatheta-hid-status').textContent=message;};
@@ -226,6 +312,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
         $('#vector-hid-open').disabled=true;$('#vector-hid-close').disabled=false;
         $('#vector-hid-export').disabled=false;
         $('#vector-ni-hid-arm').disabled=false;
+        connectedNiProductId=details.productId;renderQa();
       }else hidStatus('No HID device selected.');
     }catch(error){hidStatus(error.message);onError(error);}
   });
@@ -234,6 +321,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       $('#vector-hid-close').disabled=true;$('#vector-ni-hid-arm').disabled=true;
       $('#vector-ni-hid-disarm').disabled=true;
       $('#vector-ni-hid-map-status').textContent='DISARMED. Native Scratch OFF and buttons released.';
+      connectedNiProductId=null;renderQa();
       hidStatus('HID disconnected; captured reports remain in memory until this page closes.');
     }catch(error){hidStatus(error.message);onError(error);}
   });
@@ -283,10 +371,11 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       hidBridge.disarm();niBridge.disarm();
       await feedback.stop();await probe.disconnect();await alphaProbe.disconnect();
       if(alphaDownload)URL.revokeObjectURL(alphaDownload);
-      alphaPanel.remove();
+      alphaPanel.remove();qaPanel.remove();
+      if(qaExportUrl)URL.revokeObjectURL(qaExportUrl);
       if(ledObjectUrl)URL.revokeObjectURL(ledObjectUrl);
       if(hidObjectUrl)URL.revokeObjectURL(hidObjectUrl);
     },
-    probe,alphaProbe,hidBridge,niBridge,feedback
+    probe,alphaProbe,hidBridge,niBridge,feedback,qaStore:store
   };
 }

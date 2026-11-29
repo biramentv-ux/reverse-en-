@@ -4,11 +4,14 @@
 #include <windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <propsys.h>
 #include <avrt.h>
 #include <vector_audio/wasapi_backend.hpp>
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <string>
 #include <sstream>
 #include <stdexcept>
 #include <type_traits>
@@ -53,10 +56,46 @@ void verify(HRESULT hr,const char* action){
   if(!QueryPerformanceFrequency(&frequency)||!QueryPerformanceCounter(&counter)||frequency.QuadPart==0)return 0;
   return static_cast<std::uint64_t>(counter.QuadPart*1000000LL/frequency.QuadPart);
 }
-} // namespace
+ } // namespace
+
+std::vector<WasapiEndpoint> list_wasapi_endpoints(){
+  ComApartment apartment;
+  ComHandle<IMMDeviceEnumerator> enumerator;
+  verify(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,
+      __uuidof(IMMDeviceEnumerator),reinterpret_cast<void**>(enumerator.put())),
+      "Enumerate WASAPI devices");
+  ComHandle<IMMDeviceCollection> devices;
+  verify(enumerator.get()->EnumAudioEndpoints(eRender,DEVICE_STATE_ACTIVE,devices.put()),
+      "List active WASAPI render endpoints");
+  UINT count=0;
+  verify(devices.get()->GetCount(&count),"Count WASAPI output devices");
+  std::vector<WasapiEndpoint> results;
+  for(UINT i=0;i<count&&results.size()<32;++i){
+    ComHandle<IMMDevice> device;
+    verify(devices.get()->Item(i,device.put()),"Open WASAPI endpoint metadata");
+    LPWSTR raw_id=nullptr;
+    verify(device.get()->GetId(&raw_id),"Read WASAPI endpoint ID");
+    if(!raw_id)continue;
+    const std::wstring id(raw_id);
+    CoTaskMemFree(raw_id);
+    if(id.empty()||id.size()>1024)continue;
+    std::wstring name=L"Audio output "+std::to_wstring(i+1);
+    ComHandle<IPropertyStore> props;
+    if(SUCCEEDED(device.get()->OpenPropertyStore(STGM_READ,props.put()))){
+      PROPVARIANT value;
+      PropVariantInit(&value);
+      if(SUCCEEDED(props.get()->GetValue(PKEY_Device_FriendlyName,&value))&&
+         value.vt==VT_LPWSTR&&value.pwszVal)
+        name=std::wstring(value.pwszVal).substr(0,160);
+      PropVariantClear(&value);
+    }
+    results.push_back({id,name});
+  }
+  return results;
+}
 
 WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,RenderFn render,void* user,
-                        const std::atomic<bool>* run_flag){
+                        const std::atomic<bool>* run_flag,const std::wstring& endpoint_id){
   if(!render||spec.sample_rate<8000||spec.sample_rate>192000||
     !spec.frames_per_buffer||spec.frames_per_buffer>2048||seconds==0||seconds>3600)
     throw std::invalid_argument("Invalid WASAPI render request");
@@ -68,8 +107,20 @@ WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,Ren
       __uuidof(IMMDeviceEnumerator),reinterpret_cast<void**>(enumerator.put())),
       "Create MMDeviceEnumerator");
   ComHandle<IMMDevice> endpoint;
-  verify(enumerator.get()->GetDefaultAudioEndpoint(eRender,eConsole,endpoint.put()),
+  if(endpoint_id.empty())
+    verify(enumerator.get()->GetDefaultAudioEndpoint(eRender,eConsole,endpoint.put()),
       "Get default render endpoint");
+  else {
+    if(endpoint_id.size()>1024||endpoint_id.find(L'\n')!=std::wstring::npos||
+       endpoint_id.find(L'\r')!=std::wstring::npos)
+      throw std::invalid_argument("WASAPI endpoint ID is invalid");
+    verify(enumerator.get()->GetDevice(endpoint_id.c_str(),endpoint.put()),
+      "Get selected WASAPI render endpoint");
+    DWORD state=0;
+    verify(endpoint.get()->GetState(&state),"Get selected WASAPI endpoint state");
+    if(state!=DEVICE_STATE_ACTIVE)
+      throw std::runtime_error("Selected WASAPI output disconnected or disabled");
+  }
   ComHandle<IAudioClient> client;
   verify(endpoint.get()->Activate(__uuidof(IAudioClient),CLSCTX_ALL,nullptr,
       reinterpret_cast<void**>(client.put())),"Activate IAudioClient");
@@ -87,7 +138,7 @@ WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,Ren
     share==AUDCLNT_SHAREMODE_SHARED?&closest:nullptr);
   if(closest)CoTaskMemFree(closest);
   if(supported!=S_OK)
-    throw std::runtime_error("Default device does not support exact float32 stereo at requested rate/mode; no unsafe fallback");
+    throw std::runtime_error("Selected WASAPI device does not support exact float32 stereo at requested rate/mode; no unsafe fallback");
   constexpr std::uint64_t hns_per_second=10000000;
   const auto hns=static_cast<REFERENCE_TIME>(
     (static_cast<std::uint64_t>(spec.frames_per_buffer)*hns_per_second+

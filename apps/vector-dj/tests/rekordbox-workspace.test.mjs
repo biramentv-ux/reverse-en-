@@ -64,5 +64,5 @@ test('Production page and strict offline manifest include workspace JS and CSS',
     assert.ok(page.includes(name));
   }
   assert.equal(new Set(manifest).size,manifest.length);
-  assert.match(worker,/vector-studio-shell-v40/);
+  assert.match(worker,/vector-studio-shell-v41/);
 });

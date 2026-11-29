@@ -57,11 +57,28 @@ async function playNativeWavs(){
     dialog.showErrorBox('Too many tracks','Select at most 4 WAV tracks (A/B/C/D).');
     return;
   }
+  const endpoints=await nativeAudio.listOutputs();
+  const names=['Windows system default (stereo)',...endpoints.map(x=>x.name),'Cancel'];
+  const cancelOutput=names.length-1;
+  const chosen=await dialog.showMessageBox(window,{
+    type:'question',title:'Choose Windows WASAPI output',
+    message:'Select the physical playback device for the native four-deck WAV mixer',
+    detail:'This selection applies only to VECTOR native audio. Device output remains stereo. '+
+      'Master/Cue output 1–2 / 3–4, ASIO, motorized jog and DVS require '+
+      'separately verified hardware routing. Windows default is not modified.',
+    buttons:names,defaultId:cancelOutput,cancelId:cancelOutput,noLink:true
+  });
+  if(chosen.response<0||chosen.response>=cancelOutput)return;
+  const endpoint=chosen.response===0?{endpointId:'',endpointName:''}:{
+    endpointId:endpoints[chosen.response-1].id,
+    endpointName:endpoints[chosen.response-1].name
+  };
   const confirmation=await dialog.showMessageBox(window,{
     type:'warning',
     title:'Native WASAPI beta',
     message:'Start native WAV playback on the Windows default audio device?',
-    detail:'All browser audio will be paused and muted until the native process stops. '+ 
+    detail:'Selected Windows output: '+(endpoint.endpointName||'system default')+
+      '. All browser audio will be paused and muted until the native process stops. '+ 
       'Only local 48 kHz 2-channel PCM16/float32 WAV files are supported. '+
       'This standalone native output is not ASIO, scratch, DVS or a hardware-certified mix.',
     buttons:['Cancel','Start native playback'],defaultId:0,cancelId:0
@@ -82,8 +99,9 @@ async function playNativeWavs(){
         message,detail:'The selected format may be unsupported or the WASAPI device may not be available.',
         buttons:['OK']
       }).catch(()=>{});
-    });
-    note('native-audio-start',{deckCount:status.deckCount,mode:status.mode});
+    },endpoint);
+    note('native-audio-start',{deckCount:status.deckCount,mode:status.mode,
+      selectedOutput:!!endpoint.endpointId});
     reportNativeState();
   }catch(error){
     contents.setAudioMuted(false);
@@ -184,7 +202,7 @@ else{
     contents.on('will-prevent-unload',event=>{const answer=dialog.showMessageBoxSync(window,{type:'question',title:'Recording not discarded',message:'Keep this window open to finish or save your recording?',detail:'Closing the window removes the in-app recording.',buttons:['Keep window open','Close window'],defaultId:0,cancelId:0});if(answer===1)event.preventDefault();});
     window.once('ready-to-show',()=>{window.show();note('window-shown');});
     window.on('closed',()=>{stopNativeAudio();microphoneAllowed=false;window=null;});
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'File',submenu:[{label:'Play 1-4 native WAV decks (WASAPI beta)',click:()=>playNativeWavs().catch(error=>note('native-dialog-failed',{message:error.message}))},{label:'Stop native WASAPI playback',click:()=>stopNativeAudio()},{type:'separator'},{role:'quit'}]},{label:'View',submenu:[{role:'reload'},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{type:'separator'},{role:'togglefullscreen'}]},{label:'Help',submenu:[{label:'About VECTOR',click:()=>dialog.showMessageBox(window,{type:'info',title:'VECTOR DJ Studio',message:`VECTOR DJ Studio ${app.getVersion()}`,detail:'Four decks. Your music, on this computer.'})}]}]));
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'File',submenu:[{label:'Play 1-4 native WAV decks (WASAPI beta)',click:()=>playNativeWavs().catch(error=>{note('native-dialog-failed',{message:error.message});dialog.showErrorBox('Native audio output selection failed',error.message);})},{label:'Stop native WASAPI playback',click:()=>stopNativeAudio()},{type:'separator'},{role:'quit'}]},{label:'View',submenu:[{role:'reload'},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{type:'separator'},{role:'togglefullscreen'}]},{label:'Help',submenu:[{label:'About VECTOR',click:()=>dialog.showMessageBox(window,{type:'info',title:'VECTOR DJ Studio',message:`VECTOR DJ Studio ${app.getVersion()}`,detail:'Four decks. Your music, on this computer.'})}]}]));
     await window.loadURL(ORIGIN);
     // The native control panel is desktop-only: inject trusted local assets
     // AFTER the Electron preload is available, without touching web/PWA HTML,

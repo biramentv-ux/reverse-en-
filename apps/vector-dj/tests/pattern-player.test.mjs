@@ -117,5 +117,5 @@ test('Production PWA caches Pattern Player and uses an upgraded cache version',a
   }
   assert.ok(html.includes('pattern-player.css'));
   assert.equal(new Set(listed).size,listed.length);
-  assert.match(worker,/vector-studio-shell-v40/);
+  assert.match(worker,/vector-studio-shell-v41/);
 });
