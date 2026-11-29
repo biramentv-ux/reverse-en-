@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v39';
+const VERSION = 'vector-studio-shell-v40';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -34,6 +34,7 @@ const CACHEABLE_FILES = new Set([
   "memory-cues.js",
   "midi-auto-detect.js",
   "midi-auto-ui.js",
+  "midi-factory-profiles.js",
   "midi-connection.js",
   "midi-dialog.html",
   "midi-router.js",
