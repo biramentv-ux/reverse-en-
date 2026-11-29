@@ -88,7 +88,7 @@ test('SYNC MASTER tempo follow is optional, uses live BPM and stops if deck tran
   let masterTempo=null;const errors=[];
   const ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e),
     getMasterTempo:()=>masterTempo});
-  t.after(()=>ui.clock.detach());
+  // The test explicitly disconnects while its DOM fixture is still mounted.
   await $('#midi-connect').onclick();
   $('#midi-clock-output').value=out.id;$('#midi-clock-output').onchange();
   $('#midi-clock-follow').checked=true;$('#midi-clock-follow').onchange();
