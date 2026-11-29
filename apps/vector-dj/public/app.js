@@ -19,6 +19,7 @@ import {mountFullBackup} from './full-backup-ui.js';
 import {mountStemStage} from './stem-stage-ui.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
+import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -691,6 +692,10 @@ window.addEventListener('pagehide',saveRecoveryPoint);
 window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
+decks.forEach((entry,index)=>mountTraktorFxPanel({
+  root:entry.root,letter:entry.id.toUpperCase(),ensureAudio:()=>engine.init(),
+  getRack:()=>engine.decks[index]?.traktorFx,notify,onError:fail
+}));
 samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail});
 mountStemStage({engine,notify,onError:fail});
 mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail});

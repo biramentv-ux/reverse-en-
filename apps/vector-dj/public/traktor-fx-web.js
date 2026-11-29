@@ -163,7 +163,7 @@ export class BrowserFxProcessor {
   }
   setTempo(bpm){if(!Number.isFinite(bpm)||bpm<=0||bpm>400)throw Error('Invalid FX tempo');this.bpm=bpm;this.apply();}
   apply(){
-    const ctx=this.ctx,p=this.params,w=this.enabled?this.amount:0,u=this.units;
+    const ctx=this.ctx,p=this.params,w=this.enabled&&this.name?this.amount:0,u=this.units;
     // Linear mixing deliberately matches the rest of the existing FX chain.
     set(this.dry.gain,1-w,ctx);set(this.wet.gain,w,ctx);
     if(!this.name||!u)return;

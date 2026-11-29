@@ -36,3 +36,28 @@
 .ai-stem-panel button{padding:11px 14px}
 
 #auto-sync[aria-pressed=true]{background:#d6ff45;color:#101719}#auto-sync-status{font-size:11px;line-height:1.5;max-width:430px;margin:5px 0}
+
+/* Traktor-referenced effects; independent VECTOR DSP rather than NI plugins. */
+.traktor-effects{border:1px solid #495362;background:#121922;border-radius:7px;margin:13px 0;padding:10px;min-width:0}
+.traktor-effects summary{color:#dfff48;font-size:11px;font-weight:800;letter-spacing:.06em;cursor:pointer;padding:5px}
+.traktor-effects>p{color:#a8b2bd;font-size:11px;line-height:1.5}
+.traktor-effects .tfx-chip{color:#c7cfdb;background:#2b343d;padding:3px 6px;border-radius:3px;font-size:9px}
+.tfx-master,.tfx-row,.tfx-mixer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.tfx-master{justify-content:space-between;margin:9px 0}
+.tfx-master label,.tfx-mixer label,.tfx-slot>label{font-size:10px;color:#d8e0e7;display:flex;align-items:center;gap:6px}
+.traktor-effects select,.traktor-effects input[type=range]{min-width:0;max-width:100%;accent-color:#dfff48}
+.traktor-effects select{background:#283441;color:#fafafa;border:1px solid #627384;border-radius:3px;padding:5px;font-size:11px}
+.traktor-effects button{background:#273747;color:white;border:1px solid #52687b;border-radius:4px;padding:6px 8px;font-size:10px;cursor:pointer}
+.traktor-effects select:disabled,.traktor-effects input:disabled{opacity:.45}
+.tfx-slots{display:grid;grid-template-columns:1fr;gap:6px}
+.tfx-slot{border:1px solid #405060;border-radius:4px;padding:8px;display:grid;gap:7px}
+.tfx-row strong{font-size:10px;min-width:32px}
+.tfx-row .tfx-select{flex:1 1 130px}
+.tfx-params{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.tfx-params label{font-size:9px;display:grid;gap:4px;min-width:0;white-space:nowrap}
+.tfx-params input{width:100%}
+.tfx-check input{accent-color:#dfff48}
+.tfx-mode-note{color:#95a4b4;line-height:1.5;font-size:10px}
+.tfx-mixer{margin:8px 0;padding:8px;background:#202c37;border-radius:4px}
+.tfx-status{display:block;color:#dfff48;font-size:10px;min-height:1.5em;line-height:1.5}
+@media(max-width:600px){.tfx-params{grid-template-columns:repeat(3,minmax(0,1fr))}.tfx-row .tfx-select{flex-basis:110px}}
