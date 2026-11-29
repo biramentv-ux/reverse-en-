@@ -31,7 +31,7 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   root.append(el);
   const $=q=>el.querySelector(q);
   let stream=null,source=null,processor=null,silence=null,active=false,busy=false;
-  let devices=[],recentPacket=null,lastMessageAt=0,disposed=false;
+  let devices=[],recentPacket=null,lastMessageAt=0,disposed=false,watchdog=null;
   const follower=new DvsTempoFollower({getDeck:i=>engine.decks[i],
     onStatus:message=>status(message)});
   function status(message){if(!disposed)$('.dvs-status').textContent=String(message);}
@@ -62,6 +62,7 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   }
   function stop(){
     follower.disarm('DVS input stopped. Deck transport is unchanged.');
+    if(watchdog!==null){doc.defaultView?.clearInterval?.(watchdog);watchdog=null;}
     if(processor){
       try{processor.port.postMessage({type:'stop'});}catch{}
       processor.port.onmessage=null;
@@ -99,6 +100,19 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
       localSilence.connect(ctx.destination);
       stream=captured;source=localSource;processor=localProcessor;silence=localSilence;
       active=true;lastMessageAt=Date.now();
+      // Audio device unplug, interrupted capture and browser suspension must
+      // never leave a stale DVS tempo control armed on a playing deck.
+      watchdog=doc.defaultView?.setInterval?.(()=>{
+        if(active&&follower.enabled&&Date.now()-lastMessageAt>750){
+          follower.disarm('DVS signal timed out; live tempo follow disarmed.');
+          render();
+        }
+      },250)??null;
+      captured.getTracks().forEach(track=>{
+        track.addEventListener?.('ended',()=>{
+          if(active)stop();
+        },{once:true});
+      });
       localProcessor.port.onmessage=event=>{
         if(!active||disposed||event.data?.type!=='signal')return;
         const packet=event.data;recentPacket=packet;lastMessageAt=Date.now();
