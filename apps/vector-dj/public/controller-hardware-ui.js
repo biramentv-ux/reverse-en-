@@ -94,16 +94,22 @@ export function mountControllerHardware({document,router,connection,clock,onErro
     const opt=document.createElement('option');opt.value=gate.id;opt.textContent=gate.name;
     qa$('#vector-qa-gate').append(opt);
   }
+  let connectedNiProductId=null;
   const qaStatus=value=>{qa$('#vector-qa-status').textContent=value;};
   const renderQa=()=>{
-    const modelId=qa$('#vector-qa-model').value,report=store.report(modelId);
+    const modelId=qa$('#vector-qa-model').value;
+    const firmware=qa$('#vector-qa-firmware').value.trim();
+    const report=store.report(modelId,connectedNiProductId??-1,firmware||'unselected');
     const model=report.model;
     qaStatus(model.name+' · '+model.inputMode+' · '+report.tested+'/'+
-      report.gates.length+' manual gate observations, '+report.operatorPass+
+      report.gates.length+' operator observations for '+(connectedNiProductId===null?
+      'NO connected NI device':'USB PID '+connectedNiProductId)+' / firmware '+
+      (firmware||'NOT selected')+' · '+report.operatorPass+
       ' reported passes. NOT independently verified; native motor and HID display output disabled.');
   };
   let qaExportUrl=null;
   qa$('#vector-qa-model').addEventListener('change',renderQa);
+  qa$('#vector-qa-firmware').addEventListener('input',renderQa);
   qa$('#vector-qa-record').addEventListener('click',()=>{
     try{
       const device=probe.device;
@@ -306,6 +312,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
         $('#vector-hid-open').disabled=true;$('#vector-hid-close').disabled=false;
         $('#vector-hid-export').disabled=false;
         $('#vector-ni-hid-arm').disabled=false;
+        connectedNiProductId=details.productId;renderQa();
       }else hidStatus('No HID device selected.');
     }catch(error){hidStatus(error.message);onError(error);}
   });
@@ -314,6 +321,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       $('#vector-hid-close').disabled=true;$('#vector-ni-hid-arm').disabled=true;
       $('#vector-ni-hid-disarm').disabled=true;
       $('#vector-ni-hid-map-status').textContent='DISARMED. Native Scratch OFF and buttons released.';
+      connectedNiProductId=null;renderQa();
       hidStatus('HID disconnected; captured reports remain in memory until this page closes.');
     }catch(error){hidStatus(error.message);onError(error);}
   });
