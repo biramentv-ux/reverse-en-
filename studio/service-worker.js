@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v33';
+const VERSION = 'vector-studio-shell-v34';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -125,7 +125,9 @@ const CACHEABLE_FILES = new Set([
   "remote-mobile.js",
   "remote-desktop.js",
   "remote-peer.js",
-  "remote-protocol.js"
+  "remote-protocol.js",
+  "traktor-mapping-packs.js",
+  "traktor-mapping-ui.js"
 ]);
 const scopeURL = new URL(self.registration.scope);
 const manifestURL = new URL('web-app-shell.json', scopeURL);
