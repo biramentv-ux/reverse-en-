@@ -1,7 +1,11 @@
 #ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <vector_audio/wasapi_backend.hpp>
 #include <vector_audio/realtime_mixer.hpp>
 #include <vector_audio/wav_stereo_reader.hpp>
+#include <vector_audio/native_transport_commands.hpp>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -14,6 +18,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 using namespace vector_audio;
 namespace {
@@ -75,11 +80,13 @@ public:
     for(std::size_t i=0;i<files.size();++i)if(!files[i].empty()){
       readers_[i]=std::make_unique<StereoWavReader>(files[i],rate_);
       mixer_.set_enabled(i,true);
+      loaded_flags_[i]=true;
       if(readers_[i]->total_frames()>longest_frames_)
         longest_frames_=readers_[i]->total_frames();
       ++loaded_;
     }
     if(!loaded_)throw std::invalid_argument("No WAV decks selected");
+    commands_=std::make_unique<NativeTransportCommands>(mixer_,loaded_flags_,running_);
   }
   WavSource(const WavSource&)=delete;WavSource& operator=(const WavSource&)=delete;
   ~WavSource(){
@@ -91,7 +98,7 @@ public:
     for(int i=0;i<32;++i)feed_once();
     worker_=std::thread([this]{
       while(running_.load(std::memory_order_acquire)){
-        try{feed_once();}
+        try{poll_commands();if(running_.load(std::memory_order_acquire))feed_once();}
         catch(...){read_failed_.store(true,std::memory_order_release);break;}
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
@@ -106,6 +113,8 @@ public:
     return total;
   }
   [[nodiscard]] std::uint64_t clipped_frames()const noexcept{return mixer_.clipped_frames();}
+  [[nodiscard]] const std::atomic<bool>* running_flag()const noexcept{return &running_;}
+  [[nodiscard]] std::uint64_t invalid_commands()const noexcept{return invalid_commands_.load(std::memory_order_relaxed);}
   [[nodiscard]] std::size_t deck_count()const noexcept{return loaded_;}
   [[nodiscard]] bool read_failed()const noexcept{return read_failed_.load(std::memory_order_acquire);}
   [[nodiscard]] std::uint32_t max_runtime_seconds()const noexcept{
@@ -113,6 +122,29 @@ public:
     return static_cast<std::uint32_t>(std::min<std::uint64_t>(3600,seconds));
   }
 private:
+  // Windows anonymous pipe from Electron child.stdin: bounded nonblocking
+  // ReadFile after PeekNamedPipe. Never touches the render callback.
+  void poll_commands(){
+    const HANDLE input=GetStdHandle(STD_INPUT_HANDLE);
+    if(input==nullptr||input==INVALID_HANDLE_VALUE)return;
+    DWORD available=0;
+    if(!PeekNamedPipe(input,nullptr,0,nullptr,&available,nullptr)||!available)return;
+    char bytes[128]{};
+    DWORD count=0;
+    if(!ReadFile(input,bytes,(std::min)(available,static_cast<DWORD>(sizeof(bytes))),&count,nullptr))return;
+    for(DWORD i=0;i<count;++i){
+      const char ch=bytes[i];
+      if(ch=='\n'){
+        if(dropping_line_){++invalid_commands_;dropping_line_=false;}
+        else if(!commands_->handle(command_line_))++invalid_commands_;
+        command_line_.clear();
+      }else if(!dropping_line_&&command_line_.size()<80){
+        command_line_.push_back(ch);
+      }else{
+        dropping_line_=true;
+      }
+    }
+  }
   void feed_once(){
     for(std::size_t d=0;d<4;++d){
       if(!readers_[d]||eof_[d]||mixer_.buffered(d)>RealtimeMixer::fifo_frames-256)continue;
@@ -128,6 +160,11 @@ private:
   std::uint32_t rate_;
   std::array<std::unique_ptr<StereoWavReader>,4> readers_{};
   std::array<bool,4> eof_{};
+  std::array<bool,4> loaded_flags_{};
+  std::unique_ptr<NativeTransportCommands> commands_;
+  std::string command_line_;
+  bool dropping_line_{false};
+  std::atomic<std::uint64_t> invalid_commands_{0};
   std::size_t loaded_{0};
   std::uint64_t longest_frames_{0};
   std::atomic<bool> running_{true},read_failed_{false};
@@ -204,7 +241,8 @@ int wmain(int argc,wchar_t** argv){
       tone->start_feeder();
       callback=&render_synthetic_deck;context=tone.get();
     }
-    const auto stats=run_wasapi(spec,mode,seconds,callback,context);
+    const auto stats=run_wasapi(spec,mode,seconds,callback,context,
+      wav?wave->running_flag():nullptr);
     const auto fifo_underruns=wav?wave->underruns():tone->underruns();
     const auto read_failed=wav&&wave->read_failed();
     std::cout<<"{\"backend\":\"wasapi\",\"dsp\":\"native-four-deck-mixer\",\"source\":\""
@@ -217,6 +255,7 @@ int wmain(int argc,wchar_t** argv){
       <<",\"frames_rendered\":"<<stats.frames_rendered
       <<",\"native_input_fifo_underruns\":"<<fifo_underruns
       <<",\"native_clipped_frames\":"<<(wav?wave->clipped_frames():0)
+      <<",\"invalid_transport_commands\":"<<(wav?wave->invalid_commands():0)
       <<",\"read_error\":"<<(read_failed?"true":"false")
       <<",\"driver_reported_stream_latency_us\":"<<stats.reported_stream_latency_us
       <<",\"callback_cpu_p95_us\":"<<stats.cpu_p95_us

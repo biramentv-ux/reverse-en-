@@ -13,6 +13,7 @@ function fake(){
   spawnProcess:(exe,args,opts)=>{
    const child=new EventEmitter();
    child.stdout=new EventEmitter();child.stderr=new EventEmitter();
+   child.stdin={writable:true,writes:[],write(value){this.writes.push(value);return true;}};
    child.kill=()=>{child.emit('close',null);return true;};
    spawns.push({exe,args,opts,child});
    return child;
@@ -70,6 +71,39 @@ test('Native audio rejects untrusted renderer-like file arguments and absent bin
  assert.throws(()=>new NativeAudioSession({platform:'win32',packaged:true,exists:()=>false})
    .start(['C:\\a.wav']),/not installed/);
 });
+
+test('Desktop native transport only sends bounded fixed deck/mixer commands via stdin',()=>{
+ const {session,spawns}=fake();
+ session.start(['C:\\Music\\A.wav','D:\\Music\\B.wav']);
+ assert.deepEqual(session.snapshot().playing,[true,true,false,false]);
+ assert.equal(session.control({action:'pause',deck:0}).playing[0],false);
+ assert.equal(session.control({action:'play',deck:0}).playing[0],true);
+ assert.equal(session.control({action:'gain',deck:1,value:0.4}).accepted,true);
+ assert.equal(session.control({action:'crossfade',value:-0.5}).accepted,true);
+ assert.equal(session.control({action:'master',value:1.0}).accepted,true);
+ assert.deepEqual(spawns[0].child.stdin.writes,[
+  'PAUSE A\n','PLAY A\n','GAIN B 0.4000\n','XFADE -0.5000\n','MASTER 1.0000\n'
+ ]);
+ for(const command of [
+   {action:'unknown',deck:0},{action:'pause',deck:3},{action:'play',deck:'A'},
+   {action:'gain',deck:0,value:Infinity},{action:'gain',deck:0,value:-2},
+   {action:'crossfade',value:2},{action:'master',value:NaN},{action:'play\nSTOP',deck:0}
+ ])assert.throws(()=>session.control(command),/Unknown|must|Invalid/);
+ assert.equal(spawns[0].child.stdin.writes.length,5);
+ session.stop();
+ assert.throws(()=>session.control({action:'play',deck:0}),/not active/);
+});
+test('Windows native transport preload is a narrow frozen IPC façade',async()=>{
+ const source=await readFile(new URL('../desktop/native-preload.cjs',import.meta.url),'utf8');
+ assert.match(source,/contextBridge.exposeInMainWorld/);
+ assert.match(source,/vector:native:control/);
+ assert.doesNotMatch(source,/fs\.|child_process|require\('node:fs'\)/);
+ const main=await readFile(new URL('../desktop/main.cjs',import.meta.url),'utf8');
+ assert.match(main,/trustedNativeEvent/);
+ assert.match(main,/ipcMain.handle\('vector:native:control'/);
+ assert.match(main,/native-preload\.cjs/);
+});
+
 test('Desktop menu and packaged build register native mode and browser auto-mute guard',async()=>{
  const [main,packager,app,cmake]=await Promise.all([
   readFile(new URL('../desktop/main.cjs',import.meta.url),'utf8'),

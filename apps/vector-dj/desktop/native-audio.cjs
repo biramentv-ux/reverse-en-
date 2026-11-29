@@ -18,6 +18,8 @@ class NativeAudioSession {
     this.onExit=null;
     this.lastReport=null;
     this.stopping=false;
+    this.deckCount=0;
+    this.deckPlaying=[false,false,false,false];
   }
   binaryPath(){
     if(this.platform!=='win32')return null;
@@ -52,25 +54,31 @@ class NativeAudioSession {
     const args=['--shared','--seconds=3600','--rate=48000','--buffer=256',
       ...normalized.map((file,index)=>'--deck-'+String.fromCharCode(97+index)+'='+file)];
     const child=this.spawnProcess(this.binaryPath(),args,{
-      stdio:['ignore','pipe','pipe'],
+      stdio:['pipe','pipe','pipe'],
       windowsHide:true,
       shell:false
     });
     if(!child||typeof child.once!=='function'||typeof child.kill!=='function')
       throw Error('Unable to launch native audio process.');
     this.child=child;
+    this.deckCount=normalized.length;
+    this.deckPlaying=[0,1,2,3].map(index=>index<normalized.length);
     this.stopping=false;
     this.onExit=typeof onExit==='function'?onExit:null;
     this.lastReport=null;
     let out='',error='';
     const add=(current,chunk)=>current.length>=8192?current:
       (current+String(chunk)).slice(-8192);
+    // Broken pipes must never raise an unhandled error in Electron Main.
+    child.stdin?.on?.('error',()=>{});
     child.stdout?.on('data',chunk=>{out=add(out,chunk);});
     child.stderr?.on('data',chunk=>{error=add(error,chunk);});
     let notified=false;
     const finished=(code,reason)=>{
       if(notified)return;notified=true;
       if(this.child===child)this.child=null;
+      this.deckCount=0;
+      this.deckPlaying=[false,false,false,false];
       let report=null;
       if(out.trim())try{report=JSON.parse(out.trim().split('\n').at(-1));}catch{}
       this.lastReport=report;
@@ -88,6 +96,38 @@ class NativeAudioSession {
     child.once('error',()=>finished(2,'error'));
     child.once('close',code=>finished(Number.isInteger(code)?code:2,'close'));
     return {running:true,deckCount:normalized.length,mode:'wasapi-shared',rate:48000};
+  }
+  snapshot(){
+    return {available:this.isAvailable(),running:this.running,deckCount:this.deckCount,
+      playing:[...this.deckPlaying],output:'WASAPI shared 48 kHz'};
+  }
+  control(request){
+    if(!this.running||!this.child?.stdin?.writable||typeof this.child.stdin.write!=='function')
+      throw Error('Native playback is not active.');
+    if(!request||typeof request!=='object'||Array.isArray(request))
+      throw Error('Invalid native transport command.');
+    const {action,deck,value}=request;
+    let line;
+    if(action==='play'||action==='pause'||action==='gain'){
+      if(!Number.isInteger(deck)||deck<0||deck>=this.deckCount)
+        throw Error('Native deck must be a loaded A/B/C/D deck.');
+      if(action==='gain'){
+        if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>2)
+          throw Error('Native gain must be finite and between 0 and 2.');
+        line='GAIN '+String.fromCharCode(65+deck)+' '+value.toFixed(4);
+      }else{
+        line=(action==='play'?'PLAY':'PAUSE')+' '+String.fromCharCode(65+deck);
+        // Update optimistic UI state only after the write has been queued.
+      }
+    }else if(action==='crossfade'||action==='master'){
+      const min=action==='crossfade'?-1:0,max=action==='crossfade'?1:2;
+      if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max)
+        throw Error('Invalid native mixer level.');
+      line=(action==='crossfade'?'XFADE':'MASTER')+' '+value.toFixed(4);
+    }else throw Error('Unknown native transport command.');
+    this.child.stdin.write(line+'\n','ascii');
+    if(action==='play'||action==='pause')this.deckPlaying[deck]=action==='play';
+    return {accepted:true,...this.snapshot()};
   }
   stop(){
     if(!this.child)return false;
