@@ -133,7 +133,7 @@ const CACHEABLE_FILES = new Set([
   "traktor-mapping-ui.js",
   "controller-hardware.js",
   "controller-hardware-ui.js",
-  "ni-hardware-qa.js",
+  "ni-hardware-acceptance.js",
   "rekordbox-mapping-packs.js",
   "rekordbox-mapping-ui.js",
   "rekordbox-seven.css",
