@@ -1,0 +1,116 @@
+// Original VECTOR stereo-quadrature timecode diagnostic.
+// Explicitly NOT a Serato Noisemap decoder. It never infers absolute vinyl position.
+// Only user-supplied, known quadrature stereo control tones are supported.
+export const DVS_NOMINAL_HZ=1000;
+export const DVS_MIN_RMS=.018;
+export const DVS_MIN_COHERENCE=.91;
+export const DVS_WINDOW=2048;
+export const DVS_RATE_MIN=.84;
+export const DVS_RATE_MAX=1.16;
+
+export class QuadratureSignalMeter {
+  constructor(sampleRate,{windowSamples=DVS_WINDOW,nominalHz=DVS_NOMINAL_HZ}={}){
+    if(!Number.isFinite(sampleRate)||sampleRate<8000||sampleRate>384000||
+       !Number.isInteger(windowSamples)||windowSamples<128||windowSamples>16384||
+       !Number.isFinite(nominalHz)||nominalHz<100||nominalHz>=sampleRate/4)
+      throw RangeError('Invalid quadrature meter configuration');
+    this.sampleRate=sampleRate;this.windowSamples=windowSamples;
+    this.nominalHz=nominalHz;
+    this.previous=null;this.reset();
+  }
+  reset(){
+    this.n=0;this.left2=0;this.right2=0;this.cross=0;
+    this.dot=0;this.vectorMagnitude=0;this.clipped=0;this.pairs=0;
+  }
+  push(left,right){
+    if(!(left instanceof Float32Array||ArrayBuffer.isView(left))||
+       !(right instanceof Float32Array||ArrayBuffer.isView(right))||
+       left.length!==right.length)
+      throw TypeError('DVS diagnostic requires matching stereo PCM arrays');
+    let result=null;
+    for(let i=0;i<left.length;i++){
+      const l=left[i],r=right[i];
+      if(!Number.isFinite(l)||!Number.isFinite(r)){
+        this.previous=null;this.reset();continue;
+      }
+      this.left2+=l*l;this.right2+=r*r;
+      if(Math.abs(l)>=.995||Math.abs(r)>=.995)this.clipped++;
+      const previous=this.previous;
+      if(previous){
+        const cross=previous.l*r-previous.r*l;
+        const dot=previous.l*l+previous.r*r;
+        const magnitude=Math.hypot(previous.l,previous.r)*Math.hypot(l,r);
+        this.cross+=cross;this.dot+=dot;this.vectorMagnitude+=magnitude;
+        this.pairs++;
+      }
+      this.previous={l,r};this.n++;
+      if(this.n>=this.windowSamples){
+        const leftRms=Math.sqrt(this.left2/this.n);
+        const rightRms=Math.sqrt(this.right2/this.n);
+        const coherence=this.vectorMagnitude>0?
+          Math.min(1,Math.hypot(this.cross,this.dot)/this.vectorMagnitude):0;
+        const hz=this.pairs>0&&this.vectorMagnitude>0?
+          Math.atan2(this.cross,this.dot)*this.sampleRate/(2*Math.PI):0;
+        const rate=hz/this.nominalHz;
+        const direction=rate>.01?'forward':rate<-.01?'reverse':'stationary';
+        const valid=leftRms>=DVS_MIN_RMS&&rightRms>=DVS_MIN_RMS&&
+          leftRms<.95&&rightRms<.95&&this.clipped===0&&
+          coherence>=DVS_MIN_COHERENCE&&Math.abs(rate)>=.65&&
+          Math.abs(rate)<=1.5;
+        result={valid,source:'generic-quadrature',hz,rate,direction,
+          rmsLeft:leftRms,rmsRight:rightRms,coherence,
+          clipped:this.clipped,frames:this.n};
+        this.reset();
+      }
+    }
+    return result;
+  }
+}
+
+// A deliberate, opt-in forward REL *tempo follower* for VECTOR's own tones.
+// There is no backwards scratch or ABS position tracking in this module.
+// Safe failure: a missing / invalid signal disarms, leaving the deck playing.
+export class DvsTempoFollower {
+  constructor({getDeck,onStatus=()=>{},clock=()=>performance.now()}={}){
+    if(typeof getDeck!=='function')throw Error('DVS follower needs an actual VECTOR deck');
+    this.getDeck=getDeck;this.onStatus=onStatus;this.clock=clock;
+    this.enabled=false;this.index=0;this.baseRate=1;this.smoothed=null;
+    this.lastApply=-Infinity;this.badFrames=0;
+  }
+  arm(index){
+    if(!Number.isInteger(index)||index<0||index>3)throw RangeError('Invalid DVS deck');
+    const deck=this.getDeck(index);
+    if(!deck?.buffer||!deck.playing)throw Error('Load and play a deck before enabling DVS tempo follow');
+    if(deck.keyLocked||deck.loop||deck.nudge||deck.scheduledRates?.length)
+      throw Error('DVS tempo follow requires playback without Key Lock, active loop or tempo automation');
+    this.index=index;this.baseRate=deck.rateAtTime(deck.ctx.currentTime);
+    if(!Number.isFinite(this.baseRate)||this.baseRate<=0)throw Error('Invalid deck tempo');
+    this.enabled=true;this.badFrames=0;this.smoothed=null;this.lastApply=-Infinity;
+    this.onStatus('DVS REL tempo follow armed. Forward motion only.');return true;
+  }
+  disarm(reason='DVS control off'){
+    const was=this.enabled;this.enabled=false;this.smoothed=null;this.badFrames=0;
+    if(was)this.onStatus(reason);return was;
+  }
+  process(packet){
+    if(!this.enabled)return false;
+    const deck=this.getDeck(this.index);
+    if(!deck?.playing||!deck?.buffer||deck.keyLocked||deck.loop||deck.nudge){
+      this.disarm('Deck transport changed; DVS follow stopped.');return false;
+    }
+    if(!packet?.valid||packet.direction!=='forward'||
+       !Number.isFinite(packet.rate)||packet.rate<DVS_RATE_MIN||packet.rate>DVS_RATE_MAX){
+      if(++this.badFrames>=3)this.disarm(packet?.direction==='reverse'?
+        'Reverse signal detected; backwards playback is not supported.':'Control signal lost or out of safe speed range.');
+      return false;
+    }
+    this.badFrames=0;
+    this.smoothed=this.smoothed===null?packet.rate:this.smoothed*.75+packet.rate*.25;
+    const now=this.clock();
+    if(!Number.isFinite(now)||now-this.lastApply<120)return false;
+    this.lastApply=now;
+    const rate=Math.min(DVS_RATE_MAX,Math.max(DVS_RATE_MIN,this.smoothed));
+    if(Math.abs(deck.rateAtTime(deck.ctx.currentTime)-rate)<.003)return false;
+    deck.setRate(rate);return true;
+  }
+}

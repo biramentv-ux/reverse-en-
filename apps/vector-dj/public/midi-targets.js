@@ -28,8 +28,22 @@ export function midiTargets(document){
   range('mix.crossfade','Crossfader','#crossfade','Mixer');range('mix.master','Master volume','#master','Mixer');range('mix.cueMix','Headphone PFL / master mix','#cue-mix','Mixer');
   range('sampler.volume','Sampler level','#sampler-volume','Sampler');button('sampler.stop','Stop samples','#sampler-stop','Sampler');
   for(let i=1;i<=4;i++){button(`sampler.pad${i}`,`Sampler pad ${i}`,`.sample-pad:nth-child(${i})`,'Sampler');const pad=()=>document.querySelector(`.sample-pad:nth-child(${i})`);targets.at(-1).run=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-trigger',{detail:source}));targets.at(-1).release=source=>pad()?.dispatchEvent(new document.defaultView.CustomEvent('sampler-release',{detail:source}));}
+  // Generic Web MIDI Learn targets, NOT official Serato controller profiles.
+  for(let deckIndex=0;deckIndex<2;deckIndex++)for(let pad=0;pad<8;pad++){
+    const id=DECK_IDS[deckIndex],number=pad+1;
+    button('scratch.deck.'+id+'.pad'+number,
+      'VECTOR Scratch Deck '+id.toUpperCase()+' pad '+number,
+      '#vector-scratch-banks .scratch-pad[data-deck="'+deckIndex+'"][data-pad="'+pad+'"]',
+      'Scratch Banks');
+  }
   for(const id of DECK_IDS){
     const letter=id.toUpperCase(),root=`#deck-${id}`,group=`Deck ${letter}`;
+    for(const [name,label,selector] of [
+      ['cueEditArm','Cue Edit arm','.flip-record'],
+      ['cueEditStop','Cue Edit stop','.flip-stop'],
+      ['cueEditStart','Cue Edit play','.flip-start'],
+      ['cueEditToggle','Cue Edit enable','.flip-on']])
+      button('deck.'+id+'.'+name,id.toUpperCase()+' · '+label,root+' '+selector,'Cue Edit');
     for(let slot=0;slot<3;slot++){
       const prefix=`${root} .tfx-slot[data-fx-slot="${slot}"]`,label=`${letter} · FX ${slot+1}`;
       button(`deck.${id}.fx${slot+1}.toggle`,label+' toggle',prefix+' .tfx-on','FX');

@@ -22,6 +22,9 @@ import {mountCrates} from './crates-ui.js';
 import {parseMusicalKey,isKeyMatch} from './harmonic-key.js';
 import {estimateMusicalKey} from './key-analysis.js';
 import {mountAudioOutputs} from './audio-outputs.js';
+import {mountDvsLab} from './dvs-lab-ui.js';
+import {mountM3ULibrary} from './m3u-library-ui.js';
+import {mountSeratoFxReference} from './serato-fx-reference.js';
 import {migrateLegacyHotLoops,recallHotCue as playHotCue} from './hot-loops.js';
 import {decodeAudio} from './audio-decode.js';
 import {SessionRecovery,captureSession} from './session-recovery.js';
@@ -98,7 +101,7 @@ autoSyncButton.onclick=action(async()=>{
 window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
-let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,scratchBanksUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
 let fluxUI=[],flipUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
@@ -611,6 +614,8 @@ $('#help-button').onclick=()=>$('#guide').showModal();$('#close-guide').onclick=
 $('#audio-settings-button').onclick=()=>$('#audio-settings').showModal();
 $('#close-audio-settings').onclick=()=>$('#audio-settings').close();
 const outputDevices=mountAudioOutputs({engine,root:$('#audio-settings'),modeSelect:$('#output-mode'),notify,onError:fail});
+dvsLabUI=mountDvsLab({document,root:$('#audio-settings'),engine,
+  ensureAudio:()=>engine.init(),onError:fail});
 $('#output-mode').onchange=action(async e=>{const mode=e.target.value;try{await outputDevices.switchMode(mode);notify(mode==='split'?'Split output: headphones LEFT, speakers RIGHT.':'Stereo master output restored.');}catch(error){e.target.value=engine.outputMode;throw error;}});
 $('#cue-level').oninput=e=>{engine.setCueLevel(e.target.value);$('#cue-level-value').textContent=`${Math.round(e.target.value*100)}%`;};
 const cueMixRow=document.createElement('div');cueMixRow.innerHTML='<label class="setting-label" for="cue-mix">Headphone mix <output id="cue-mix-value">PFL</output></label><input id="cue-mix" aria-label="Headphone mix from PFL to master" type="range" min="0" max="1" step="0.01" value="0"><p class="guide-note">Blend the selected PFL decks with the stereo master in the headphone output.</p>';$('#cue-level').after(cueMixRow);
@@ -733,6 +738,7 @@ decks.forEach((entry,index)=>mountTraktorFxPanel({
   root:entry.root,letter:entry.id.toUpperCase(),ensureAudio:()=>engine.init(),
   getRack:()=>engine.decks[index]?.traktorFx,notify,onError:fail
 }));
+mountSeratoFxReference({document,onError:fail});
 decks.forEach((entry,index)=>{
   mountRekordboxFxPanel({root:entry.root,letter:entry.id.toUpperCase(),
     ensureAudio:()=>engine.init(),getRack:()=>engine.decks[index]?.rekordboxFx,
@@ -765,6 +771,8 @@ catch { db?.close(); db=null; notify('Local storage is unavailable. Your library
 for(const demo of demos) if(!tracks.some(t=>t.id===demo.id))tracks.push({...demo,cues:Array(16).fill(null),favorite:false});
 tracks.forEach(track=>{track.cues=Array.from({length:Math.max(16,track.cues?.length||0)},(_,i)=>track.cues?.[i]??null);migrateLegacyHotLoops(track);});
 crateUI=mountCrates({getTracks:()=>tracks,getView:()=>view,setView:value=>{view=value;sort='default';},onChange:renderLibrary,notify,onError:fail});
+m3uUI=mountM3ULibrary({document,getTracks:()=>tracks,
+  importPlaylist:playlist=>crateUI.importPlaylists([playlist]),onError:fail});
 rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapshot().crates,importLibrary:async library=>{
   if (importing) throw new Error('Wait for the current audio import.');
   if (!db) throw new Error('Persistent storage is unavailable; XML import was not applied.');

@@ -1,0 +1,18 @@
+/* VECTOR independent Serato documentation parity additions, not Serato UI assets. */
+.vector-dvs-lab,.vector-m3u-transfer,.serato-fx-reference{border:1px solid #39576a;background:#101d29;color:#dcebf5;padding:12px;margin:12px auto;font:11px/1.45 system-ui,sans-serif;max-width:1660px;box-sizing:border-box}
+.vector-dvs-lab{margin-top:18px}
+.vector-dvs-lab h3{font-size:13px;color:#9ee0fa;margin:0 0 8px}
+.vector-dvs-lab p,.vector-m3u-transfer p,.serato-fx-reference p{font-size:10px;color:#a8bfd2;margin:7px 0}
+.vector-dvs-lab summary,.vector-m3u-transfer summary,.serato-fx-reference summary{color:#9fdafb;font-weight:700;font-size:12px;cursor:pointer}
+.dvs-controls,.serato-fx-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 0}
+.dvs-controls label,.vector-m3u-transfer label,.serato-fx-controls label{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:#c7d8e8}
+.vector-dvs-lab button,.vector-dvs-lab select,.vector-m3u-transfer button,.vector-m3u-transfer input,.serato-fx-reference button,.serato-fx-reference select{color:#e7f3fc;background:#1a3349;border:1px solid #54718a;border-radius:4px;padding:7px 9px;font:11px system-ui,sans-serif}
+.vector-dvs-lab button:disabled,.vector-m3u-transfer button:disabled{opacity:.5}
+.dvs-meters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+.dvs-meters output{font:11px ui-monospace,Consolas,monospace;display:block;background:#09131d;color:#86dbbe;padding:9px;min-width:0;overflow-wrap:anywhere}
+.dvs-status,.dvs-hardware-status,.m3u-status,.serato-fx-status{display:block;font:10px ui-monospace,Consolas,monospace;white-space:pre-wrap;color:#8fc2e8;margin:8px 0;overflow-wrap:anywhere}
+.vector-m3u-transfer{padding:12px}
+.vector-m3u-transfer label{margin:4px}
+.vector-m3u-transfer .m3u-preview-list{max-height:150px;overflow:auto;padding-left:23px;font-size:10px;color:#aacee8}
+.vector-m3u-transfer .m3u-preview-list li{margin:4px 0}
+@media(max-width:760px){.dvs-meters{grid-template-columns:repeat(2,minmax(0,1fr))}.dvs-controls{flex-direction:column;align-items:stretch}.dvs-controls label{justify-content:space-between}.vector-m3u-transfer label{display:flex;flex-wrap:wrap}.serato-fx-controls{flex-direction:column;align-items:stretch}}

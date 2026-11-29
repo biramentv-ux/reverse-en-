@@ -96,3 +96,16 @@ VECTOR DJ now has two **independently written**, browser-native workflows inspir
 Both data sets are included in the full local binary library backup. PWA shell v19 caches the new modules for offline use. Serato DVS, hardware activation, licensed FX, Pitch 'n Time and streaming integrations are **not** implemented.
 
 [Serato DJ Pro 5.1.0 comparison, official references, test matrix and known gaps](docs/SERATO_DJ_PRO_PARITY_BG_20261129.md).
+
+
+## Serato documentation parity, phase 2 (2026-11-29)
+
+[Detailed Bulgarian DVS/M3U/FX/hardware report](docs/SERATO_DVS_M3U_FX_INTEGRATION_BG_20261129.md)
+
+**DVS Input Lab:** Audio settings → DVS INPUT LAB. Explicit permission and stereo capture through AudioWorklet; measures generic 1 kHz quadrature input quality, direction and relative speed. Optional REL only follows forward tempo on an actively playing deck after manual ARM. Audio from the control input is silenced and never sent to master/PFL. Does **not decode Serato Noisemap**, ABS positions, or reverse scratches. Does **not claim hardware certification**.
+
+**Serato History M3U:** Import local .m3u or .m3u8 as a VECTOR crate after showing a match preview. Matching requires an unambiguous existing local track, by filename or exact Artist/Title. Original paths are never opened, remote URLs rejected, no audio imported or changed. Serato's private .crate/.subcrate/databaseV2 formats are **not** supported.
+
+**FX reference and standard MIDI:** Public Serato effect names are mapped to 13 independent existing VECTOR WebAudio DSP approximations with working enable/bypass, not Serato licensed algorithms or plug-ins. Web MIDI Learn now exposes Scratch Banks pads and Cue Edit controls. No official Serato license unlock, Pitch 'n Time DJ, ASIO or plug-and-play mapping is provided.
+
+**Offline app:** cache shell v20; all new static modules are included, not imported music or input streams. Physical DVS devices, real audio-interface latency, digital vinyl control reliability and officially supported controllers remain unverified.
