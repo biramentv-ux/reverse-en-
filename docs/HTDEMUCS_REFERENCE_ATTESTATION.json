@@ -1,0 +1,11 @@
+{
+  "schema": "vector-model-attestation-v1",
+  "model": "StemSplitio/htdemucs-onnx htdemucs_fp16weights.onnx",
+  "sha256": "d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a",
+  "weightsLicense": "MIT",
+  "licenseEvidence": "https://huggingface.co/StemSplitio/htdemucs-onnx",
+  "localUseAuthorized": true,
+  "redistributionAuthorized": false,
+  "sourceRevision": "d54ed9eb60e258ea82131c6ee14578628816456a",
+  "notes": "Example operator-declared local use. Verify source licensing independently before distribution."
+}

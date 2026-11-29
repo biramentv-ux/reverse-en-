@@ -1,4 +1,4 @@
-import {DvsTempoFollower,NativeQuadratureScratchFollower} from './dvs-lab.js';
+import {DvsTempoFollower,NativeQuadratureScratchFollower,NativeVectorAbsFollower} from './dvs-lab.js';
 // Browser DVS lab for independently generated quadrature control signals.
 // This does not read Serato's proprietary Noisemap and is NOT Serato DVS support.
 export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
@@ -8,7 +8,7 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   const el=doc.createElement('section');
   el.className='vector-dvs-lab';
   el.innerHTML='<h3>DVS INPUT LAB · INDEPENDENT CONTROL SIGNAL</h3>'+
-    '<p>Supports a GENERIC two-channel 1 kHz quadrature signal. Optional Electron native REL mode sends signed reverse/forward speed to the separate WASAPI WAV player. Serato Noisemap™, licensed absolute-position timecode and certified hardware are NOT supported. Capture is muted from master/cue.</p>'+
+    '<p>Supports generic 1 kHz quadrature REL and, in Electron only, independent VECTOR-ABS-1 digital timecode from your own 48 kHz media. Vendor Serato/Traktor/Rekordbox records, absolute position formats and certified hardware are NOT supported. Capture is muted from master/cue.</p>'+
     '<div class="dvs-controls"><button class="dvs-refresh" type="button">FIND INPUTS</button>'+
     '<label>INPUT <select class="dvs-device" aria-label="DVS stereo input device"></select></label>'+
     '<button class="dvs-start" type="button">START MONITOR</button>'+
@@ -18,7 +18,7 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
     '<label>MODE <select class="dvs-mode"><option value="monitor">MONITOR ONLY</option>'+
     '<option value="rel">REL · FORWARD TEMPO FOLLOW (TEST)</option>'+
     '<option value="native" disabled>NATIVE REL · REVERSE SCRATCH (BETA)</option>'+
-    '<option value="abs" disabled>ABS · NOT IMPLEMENTED</option></select></label>'+
+    '<option value="abs" disabled>VECTOR ABS · ORIGINAL TIMECODE (BETA)</option></select></label>'+
     '<button class="dvs-arm" type="button" disabled>ARM REL</button>'+
     '<button class="dvs-disarm" type="button" disabled>DISARM</button></div>'+
     '<div class="dvs-meters" aria-label="Live control signal diagnostics">'+
@@ -33,12 +33,16 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   const $=q=>el.querySelector(q);
   let stream=null,source=null,processor=null,silence=null,active=false,busy=false;
   let devices=[],recentPacket=null,lastMessageAt=0,disposed=false,watchdog=null;
+  let absWorker=null,recentAbsPacket=null,lastAbsAt=0;
   const follower=new DvsTempoFollower({getDeck:i=>engine.decks[i],
     onStatus:message=>status(message)});
   const nativeBridge=doc.defaultView?.vectorNative;
   const nativeScrub=nativeBridge?.snapshot&&nativeBridge?.control?
     new NativeQuadratureScratchFollower({bridge:nativeBridge,onStatus:message=>status(message)}):null;
+  const absFollower=nativeScrub&&typeof doc.defaultView?.Worker==='function'?
+    new NativeVectorAbsFollower({bridge:nativeBridge,onStatus:message=>status(message)}):null;
   $('.dvs-mode').querySelector('option[value=native]').disabled=!nativeScrub;
+  $('.dvs-mode').querySelector('option[value=abs]').disabled=!absFollower;
   function status(message){if(!disposed)$('.dvs-status').textContent=String(message);}
   function render(){
     $('.dvs-start').disabled=busy||active||!mediaDevices?.getUserMedia||
@@ -46,9 +50,14 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
     $('.dvs-stop').disabled=busy||!active;
     $('.dvs-refresh').disabled=busy||!mediaDevices?.enumerateDevices;
     $('.dvs-device').disabled=busy||active;
-    $('.dvs-arm').disabled=busy||!active||follower.enabled||!!nativeScrub?.enabled||
-      !['rel','native'].includes($('.dvs-mode').value);
-    $('.dvs-disarm').disabled=busy||(!follower.enabled&&!nativeScrub?.enabled);
+    const mode=$('.dvs-mode').value;
+    $('.dvs-arm').textContent=mode==='abs'?'ARM VECTOR ABS':
+      mode==='native'?'ARM NATIVE REL':'ARM REL';
+    $('.dvs-arm').disabled=busy||!active||follower.enabled||
+      !!nativeScrub?.enabled||!!absFollower?.enabled||
+      !['rel','native','abs'].includes(mode)||
+      (mode==='abs'&&!absWorker);
+    $('.dvs-disarm').disabled=busy||(!follower.enabled&&!nativeScrub?.enabled&&!absFollower?.enabled);
   }
   async function refreshDevices(){
     const list=await mediaDevices?.enumerateDevices?.();
@@ -69,6 +78,9 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   function stop(){
     follower.disarm('DVS input stopped. Deck transport is unchanged.');
     void nativeScrub?.disarm('Native DVS capture stopped.');
+    void absFollower?.disarm('Original timecode input stopped.');
+    if(absWorker){absWorker.postMessage({type:'stop'});absWorker.terminate();absWorker=null;}
+    recentAbsPacket=null;lastAbsAt=0;
     if(watchdog!==null){doc.defaultView?.clearInterval?.(watchdog);watchdog=null;}
     if(processor){
       try{processor.port.postMessage({type:'stop'});}catch{}
@@ -84,6 +96,37 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   const safe=callback=>(...args)=>Promise.resolve().then(()=>callback(...args)).catch(error=>{
     status(error.message||String(error));onError(error);
   });
+  function configureAbs(){
+    if(absWorker){absWorker.postMessage({type:'stop'});absWorker.terminate();absWorker=null;}
+    recentAbsPacket=null;lastAbsAt=0;
+    if(!active||!processor)return;
+    if($('.dvs-mode').value==='abs'){
+      if(!absFollower)throw Error('VECTOR ABS requires local Electron and Worker support.');
+      if(engine.ctx.sampleRate!==48000)
+        throw Error('VECTOR-ABS-1 requires 48 kHz stereo capture. Change audio device rate.');
+      const win=doc.defaultView;
+      absWorker=new win.Worker(new URL('./dvs-abs-worker.js',import.meta.url),{type:'module'});
+      absWorker.onerror=()=>{
+        void absFollower.disarm('VECTOR ABS decoder worker failed.');
+        if(absWorker){absWorker.terminate();absWorker=null;}
+        render();
+      };
+      absWorker.onmessage=event=>{
+        if(!active||disposed||event.data?.type!=='abs-position')return;
+        recentAbsPacket=event.data;lastAbsAt=Date.now();
+        $('.dvs-rate').textContent='VECTOR ABS '+event.data.direction.toUpperCase()+
+          ' '+event.data.rate.toFixed(2)+'x';
+        $('.dvs-quality').textContent='CRC LOCK · MEDIA '+(event.data.positionMs/1000).toFixed(2)+'s';
+        if(absFollower?.enabled)void absFollower.process(event.data);
+        render();
+      };
+      absWorker.postMessage({type:'reset',sampleRate:48000});
+      processor.port.postMessage({type:'abs-mode',enabled:true});
+      status('VECTOR ABS detector active. Only original VECTOR-ABS-1 audio control media.');
+    }else processor.port.postMessage({type:'abs-mode',enabled:false});
+    render();
+  }
+
   async function start(){
     if(active||busy)return false;
     if(!mediaDevices?.getUserMedia||!doc.defaultView?.AudioWorkletNode)
@@ -113,8 +156,10 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
         if(active&&Date.now()-lastMessageAt>750){
           if(follower.enabled)follower.disarm('DVS signal timed out; live tempo follow disarmed.');
           if(nativeScrub?.enabled)void nativeScrub.disarm('DVS input timed out; scratch OFF.');
-          render();
         }
+        if(active&&absFollower?.enabled&&Date.now()-lastAbsAt>750)
+          void absFollower.disarm('VECTOR ABS timecode input timed out.');
+        render();
       },250)??null;
       captured.getTracks().forEach(track=>{
         track.addEventListener?.('ended',()=>{
@@ -122,7 +167,13 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
         },{once:true});
       });
       localProcessor.port.onmessage=event=>{
-        if(!active||disposed||event.data?.type!=='signal')return;
+        if(!active||disposed)return;
+        if(event.data?.type==='abs-pcm'){
+          if(absWorker)absWorker.postMessage({type:'pcm',left:event.data.left,right:event.data.right},
+            [event.data.left.buffer,event.data.right.buffer]);
+          return;
+        }
+        if(event.data?.type!=='signal')return;
         const packet=event.data;recentPacket=packet;lastMessageAt=Date.now();
         $('.dvs-left').textContent='LEFT '+(packet.rmsLeft*100).toFixed(1)+'%';
         $('.dvs-right').textContent='RIGHT '+(packet.rmsRight*100).toFixed(1)+'%';
@@ -135,9 +186,16 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
         if(nativeScrub?.enabled)void nativeScrub.process(packet);
         render();
       };
-      status('Input monitor running. Generic quadrature signal only; not Noisemap decoding.');
+      configureAbs();
+      status($('.dvs-mode').value==='abs'?
+        'Custom VECTOR ABS PCM monitor running; not licensed vendor vinyl.':
+        'Input monitor running. Generic quadrature signal only; not Noisemap decoding.');
       return true;
     }catch(error){
+      // Startup may fail after capture was already activated (e.g. 44.1k
+      // hardware in VECTOR-ABS 48k-only mode): release worker, tracks and
+      // all handlers instead of leaving a stale armed device.
+      stop();
       for(const node of [localSource,localProcessor,localSilence])try{node?.disconnect();}catch{}
       captured?.getTracks?.().forEach(track=>track.stop());
       throw error;
@@ -165,28 +223,39 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
     const mode=$('.dvs-mode').value;
     if(mode!=='rel')follower.disarm('REL tempo follow disarmed.');
     if(mode!=='native')void nativeScrub?.disarm('Native REL scratch disabled.');
+    if(mode!=='abs')void absFollower?.disarm('VECTOR ABS disabled.');
+    try{configureAbs();}catch(error){status(error.message);onError(error);}
     render();
   };
   $('.dvs-arm').onclick=safe(async()=>{
-    if(!active||Date.now()-lastMessageAt>500||!recentPacket?.valid)
-      throw Error('A readable live quadrature signal is required before arming');
+    const mode=$('.dvs-mode').value;
     const index=Number($('.dvs-deck').value);
-    if($('.dvs-mode').value==='native'){
+    if(mode==='abs'){
+      if(!absFollower||!recentAbsPacket?.locked||Date.now()-lastAbsAt>500)
+        throw Error('Two consecutive CRC-valid VECTOR ABS position frames are required.');
+      await absFollower.arm(index,recentAbsPacket);
+    }else{
+      if(!active||Date.now()-lastMessageAt>500||!recentPacket?.valid)
+        throw Error('A readable live quadrature signal is required before arming');
+      if(mode==='native'){
       if(!nativeScrub)throw Error('Native scratch requires Windows Electron.');
       await nativeScrub.arm(index,recentPacket);
     }else{
       if(recentPacket.direction!=='forward')throw Error('REL forward tempo cannot reverse.');
       follower.arm(index);
+      }
     }
     render();
   });
-  $('.dvs-disarm').onclick=()=>{follower.disarm();void nativeScrub?.disarm();render();};
+  $('.dvs-disarm').onclick=()=>{follower.disarm();void nativeScrub?.disarm();
+    void absFollower?.disarm();render();};
   $('.dvs-hardware').onclick=safe(checkHardware);
   const win=doc.defaultView;
   const pagehide=()=>stop(),visibility=()=>{
     if(doc.visibilityState==='hidden'){
       if(follower.enabled)follower.disarm('Background tab: REL tempo follow disarmed.');
       if(nativeScrub?.enabled)void nativeScrub.disarm('Background tab: native scratch OFF.');
+      if(absFollower?.enabled)void absFollower.disarm('Background tab: original ABS OFF.');
       render();
     }
   };
@@ -194,7 +263,9 @@ export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
   doc.addEventListener('visibilitychange',visibility);
   render();
   return {element:el,refreshDevices,start,stop,checkHardware,follower,
-    nativeScrub,getState:()=>({active,busy,armed:follower.enabled||!!nativeScrub?.enabled,recentPacket}),
+    nativeScrub,absFollower,
+    getState:()=>({active,busy,armed:follower.enabled||
+      !!nativeScrub?.enabled||!!absFollower?.enabled,recentPacket,recentAbsPacket}),
     destroy:()=>{stop();disposed=true;win?.removeEventListener?.('pagehide',pagehide);
       doc.removeEventListener('visibilitychange',visibility);el.remove();}};
 }

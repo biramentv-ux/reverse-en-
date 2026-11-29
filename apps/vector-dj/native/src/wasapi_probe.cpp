@@ -152,6 +152,12 @@ public:
   bool scratch_rate(std::size_t d,double speed,bool active) override{
     if(!readers_[d]||!std::isfinite(speed)||speed<-4.0||speed>4.0)return false;
     if(!active&&!scratch_active_[d])return true;
+    // Rate-only updates never force a Seek or erase the audio producer's FIFO.
+    // They take effect after at most the bounded scratch queue (~11ms).
+    if(active&&scratch_active_[d]&&!pending_[d].active){
+      scratch_[d]->set_speed(speed);
+      return true;
+    }
     const auto buffered=static_cast<double>(mixer_.buffered(d));
     const auto current=scratch_active_[d]?
       scratch_[d]->frame_position()-buffered*scratch_[d]->speed():
@@ -163,6 +169,25 @@ public:
       scratch_[d]->set(static_cast<double>(frame),speed);
       loop_end_[d]=0;
     }else scratch_active_[d]=false;
+    return schedule_seek(d,frame);
+  }
+  bool scratch_at_ms(std::size_t d,std::uint64_t ms,double speed) override{
+    if(!readers_[d]||ms>3600000||!std::isfinite(speed)||speed<-2||speed>2)
+      return false;
+    const std::uint64_t frame=ms*rate_/1000;
+    if(frame>=readers_[d]->total_frames())return false;
+    if(scratch_active_[d]&&!pending_[d].active){
+      const double current=scratch_[d]->frame_position()-
+        static_cast<double>(mixer_.buffered(d))*scratch_[d]->speed();
+      // Locked original-timecode frames are quantized to 56ms. Only a drift
+      // beyond ~120ms forces a FIFO flush; normal velocity does not.
+      if(std::abs(current-static_cast<double>(frame))<static_cast<double>(rate_)*.12){
+        scratch_[d]->set_speed(speed);
+        return true;
+      }
+    }
+    scratch_active_[d]=true;loop_end_[d]=0;
+    scratch_[d]->set(static_cast<double>(frame),speed);
     return schedule_seek(d,frame);
   }
   [[nodiscard]] std::uint64_t clipped_frames()const noexcept{return mixer_.clipped_frames();}
@@ -220,7 +245,12 @@ private:
         eof_[d]=false;pending_[d].active=false;
         mixer_.set_enabled(d,desired_playing_[d]);
       }
-      if(eof_[d]||mixer_.buffered(d)>RealtimeMixer::fifo_frames-256)continue;
+      if(eof_[d])continue;
+      // Avoid hundreds of milliseconds of stale speed in DVS scratch.
+      // The target queue is <= 512 pre-rendered frames (~10.7ms at 48k).
+      const auto queued=mixer_.buffered(d);
+      if(scratch_active_[d]?queued>512:queued>RealtimeMixer::fifo_frames-256)
+        continue;
       if(scratch_active_[d]){
         std::array<StereoFrame,256> samples{};
         const auto count=scratch_[d]->read(samples.data(),samples.size());
@@ -300,6 +330,7 @@ int wmain(int argc,wchar_t** argv){
           <<"--deck-a=full.wav [--deck-b=full.wav --deck-c=full.wav --deck-d=full.wav]\n"
           <<"Electron stdin: SEEK A 10000 | LOOP A 1000 5000 | LOOP A OFF | JOG A -50\n"
           <<"SCRATCH A -1.00 | SCRATCH A 0.50 | SCRATCH A OFF (non-RT varispeed)\n"
+          <<"ABS A 1456 -1.00 (independent VECTOR-ABS control media only)\n"
           <<"Requires 2-channel PCM16/float32 WAV matching output rate. No resampling.\n"
           <<"Without any WAV decks, plays an opt-in quiet synthetic 440Hz tone.\n"
           <<"Reports CPU processing, not physical round-trip or driver-certified xruns.\n";
