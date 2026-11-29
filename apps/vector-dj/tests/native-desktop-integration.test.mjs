@@ -93,6 +93,42 @@ test('Desktop native transport only sends bounded fixed deck/mixer commands via 
  session.stop();
  assert.throws(()=>session.control({action:'play',deck:0}),/not active/);
 });
+test('Seek loop and jog accept only bounded signed integer milliseconds',()=>{
+ const {session,spawns}=fake();
+ session.start(['C:\\Music\\A.wav','D:\\Music\\B.wav']);
+ for(const command of [
+  {action:'seek',deck:0,value:180000},
+  {action:'loop',deck:1,startMs:2000,endMs:4000},
+  {action:'jog',deck:1,value:-125},
+  {action:'loopOff',deck:1}
+ ])assert.equal(session.control(command).accepted,true);
+ assert.deepEqual(spawns[0].child.stdin.writes,[
+  'SEEK A 180000\n','LOOP B 2000 4000\n','JOG B -125\n','LOOP B OFF\n'
+ ]);
+ const before=spawns[0].child.stdin.writes.length;
+ for(const command of [
+  {action:'seek',deck:0,value:-1},{action:'seek',deck:0,value:1.4},
+  {action:'seek',deck:0,value:3600001},{action:'seek',deck:0,value:'10\nSTOP'},
+  {action:'loop',deck:1,startMs:4000,endMs:2000},
+  {action:'loop',deck:0,startMs:1,endMs:3},
+  {action:'loop',deck:0,startMs:0,endMs:Infinity},
+  {action:'jog',deck:0,value:0},{action:'jog',deck:0,value:-501},
+  {action:'jog',deck:0,value:1.5},{action:'jog',deck:3,value:100}
+ ])assert.throws(()=>session.control(command));
+ assert.equal(spawns[0].child.stdin.writes.length,before);
+ session.stop();
+});
+test('SignTool release gate never pretends a self-signed/missing cert is a signed installer',async()=>{
+ const signing=await readFile(new URL('../scripts/sign-windows-release.ps1',import.meta.url),'utf8');
+ assert.match(signing,/CertificateThumbprint/);
+ assert.match(signing,/Code Signing EKU/);
+ assert.match(signing,/signtool sign \/sha1/);
+ assert.match(signing,/signtool verify \/pa \/all/);
+ assert.match(signing,/Get-AuthenticodeSignature/);
+ assert.match(signing,/SIGNED\.exe/);
+ assert.doesNotMatch(signing,/-pfxpass|password =|-----BEGIN PRIVATE KEY-----/i);
+});
+
 test('Windows native transport preload is a narrow frozen IPC façade',async()=>{
  const source=await readFile(new URL('../desktop/native-preload.cjs',import.meta.url),'utf8');
  assert.match(source,/contextBridge.exposeInMainWorld/);
