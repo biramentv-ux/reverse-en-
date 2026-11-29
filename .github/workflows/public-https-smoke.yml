@@ -1,0 +1,35 @@
+name: Public HTTPS smoke — VECTOR DJ
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: 'Public HTTPS site origin (must include trailing /; no login)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vector-public-smoke
+  cancel-in-progress: false
+
+jobs:
+  public-smoke:
+    name: Check anonymous HTTPS studio and private path isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test standalone static release checker
+        run: node --test tests/public-release.test.mjs tests/pages-build.test.mjs
+      - name: Verify real production URL without credentials
+        env:
+          PUBLIC_SITE_URL: ${{ inputs.site_url }}
+        run: node scripts/check-public-release.mjs "$PUBLIC_SITE_URL"
