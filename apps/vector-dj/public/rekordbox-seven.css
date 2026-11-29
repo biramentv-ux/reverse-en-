@@ -152,6 +152,46 @@ body[data-dj-skin="rekordbox"] .rb7-deck-state{
 body[data-dj-skin="rekordbox"] .rb7-deck-meter[data-playing="true"] .rb7-deck-state{
   color:#8bf37d;font-weight:800;
 }
+/* Live top-deck FX banks mirror actual Global DSP Slot 1 state. */
+body[data-dj-skin="rekordbox"] #rb7-live-fx{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:2px;padding:4px 8px;background:#0d1116;border-bottom:1px solid #2b3644;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-unit{
+  display:grid;grid-template-columns:42px minmax(0,1fr) 75px 38px;
+  gap:8px;align-items:center;min-width:0;min-height:29px;padding:4px 10px;
+  text-align:left;background:#17212b;border:1px solid #38485c;border-radius:1px;color:#bdcfe1;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-unit:hover{
+  background:#1c314a;border-color:#518cc4;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-unit strong{
+  font:800 11px Arial,sans-serif;color:#72bdff;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-name{
+  font:700 10px Arial,sans-serif;min-width:0;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-wet{
+  font:10px Consolas,monospace;white-space:nowrap;text-align:right;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-state{
+  color:#7e8e9e;font:800 9px Consolas,monospace;text-align:right;
+}
+body[data-dj-skin="rekordbox"] .rb7-fx-unit[data-enabled="true"] .rb7-fx-state{
+  color:#8fe878;
+}
+@media(max-width:650px){
+ body[data-dj-skin="rekordbox"] .rb7-fx-unit{
+   grid-template-columns:28px minmax(0,1fr);gap:2px 6px;min-height:46px;
+ }
+ body[data-dj-skin="rekordbox"] .rb7-fx-wet{
+   grid-column:2;grid-row:2;text-align:left;
+ }
+ body[data-dj-skin="rekordbox"] .rb7-fx-state{
+   grid-column:1;grid-row:2;text-align:left;
+ }
+}
 /* True user-audio waveform from the already-existing ORBIT analyzed waveform
    renderer. The original per-deck seek controls remain the only seek source. */
 body[data-dj-skin="rekordbox"] #orbit-overview{
