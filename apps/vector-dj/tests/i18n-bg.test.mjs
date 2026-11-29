@@ -105,7 +105,7 @@ test('PWA bundles both languages offline without songs, credentials, extra permi
   assert.equal(shell.files.includes('service-worker.js'),false);
   const [worker,html,bootstrap]=await Promise.all([read('service-worker.js'),read('index.html'),read('i18n-ui.js')]);
   assert.match(worker,/vector-studio-shell-v29/);
-  assert.match(worker,/value.files.length > 114/);
+  assert.match(worker,/value.files.length > 120/);
   assert.match(html,/id="ui-language"/);
   assert.match(html,/src="i18n-ui\.js"/);
   assert.doesNotMatch(bootstrap,/\bfetch\s*\(/);
