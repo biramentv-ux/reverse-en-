@@ -23,6 +23,8 @@ public:
   virtual bool loop_ms(std::size_t deck,std::uint64_t start,std::uint64_t end)=0;
   virtual bool jog_ms(std::size_t deck,std::int64_t delta)=0;
   virtual bool scratch_rate(std::size_t deck,double speed,bool active)=0;
+  // Original VECTOR-ABS media position and signed speed, non-RT producer.
+  virtual bool scratch_at_ms(std::size_t deck,std::uint64_t ms,double speed)=0;
 };
 class NativeTransportCommands final {
 public:
@@ -55,7 +57,7 @@ public:
       return true;
     }
     if(action!="PLAY"&&action!="PAUSE"&&action!="GAIN"&&
-       action!="SEEK"&&action!="LOOP"&&action!="JOG"&&action!="SCRATCH")return false;
+       action!="SEEK"&&action!="LOOP"&&action!="JOG"&&action!="SCRATCH"&&action!="ABS")return false;
     if(!(input>>deck)||deck.size()!=1||deck[0]<'A'||deck[0]>'D')return false;
     const auto index=static_cast<std::size_t>(deck[0]-'A');
     if(!loaded_[index])return false;
@@ -92,6 +94,13 @@ public:
         std::isfinite(speed)&&speed>=-4.0&&speed<=4.0&&
         timeline_->scratch_rate(index,speed,true);
     }
+    if(action=="ABS"){
+      const auto position=unsigned_number(token,3600000);
+      std::string speed_token;
+      if(!position||!(input>>speed_token)||(input>>extra))return false;
+      const auto speed=decimal_rate(speed_token);
+      return speed&&timeline_->scratch_at_ms(index,*position,*speed);
+    }
     if(action=="SEEK"){
       if(input>>extra)return false;
       const auto ms=unsigned_number(token,3600000);
@@ -113,6 +122,23 @@ public:
     return end&&*end>*start&&timeline_->loop_ms(index,*start,*end);
   }
 private:
+  static std::optional<double> decimal_rate(std::string_view token){
+    if(token.empty()||token.size()>12)return std::nullopt;
+    std::size_t digits=0,dots=0;
+    for(std::size_t i=0;i<token.size();++i){
+      const auto c=token[i];
+      if(c>='0'&&c<='9'){++digits;continue;}
+      if(c=='.'&&++dots==1)continue;
+      if(c=='-'&&i==0)continue;
+      return std::nullopt;
+    }
+    if(!digits)return std::nullopt;
+    double speed=0;
+    const auto result=std::from_chars(token.data(),token.data()+token.size(),speed);
+    if(result.ec!=std::errc{}||result.ptr!=token.data()+token.size()||
+       !std::isfinite(speed)||speed<-2||speed>2)return std::nullopt;
+    return speed;
+  }
   static std::optional<std::uint64_t> unsigned_number(std::string_view token,std::uint64_t max){
     if(token.empty())return std::nullopt;
     std::uint64_t value=0;

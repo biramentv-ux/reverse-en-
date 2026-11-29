@@ -10,7 +10,7 @@ struct Timeline final : NativeTimelineActions {
   std::size_t deck=999;
   std::uint64_t start=0,end=0;
   std::int64_t jog=0;
-  int seeks=0,loops=0,jogs=0,plays=0,scratchChanges=0;
+  int seeks=0,loops=0,jogs=0,plays=0,scratchChanges=0,absolute=0;
   double scratchSpeed=0;bool scratchEnabled=false;
   void set_playing(std::size_t d,bool) override{deck=d;++plays;}
   bool seek_ms(std::size_t d,std::uint64_t ms) override{deck=d;start=ms;++seeks;return true;}
@@ -20,6 +20,9 @@ struct Timeline final : NativeTimelineActions {
   bool jog_ms(std::size_t d,std::int64_t delta) override{deck=d;jog=delta;++jogs;return true;}
   bool scratch_rate(std::size_t d,double rate,bool active) override{
     deck=d;scratchSpeed=rate;scratchEnabled=active;++scratchChanges;return true;
+  }
+  bool scratch_at_ms(std::size_t d,std::uint64_t ms,double rate) override{
+    deck=d;start=ms;scratchSpeed=rate;++absolute;return true;
   }
 };
 int main(){
@@ -86,6 +89,17 @@ int main(){
     CHECK(!with_timeline.handle(invalidScratch));
   }
   CHECK(timeline.scratchChanges==3);
+  CHECK(with_timeline.handle("ABS B 28000 -1.125"));
+  CHECK(timeline.absolute==1&&timeline.deck==1&&timeline.start==28000&&
+    std::abs(timeline.scratchSpeed+1.125)<1.e-6);
+  CHECK(with_timeline.handle("ABS A 0 0"));
+  CHECK(timeline.absolute==2);
+  for(const auto invalidAbsolute:{"ABS C 10 1","ABS A -1 1","ABS A 3600001 1",
+    "ABS A 100 2.01","ABS A 100 -2.1","ABS A 100 nan",
+    "ABS A 100 1e1","ABS A 100 1\nSTOP","ABS A 10 1 2","ABS A 1 +1"}){
+    CHECK(!with_timeline.handle(invalidAbsolute));
+  }
+  CHECK(timeline.absolute==2);
   const int original_seeks=timeline.seeks,original_loops=timeline.loops,original_jogs=timeline.jogs;
   for(const auto invalid:{"SEEK C 100","SEEK A -1","SEEK A 3600001","SEEK A 10foo",
                           "SEEK A 10 20","LOOP A 500 200","LOOP A -2 300",

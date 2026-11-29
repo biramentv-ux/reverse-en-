@@ -23,6 +23,11 @@ public:
       throw std::invalid_argument("Scratch speed must be -4..+4");
     position_=frame;speed_=speed;ready_=true;
   }
+  void set_speed(double speed){
+    if(!ready_||!std::isfinite(speed)||speed<-4||speed>4)
+      throw std::invalid_argument("Invalid active scratch rate");
+    speed_=speed;
+  }
   [[nodiscard]] double frame_position()const noexcept{return position_;}
   [[nodiscard]] double speed()const noexcept{return speed_;}
   // Exits at physical file bounds rather than wrapping to a surprise position.
