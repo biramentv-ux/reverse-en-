@@ -1,8 +1,8 @@
-import {BG_STRINGS,BG_EXTRA} from './i18n-bg.js';
+import {BG_STRINGS,BG_EXTRA,BG_HELP} from './i18n-bg.js';
 
 export const LANGUAGE_STORAGE_KEY='orbit.ui.language.v1';
 export const SUPPORTED_LANGUAGES=Object.freeze(['bg','en']);
-const BG=Object.freeze({...BG_STRINGS,...BG_EXTRA});
+const BG=Object.freeze({...BG_STRINGS,...BG_EXTRA,...BG_HELP});
 const ATTRIBUTES=['aria-label','title','placeholder'];
 const SKIP='script,style,textarea,pre,code,[contenteditable="true"],#tracks,'+
   '#rbx-suggest-results,#rbx-match-list,#rbx-suggest-track,#rbx-export-playlist,'+
@@ -41,7 +41,7 @@ export function mountLanguagePack({document:doc=document,storage=null,
   const originalNodes=new WeakMap(),originalAttributes=new WeakMap();
   let observer=null,scheduled=false;
   const touched=new Set();
-  const hiddenUserData=element=>element?.closest?.(SKIP)!==null;
+  const hiddenUserData=element=>!!element?.closest?.(SKIP);
   function translateNode(node){
     if(!node)return;
     if(node.nodeType===3){
