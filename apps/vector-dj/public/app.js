@@ -318,7 +318,7 @@ function updatePads(d) { $$('.pad', d.root).forEach((pad, i) => { const point = 
 function refreshMemory(d) {
   renderMemory($(".memory-points",d.root),d.track,engine.decks[decks.indexOf(d)],()=>{d.loops=0;notify("Memory point recalled. Press Play to start.");},async()=>{await persist(d.track);decks.filter(other=>other.track===d.track).forEach(refreshMemory);},fail);
 }
-async function loadTrack(track, index) {
+async function loadTrack(track, index,{scratchBank=false}={}) {
   if (!track.seed && !track.blob) { notify('Link the matching audio in Library Exchange before loading this track.'); return false; }
   const d = decks[index];
   if (d.loading) return false;
@@ -348,6 +348,7 @@ async function loadTrack(track, index) {
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
     if (!restoringSession) sessionDirty=true;
+    if(!scratchBank)scratchBanksUI?.onExternalDeckLoad(index);
     return true;
   } finally {
     d.loading = false;
@@ -819,7 +820,7 @@ remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,
   ensureAudio:()=>engine.init(),onError:fail});
 scratchBanksUI=mountScratchBanks({document,getTracks:()=>tracks,
   getDeckTrack:index=>decks[index]?.track||null,getDeck:index=>engine.decks[index],
-  loadTrack,onError:fail});
+  loadTrack,ensureAudio:()=>engine.init(),onError:fail});
 engine.onDeckEnded=audioDeck=>{
   const index=engine.decks.indexOf(audioDeck);
   if(index>=0)scratchBanksUI?.onDeckEnded(index);
