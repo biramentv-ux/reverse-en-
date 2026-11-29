@@ -114,7 +114,7 @@ public:
   }
   [[nodiscard]] std::uint64_t clipped_frames()const noexcept{return mixer_.clipped_frames();}
   [[nodiscard]] const std::atomic<bool>* running_flag()const noexcept{return &running_;}
-  [[nodiscard]] std::uint64_t invalid_commands()const noexcept{return invalid_commands_;}
+  [[nodiscard]] std::uint64_t invalid_commands()const noexcept{return invalid_commands_.load(std::memory_order_relaxed);}
   [[nodiscard]] std::size_t deck_count()const noexcept{return loaded_;}
   [[nodiscard]] bool read_failed()const noexcept{return read_failed_.load(std::memory_order_acquire);}
   [[nodiscard]] std::uint32_t max_runtime_seconds()const noexcept{
@@ -164,7 +164,7 @@ private:
   std::unique_ptr<NativeTransportCommands> commands_;
   std::string command_line_;
   bool dropping_line_{false};
-  std::uint64_t invalid_commands_{0};
+  std::atomic<std::uint64_t> invalid_commands_{0};
   std::size_t loaded_{0};
   std::uint64_t longest_frames_{0};
   std::atomic<bool> running_{true},read_failed_{false};
