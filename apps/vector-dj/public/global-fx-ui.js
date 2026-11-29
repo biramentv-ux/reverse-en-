@@ -5,7 +5,6 @@ import {defaultGlobalFxState,validateGlobalFxState,parseGlobalFxPreset,
 const html=s=>String(s).replace(/[&<>"']/g,c=>({
  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 const option=(name,value)=>'<option value="'+html(value)+'">'+html(name)+'</option>';
-const number=n=>Number(n).toFixed(2);
 
 export function mountGlobalFxUnits({document,engine,notify=()=>{},onError=()=>{}}){
   if(!document?.querySelector||!engine)throw Error('Global FX controls need a DJ app');
@@ -52,7 +51,7 @@ export function mountGlobalFxUnits({document,engine,notify=()=>{},onError=()=>{}
     '<div class="gfu-toolbar"><button type="button" id="gfu-export">Export FX preset</button>'+
     '<label>Import FX preset (.json)<input type="file" id="gfu-import" accept=".json,application/json"></label>'+
     '<button type="button" id="gfu-defaults">Reset all 4 units</button></div>'+
-    '<div class="gfu-units">'+state.units.map(unit=>null).map((_,i)=>unit(i,state.units[i])).join('')+
+    '<div class="gfu-units">'+state.units.map((item,i)=>unit(i,item)).join('')+
     '</div><output id="gfu-status" role="status" aria-live="polite">'+
     html(storedMessage||'Four global FX Units ready. Nothing assigned until a deck is checked.')+'</output>';
   mixer.append(root);
