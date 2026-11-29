@@ -2,6 +2,7 @@
 #include "offline_backend.hpp"
 #include "callback_diagnostics.hpp"
 #include <cstdint>
+#include <atomic>
 namespace vector_audio {
 enum class WasapiMode {shared,exclusive};
 struct WasapiReport final {
@@ -20,5 +21,6 @@ struct WasapiReport final {
 // Blocking event-driven Windows WASAPI output on the calling thread.
 // Throws for unsupported float32 stereo devices and driver errors. No
 // Electron/WebAudio hookup and no physical round-trip proof.
-WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,RenderFn render,void* user);
+WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,RenderFn render,void* user,
+                        const std::atomic<bool>* run_flag=nullptr);
 } // namespace vector_audio

@@ -55,7 +55,8 @@ void verify(HRESULT hr,const char* action){
 }
 } // namespace
 
-WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,RenderFn render,void* user){
+WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,RenderFn render,void* user,
+                        const std::atomic<bool>* run_flag){
   if(!render||spec.sample_rate<8000||spec.sample_rate>192000||
     !spec.frames_per_buffer||spec.frames_per_buffer>2048||seconds==0||seconds>3600)
     throw std::invalid_argument("Invalid WASAPI render request");
@@ -142,7 +143,8 @@ WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,Ren
   verify(client.get()->Start(),"IAudioClient::Start");
   const auto started=std::chrono::steady_clock::now();
   auto last_event=started;
-  while(std::chrono::steady_clock::now()-started<std::chrono::seconds(seconds)){
+  while((!run_flag||run_flag->load(std::memory_order_acquire))&&
+        std::chrono::steady_clock::now()-started<std::chrono::seconds(seconds)){
     const DWORD signal=WaitForSingleObject(event.handle,2000);
     if(signal==WAIT_TIMEOUT){++report.event_timeouts;continue;}
     if(signal!=WAIT_OBJECT_0)throw std::runtime_error("WASAPI render event wait failed");
