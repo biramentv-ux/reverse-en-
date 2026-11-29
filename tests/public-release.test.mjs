@@ -39,6 +39,8 @@ function fakeFetch(uri,{badHeaders=false,leak=false,broken=false}={}){
 }
 test('Public release URL only accepts an uncredentialed HTTPS origin',()=>{
   assert.equal(validatePublicOrigin('https://studio.example.com/').origin,'https://studio.example.com');
+  assert.equal(validatePublicOrigin('https://biramentv-ux.github.io/reverse-en-/').pathname,
+    '/reverse-en-/','GitHub Pages project deployments need a base path');
   for(const unsafe of ['http://studio.example.com/','https://user:pass@studio.example.com/',
     'https://studio.example.com/foo','https://studio.example.com/?token=foo',
     'https://studio.example.com/#token','http://127.0.0.1:3000/','invalid']){
@@ -102,4 +104,32 @@ test('Public release checker accepts the real checked-in 98-asset PWA manifest',
   });
   assert.equal(result.ok,true,JSON.stringify(result.errors));
   assert.equal(result.failed,0);
+});
+
+test('GitHub Pages custom/project hosts succeed with absent unconfigurable response headers',async()=>{
+  const seen=[];
+  const result=await checkPublicRelease('https://biramentv-ux.github.io/reverse-en-/',{
+    fetcher:uri=>{
+      const original=new URL(uri);
+      seen.push(original.pathname);
+      const pathname=original.pathname.replace(/^\/reverse-en-/,'')||'/';
+      return fakeFetch(new URL(pathname,'https://dj.example.com/'),{badHeaders:true});
+    }
+  });
+  assert.equal(result.ok,true,JSON.stringify(result.errors));
+  assert.equal(result.hosting,'github-pages');
+  assert.ok(result.warningCount>=3,
+    'Pages cannot be configured to emit the Vercel security headers; warn explicitly');
+  assert.ok(seen.includes('/reverse-en-/studio/'));
+  assert.ok(seen.includes('/reverse-en-/studio/service-worker.js'));
+  assert.ok(seen.includes('/reverse-en-/desktop/main.cjs'));
+  const customDomain=await checkPublicRelease('https://my-pages-domain.example/',{
+    provider:'github-pages',fetcher:uri=>fakeFetch(uri,{badHeaders:true})
+  });
+  assert.equal(customDomain.ok,true);
+  assert.ok(customDomain.warningCount>=3);
+  const wrongHost=await checkPublicRelease('https://vercel-app.example/',{
+    provider:'vercel',fetcher:uri=>fakeFetch(uri,{badHeaders:true})
+  });
+  assert.equal(wrongHost.ok,false,'Vercel can emit required headers and must enforce them');
 });
