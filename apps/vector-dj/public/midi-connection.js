@@ -19,14 +19,14 @@ export class MidiConnection{
           const candidates=this.inputs();
           const preferred=this.chooseInput(candidates,this.selectedId);
           const chosen=candidates.find(input=>input.id===preferred)?.id||
-            (candidates.length===1?candidates[0].id:null);
+            (candidates.length===1&&(!this.selectedId||this.selectedId===candidates[0].id)?candidates[0].id:null);
           if(chosen)this.select(chosen).catch(this.onError);
         }
       };
       this.change();const available=this.inputs();
       const preferred=this.chooseInput(available,this.selectedId);
       const chosen=available.find(input=>input.id===preferred)?.id||
-        (available.length===1?available[0].id:null);
+        (available.length===1&&(!this.selectedId||this.selectedId===available[0].id)?available[0].id:null);
       if(chosen)await this.select(chosen);
     }catch(error){if(epoch!==this.epoch)return;this.pending=false;this.change();throw error;}
   }
