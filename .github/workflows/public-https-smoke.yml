@@ -1,5 +1,9 @@
 name: Public HTTPS smoke — VECTOR DJ
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-https-smoke.yml'
+      - 'docs/PUBLIC_BETA_DEPLOY_BG.md'
   push:
     branches: [main]
     paths:
@@ -56,17 +60,24 @@ jobs:
           PUBLIC_SITE_URL: ${{ inputs.site_url }}
           PUBLIC_PROVIDER: ${{ inputs.provider }}
         run: node scripts/check-public-release.mjs "$PUBLIC_SITE_URL" "--provider=$PUBLIC_PROVIDER"
-      - name: Verify publicly accessible Pages production or project URL
+      - name: Verify public production ORBIT Studio (Vercel), with Pages diagnostics
         if: ${{ github.event_name != 'workflow_dispatch' }}
         shell: bash
         run: |
           set +e
+          # The dedicated Vercel project is the public beta origin; no DNS migration.
+          node scripts/check-public-release.mjs https://orbit-dj-studio.vercel.app/ --provider=vercel
+          vercel_status=$?
+          # GitHub Pages remains optional while ownership/DNS are independently audited.
           node scripts/check-public-release.mjs https://dyrakarmy.eu/ --provider=github-pages
           domain_status=$?
           node scripts/check-public-release.mjs https://biramentv-ux.github.io/reverse-en-/ --provider=github-pages
           pages_status=$?
           if [[ "$domain_status" -ne 0 && "$pages_status" -ne 0 ]]; then
-            echo '::error::Neither custom domain nor GitHub Pages fallback is publicly usable.'
+            echo '::warning::GitHub Pages/custom domain not yet verified; Vercel remains the beta origin.'
+          fi
+          if [[ "$vercel_status" -ne 0 ]]; then
+            echo '::error::Public Vercel ORBIT Studio failed anonymous HTTPS verification.'
             exit 1
           fi
-          echo 'At least one public HTTPS Pages endpoint passed anonymous user checks.'
+          echo 'Vercel public production endpoint passed anonymous HTTPS, asset, PWA and private-path checks.'
