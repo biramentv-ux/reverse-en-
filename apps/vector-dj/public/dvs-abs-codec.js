@@ -56,7 +56,7 @@ export function generateVectorAbs({firstCounter=0,frames=8,amplitude=.24}={}){
 }
 function demodulate(left,right,start,length){
   const table=waves(length);
-  const energies=[0,0];let rms=0,leftPower=0,rightPower=0;
+  const energies=[0,0];let rms=0,leftPower=0,rightPower=0,cross=0;
   for(let channel=0;channel<2;channel++){
     const {sin,cos}=table[channel];
     let ls=0,lc=0,rs=0,rc=0;
@@ -64,13 +64,14 @@ function demodulate(left,right,start,length){
       const l=left[start+i],r=right[start+i];
       if(!Number.isFinite(l)||!Number.isFinite(r)||Math.abs(l)>.98||Math.abs(r)>.98)return null;
       ls+=l*sin[i];lc+=l*cos[i];rs+=r*sin[i];rc+=r*cos[i];
-      if(channel===0){rms+=l*l+r*r;leftPower+=l*l;rightPower+=r*r;}
+      if(channel===0){rms+=l*l+r*r;leftPower+=l*l;rightPower+=r*r;cross+=l*r;}
     }
     energies[channel]=(ls*ls+lc*lc+rs*rs+rc*rc)/(length*length);
   }
   const strong=Math.max(...energies),weak=Math.min(...energies);
   if(rms/(2*length)<.001||leftPower<.35*rightPower||
-     rightPower<.35*leftPower||strong<.001||strong<weak*2.25)return null;
+     rightPower<.35*leftPower||Math.abs(cross)>Math.sqrt(leftPower*rightPower)*.50||
+     strong<.001||strong<weak*2.25)return null;
   return {bit:energies[1]>energies[0]?1:0,certainty:1-weak/strong};
 }
 function decodeBits(bits,start,reversed){
@@ -84,9 +85,11 @@ function decodeBits(bits,start,reversed){
   return crc8(counter)===checksum?counter:null;
 }
 export class VectorAbsDecoder{
-  constructor({sampleRate=ABS_RATE,candidates=[48,47,49,46,50,44,52,42,54]}={}){
+  constructor({sampleRate=ABS_RATE,candidates=[
+    48,48/1.02,48/.98,48/1.05,48/.95,48/1.10,48/.90,48/1.15,48/.85
+  ]}={}){
     if(sampleRate!==ABS_RATE||!Array.isArray(candidates)||!candidates.length||
-       candidates.length>16||candidates.some(n=>!Number.isInteger(n)||n<32||n>72))
+       candidates.length>16||candidates.some(n=>!Number.isFinite(n)||n<32||n>72))
       throw Error('VECTOR-ABS needs 48k stereo and bounded input pitch candidates.');
     this.candidates=[...new Set(candidates)];this.reset();
   }
@@ -109,10 +112,14 @@ export class VectorAbsDecoder{
     this.base+=drop;this.samples+=left.length;
     if(this.left.length<ABS_BITS*35)return [];
     const matches=[];
-    for(const length of this.candidates)for(let offset=0;offset<length;offset++){
+    const candidates=this.last?.locked?[this.last.symbolFrames]:this.candidates;
+    for(const length of candidates)for(let offset=0;offset<Math.ceil(length);offset++){
       const bits=[],confidence=[];
-      for(let start=offset;start+length<=this.left.length;start+=length){
-        const value=demodulate(this.left,this.right,start,length);
+      for(let k=0;;k++){
+        const start=Math.round(offset+k*length);
+        const end=Math.round(offset+(k+1)*length);
+        if(end>this.left.length)break;
+        const value=demodulate(this.left,this.right,start,end-start);
         bits.push(value?.bit??-1);confidence.push(value?.certainty??0);
       }
       for(let k=0;k+ABS_BITS<=bits.length;k++){
@@ -122,7 +129,7 @@ export class VectorAbsDecoder{
         if(counter===null)continue;
         const quality=confidence.slice(k,k+ABS_BITS).reduce((s,v)=>s+v,0)/ABS_BITS;
         if(quality<.77)continue;
-        const ending=this.base+offset+(k+ABS_BITS)*length;
+        const ending=this.base+Math.round(offset+(k+ABS_BITS)*length);
         matches.push({source:'vector-abs-v1',counter,positionMs:counter*56,
           rate:(forward!==null?1:-1)*ABS_SYMBOL/length,
           direction:forward!==null?'forward':'reverse',quality,
@@ -153,6 +160,12 @@ export class VectorAbsDecoder{
       this.last=packet;out.push(packet);
     }
     if(this.recentByCounter.size>1000)this.recentByCounter.clear();
+    if(!out.length&&this.last?.locked&&
+       this.base+this.left.length-this.last.endFrame>ABS_FRAME_SAMPLES*3){
+      // A changed playback speed or needle jump needs fresh CRC acquisition,
+      // never extrapolation from the last valid absolute position.
+      this.last.locked=false;this.locked=false;
+    }
     return out;
   }
 }
