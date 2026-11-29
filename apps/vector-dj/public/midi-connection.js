@@ -36,3 +36,132 @@ export class MidiConnection{
     const port=this.port;this.port=null;this.access=null;this.selectedId='';if(port){port.onmidimessage=null;this.onReset(port.id);try{await port.close();}catch(error){this.onError(error);}}this.change();
   }
 }
+
+
+// MIDI 1.0 System Real-Time transport; 24 timing pulses per quarter note.
+// This intentionally does not impersonate Ableton Link or control other DJ apps.
+export const MIDI_CLOCK=Object.freeze({
+  pulse:0xf8,start:0xfa,continue:0xfb,stop:0xfc,ppqn:24
+});
+
+export class MidiClockOutput {
+  constructor({now=()=>performance.now(),setTimer=(fn,ms)=>setInterval(fn,ms),
+    clearTimer=id=>clearInterval(id),onError=()=>{},onState=()=>{},
+    aheadMs=110,intervalMs=20}={}){
+    this.now=now;this.setTimer=setTimer;this.clearTimer=clearTimer;
+    this.onError=onError;this.onState=onState;
+    this.aheadMs=aheadMs;this.intervalMs=intervalMs;
+    this.port=null;this.running=false;this.timer=null;
+    this.bpm=120;this.nextTick=0;this.lastPump=0;this.pulses=0;
+  }
+  attach(port){
+    if(this.running)throw Error('Stop MIDI clock before switching outputs.');
+    if(!port||typeof port.send!=='function'||typeof port.clear!=='function')
+      throw Error('Select a supported MIDI output port.');
+    if(port.state==='disconnected')throw Error('MIDI output was unplugged.');
+    this.port=port;this.onState(this.snapshot());
+  }
+  snapshot(){return {active:this.running,portId:this.port?.id||'',bpm:this.bpm,pulses:this.pulses};}
+  start(bpm){
+    if(!this.port)throw Error('Select a MIDI output before starting clock.');
+    if(this.running)throw Error('MIDI clock is already running.');
+    if(!Number.isFinite(bpm)||bpm<40||bpm>300)throw Error('MIDI clock tempo must be 40–300 BPM.');
+    if(this.port.state==='disconnected')throw Error('MIDI output was unplugged.');
+    const now=this.now();
+    this.bpm=bpm;this.pulses=0;this.nextTick=now+8;this.lastPump=now;
+    this.port.send([MIDI_CLOCK.start],now);
+    this.running=true;
+    try{
+      this.pump();
+      this.timer=this.setTimer(()=>this.pump(),this.intervalMs);
+    }catch(error){this.stop();throw error;}
+    this.onState(this.snapshot());
+  }
+  setTempo(bpm){
+    if(!Number.isFinite(bpm)||bpm<40||bpm>300)throw Error('MIDI clock tempo must be 40–300 BPM.');
+    if(this.bpm===bpm)return;
+    this.bpm=bpm;
+    if(this.running){
+      // Avoid stale future pulses when changing tempo. Rephase immediately.
+      this.port.clear();this.nextTick=this.now()+8;this.lastPump=this.now();
+      this.pump();
+    }
+    this.onState(this.snapshot());
+  }
+  pump(){
+    if(!this.running)return;
+    if(!this.port||this.port.state==='disconnected'){
+      this.stop({sendStop:false});
+      this.onError(new Error('MIDI clock halted: output disconnected.'));
+      return;
+    }
+    const now=this.now();
+    // A suspended or busy browser cannot maintain reliable MIDI clock.
+    if(now-this.lastPump>500||now-this.nextTick>60){
+      this.stop();
+      this.onError(new Error('MIDI clock halted after browser timer underrun. Restart with the tab visible.'));
+      return;
+    }
+    this.lastPump=now;
+    const period=60000/(this.bpm*MIDI_CLOCK.ppqn);
+    let count=0;
+    try{
+      while(this.nextTick<=now+this.aheadMs){
+        if(++count>32)throw Error('MIDI clock scheduler exceeded its safe batch limit.');
+        this.port.send([MIDI_CLOCK.pulse],this.nextTick);
+        this.nextTick+=period;this.pulses++;
+      }
+    }catch(error){this.stop();this.onError(error);}
+  }
+  stop({sendStop=true}={}){
+    const running=this.running,port=this.port;
+    this.running=false;
+    if(this.timer!==null){this.clearTimer(this.timer);this.timer=null;}
+    if(port&&running){
+      try{port.clear();}catch(error){this.onError(error);}
+      if(sendStop&&port.state!=='disconnected')
+        try{port.send([MIDI_CLOCK.stop],this.now());}catch(error){this.onError(error);}
+    }
+    this.onState(this.snapshot());return running;
+  }
+  detach(){this.stop();this.port=null;this.onState(this.snapshot());}
+}
+
+// Passive tempo monitor, not Ableton Link and not automatic playback control.
+// Reads actual incoming MIDI Clock timestamps from a user-selected input.
+export class MidiClockMonitor {
+  constructor(){this.reset();}
+  reset(){this.lastPulse=null;this.intervals=[];this.bpm=null;this.running=false;this.locked=false;}
+  observe(data,time){
+    if(!data||data.length!==1||!Number.isFinite(time))return false;
+    const kind=data[0];
+    if(kind===MIDI_CLOCK.start||kind===MIDI_CLOCK.continue){
+      this.lastPulse=null;this.intervals=[];this.locked=false;this.running=true;
+      return true;
+    }
+    if(kind===MIDI_CLOCK.stop){
+      this.lastPulse=null;this.intervals=[];this.locked=false;this.running=false;return true;
+    }
+    if(kind!==MIDI_CLOCK.pulse)return false;
+    if(this.lastPulse!==null){
+      const dt=time-this.lastPulse;
+      if(dt<=0||dt>500){this.intervals=[];this.locked=false;this.bpm=null;}
+      else if(dt>=5&&dt<=80){
+        this.intervals.push(dt);if(this.intervals.length>48)this.intervals.shift();
+        if(this.intervals.length>=24){
+          // Median is resistant to occasional late MIDI callbacks.
+          const sorted=[...this.intervals].sort((a,b)=>a-b);
+          const mid=Math.floor(sorted.length/2),period=sorted.length%2?sorted[mid]:
+            (sorted[mid-1]+sorted[mid])/2;
+          const value=60000/(MIDI_CLOCK.ppqn*period);
+          this.locked=value>=40&&value<=300;
+          this.bpm=this.locked?value:null;
+        }
+      }
+    }
+    this.lastPulse=time;
+    return true;
+  }
+  snapshot(){return {running:this.running,locked:this.locked,bpm:this.bpm,
+    samples:this.intervals.length};}
+}
