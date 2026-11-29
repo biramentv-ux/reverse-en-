@@ -32,14 +32,16 @@
 
 1. node --test tests/pages-build.test.mjs tests/public-release.test.mjs
 2. node scripts/build-pages.mjs
-3. node scripts/check-public-release.mjs https://YOUR-PUBLIC-HOST/
+3. Vercel: node scripts/check-public-release.mjs https://YOUR-VERCEL-DOMAIN.vercel.app/ --provider=vercel
+4. GitHub Pages project URL: node scripts/check-public-release.mjs https://biramentv-ux.github.io/reverse-en-/ --provider=github-pages
+5. Custom Pages domain: node scripts/check-public-release.mjs https://YOUR-VERIFIED-DOMAIN/ --provider=github-pages
 
 Проверката изисква публичен HTTPS site origin и тества:
 - Реални HTTP 200 на /, /studio/, JS modules, service-worker.js, manifest.webmanifest и web-app-shell.json;
 - Неподправен HTML и JavaScript MIME type, PWA offline allowlist версия v21;
 - Отговори 403/404 за private code, QA-only files и .env;
-- HTTP security headers, забрана за camera и разрешение за microphone **само с user consent**;
-- Неуспешна проверка връща process exit code 1 и не е release success.
+- При Vercel HTTP security headers, забрана за camera и разрешение за microphone **само с user consent** се изискват задължително. GitHub Pages не позволява задаване на същите response headers; липсващите са WARN, а не фалшив FAIL. При Pages custom domain избери изрично --provider=github-pages;
+- Неуспешна задължителна проверка връща process exit code 1 и не е release success. WARN за GitHub Pages security headers означава реално ограничение на хостинга, а не доказателство за еквивалентна защита.
 
 ## Публичен тест от истински браузър
 
