@@ -336,7 +336,7 @@ int wmain(int argc,wchar_t** argv){
           throw std::runtime_error("WASAPI UTF-8 conversion failed");
         return bytes;
       };
-      const quote=[](const std::string& text){
+      const auto quote=[](const std::string& text){
         static constexpr char digits[]="0123456789abcdef";
         std::string out="\"";
         for(const unsigned char c:text){
