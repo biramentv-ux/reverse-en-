@@ -40,3 +40,37 @@ test('Repeated crate rows reorder the selected occurrence and removal consistent
   rows[0].querySelector('[data-crate-edit="duplicate"]').click();await tick();rows=[...document.querySelectorAll('#tracks tr')];assert.deepEqual(rows.map(r=>r.dataset.track),[ids[0],ids[0],ids[1]]);
   rows[1].querySelector('.track-select').click();assert.equal(rows[0].querySelector('.track-select').checked,true);await $('#crate-remove').onclick();assert.deepEqual(JSON.parse(localStorage.getItem('vector-crates-v1')).crates[0].trackIds,[ids[1]]);
 });
+
+test('Smart Playlist filtering disables occurrence edits that would target hidden crate rows',async t=>{
+  const {$,document}=await domFixture(t);
+  await import('../public/app.js?smart-crate-guard='+crypto.randomUUID());
+  const all=[...document.querySelectorAll('#tracks tr')];
+  assert.ok(all.length>=3);
+  const ids=all.slice(0,2).map(row=>row.dataset.track);
+  const onlyTitle=all[1].querySelector('.track-cell b').textContent;
+  $('#crate-backup').click();
+  $('#crate-json').value=JSON.stringify({format:'vector-crates',version:1,
+    crates:[{id:'filtered',name:'Filtered crate',trackIds:ids}]});
+  await $('#crate-import').onclick();
+  $('#crate-backup-close').click();
+  $('#crate-view').value='crate:filtered';
+  $('#crate-view').onchange({target:$('#crate-view')});
+  const before=JSON.parse(localStorage.getItem('vector-crates-v1')).crates[0].trackIds;
+  const row=$('#smart-rules .smart-rule');
+  const field=row.querySelector('select');
+  field.value='title';field.dispatchEvent(new window.Event('change'));
+  row.querySelector('input').value=onlyTitle;
+  $('#smart-name').value='Only '+onlyTitle;
+  $('#smart-save').click();
+  assert.equal($('#tracks tr')?.dataset.track,ids[1]);
+  const occurrence=[...document.querySelectorAll('#tracks [data-crate-edit],#tracks [data-crate-move]')];
+  assert.ok(occurrence.length>0);
+  assert.ok(occurrence.every(button=>button.disabled),
+    'Crate occurrence indexes must never be enabled under Smart filtering');
+  assert.deepEqual(JSON.parse(localStorage.getItem('vector-crates-v1')).crates[0].trackIds,before);
+  $('#smart-active').value='';
+  $('#smart-active').dispatchEvent(new window.Event('change'));
+  assert.equal(document.querySelectorAll('#tracks tr').length,2);
+  assert.ok(document.querySelector('#tracks [data-crate-edit="remove"]:not([disabled])'),
+    'Clearing the Smart filter restores normal crate occurrence editing');
+});
