@@ -52,3 +52,19 @@
  .rekordbox-preset-library .rbx-pack-preview{grid-template-columns:1fr}
  .rekordbox-preset-library .traktor-pack-actions button{flex:1 0 130px}
 }
+
+/* MIDI Auto Detect. No permissions or transport side effects from styling. */
+#midi-auto-detect{margin:12px 0;padding:12px;border:1px solid #365976;border-radius:6px;background:linear-gradient(135deg,#152534,#111921);color:#d8e8fa}
+#midi-auto-detect .midi-auto-heading{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;align-items:center}
+#midi-auto-detect .midi-auto-heading strong{font:800 12px Arial,sans-serif;letter-spacing:.09em;color:#9bd1ff}
+#midi-auto-badge{font:800 10px Consolas,monospace;border:1px solid #426b89;border-radius:3px;padding:5px 8px;color:#aad6f6;background:#152b3d}
+#midi-auto-device{font-weight:700;font-size:12px;overflow-wrap:anywhere;margin:12px 0 6px}
+#midi-auto-coverage{font:11px Consolas,monospace;color:#b2c8df}
+#midi-auto-detect .midi-auto-warning{font-size:11px;color:#c3a880;line-height:1.5}
+#midi-auto-detect .midi-auto-actions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+#midi-auto-detect .midi-auto-actions button{min-height:34px;background:#1b354b;color:#e3effa;border:1px solid #5081ad;border-radius:4px;padding:7px 9px;font:700 11px Arial,sans-serif;cursor:pointer}
+#midi-auto-detect .midi-auto-actions button:hover:not(:disabled){background:#2e5f88;border-color:#91ceff}
+#midi-auto-detect .midi-auto-actions button:disabled{opacity:.4;cursor:not-allowed}
+#midi-auto-detect .midi-auto-actions button:focus-visible{outline:2px solid #b4deff;outline-offset:2px}
+#midi-auto-feedback{font-size:11px;line-height:1.5;color:#b9d3e9;min-height:24px}
+@media(max-width:650px){#midi-auto-detect{padding:10px}#midi-auto-detect .midi-auto-actions button{flex:1 0 140px}}

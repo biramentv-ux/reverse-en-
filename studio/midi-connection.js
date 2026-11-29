@@ -3,7 +3,7 @@ export class MidiConnection{
     this.requestAccess=requestAccess||((options)=>{if(!globalThis.navigator?.requestMIDIAccess)throw new Error('Web MIDI is not available in this browser. Try current Chrome.');return navigator.requestMIDIAccess(options);});
     this.onMessage=onMessage;this.onChange=onChange;this.onReset=onReset;this.onError=onError;this.access=null;this.port=null;this.pending=false;this.selecting=false;this.epoch=0;this.selectionEpoch=0;this.selectedId='';
   }
-  inputs(){return this.access?[...this.access.inputs.values()].filter(p=>p.state==='connected').map(p=>({id:p.id,name:[p.manufacturer,p.name].filter(Boolean).join(' · ')||p.id})):[];}
+  inputs(){return this.access?[...this.access.inputs.values()].filter(p=>p.state==='connected').map(p=>({id:p.id,name:[p.manufacturer,p.name].filter(Boolean).join(' · ')||p.id,manufacturer:p.manufacturer||'',portName:p.name||p.id})):[];}
   snapshot(){return {pending:this.pending,selecting:this.selecting,connected:!!this.access,selectedId:this.port?.id||'',inputs:this.inputs()};}
   change(){this.onChange(this.snapshot());}
   async connect(){
