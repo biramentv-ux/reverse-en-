@@ -29,7 +29,7 @@ function fixture(){
       '<input class="gfu-slot-on" type="checkbox">'+
       '<input class="gfu-slot-wet" type="range" min="0" max="1" value="0.5"></div></section>').join('')+
     '</details></section></div><section id="stem-stage"></section>'+
-    '<section id="traktor-pattern-player"></section></main></body></html>',
+    '<section id="traktor-pattern-player"></section><section class="library"><table><tbody id="tracks"></tbody></table></section></main></body></html>',
     {url:'https://orbitruntime.example/studio/'});
   const doc=dom.window.document;return {dom,doc};
 }
@@ -94,6 +94,20 @@ test('Center master deck and buttons follow existing leader BPM and sync control
   assert.equal(doc.querySelector('#tc-sync-all').disabled,true);
   assert.equal(doc.querySelector('#tc-bpm').textContent,'132.00');
   ui.destroy();dom.window.close();
+});
+test('Screenshot library-first docking preserves the exact original track DOM across skin changes',()=>{
+  const {dom,doc}=fixture();const browser=doc.querySelector('.library');
+  const originalPrevious=browser.previousElementSibling;
+  const ui=mountTraktorCockpit({document:doc,window:dom.window});
+  assert.equal(doc.querySelector('.console').nextElementSibling,browser);
+  assert.equal(doc.querySelector('.library'),browser);
+  doc.body.dataset.djSkin='orbit';ui.refresh();
+  assert.equal(browser.previousElementSibling,originalPrevious);
+  doc.body.dataset.djSkin='traktor';ui.refresh();
+  assert.equal(doc.querySelector('.console').nextElementSibling,browser);
+  ui.destroy();
+  assert.equal(browser.previousElementSibling,originalPrevious);
+  dom.window.close();
 });
 test('Performance/advanced switch is persisted, presentation-only and reversible',()=>{
   const {dom,doc}=fixture(),storage=dom.window.localStorage;
