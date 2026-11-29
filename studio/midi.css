@@ -28,3 +28,27 @@
 #vector-hardware-tools select{min-width:210px}
 #vector-hardware-tools output{font:11px Consolas,monospace;display:block;overflow-wrap:anywhere;color:#c9d4e1}
 #vector-hardware-tools button:focus-visible{outline:2px solid #b1e75d;outline-offset:2px}
+
+/* rekordbox/Pioneer DJ/AlphaTheta layout catalog: fully offline, separate from NI packs. */
+.rekordbox-preset-library{border-color:#397db3;background:linear-gradient(#15202c,#101820)}
+.rekordbox-preset-library summary{color:#8dcaff;letter-spacing:.02em}
+.rekordbox-preset-library .rbx-mapping-controls{display:grid;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr);gap:0 12px}
+.rekordbox-preset-library .rbx-mapping-controls label:last-child{grid-column:1/-1}
+.rekordbox-preset-library input[type="search"]{width:100%;max-width:520px;display:block;margin-top:6px;padding:9px;background:#1b2631;border:1px solid #526476;color:#f0f4ff;border-radius:5px}
+.rekordbox-preset-library #rbx-pack-model{max-width:none}
+.rekordbox-preset-library #rbx-pack-details{color:#d9e7f6}
+.rekordbox-preset-library #rbx-pack-count{font-size:10px;color:#83baf0}
+.rekordbox-preset-library .rbx-pack-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;max-height:162px;overflow:auto;padding:10px 10px 10px 26px;margin:8px 0;border:1px solid #344d66;border-radius:4px;background:#0d1722;color:#b7cde3;font-size:10px}
+.rekordbox-preset-library .rbx-pack-preview li{overflow-wrap:anywhere}
+.rekordbox-preset-library .rbx-pack-reference{border:1px solid #3e6686;border-radius:4px;margin:14px 0;padding:10px}
+.rekordbox-preset-library .rbx-pack-reference legend{font-size:11px;color:#a3d4fb}
+.rekordbox-preset-library .rbx-pack-reference button{min-height:36px;font-size:11px}
+.rekordbox-preset-library #rbx-pack-progress{border-left:3px solid #5caef8;padding:9px 11px;min-height:36px;color:#dbeeff}
+.rekordbox-preset-library button:focus-visible,.rekordbox-preset-library input:focus-visible,.rekordbox-preset-library select:focus-visible{outline:2px solid #87c9ff;outline-offset:2px}
+.rekordbox-preset-library a{color:#8dccff}
+@media(max-width:650px){
+ .rekordbox-preset-library .rbx-mapping-controls{grid-template-columns:1fr}
+ .rekordbox-preset-library .rbx-mapping-controls label:last-child{grid-column:auto}
+ .rekordbox-preset-library .rbx-pack-preview{grid-template-columns:1fr}
+ .rekordbox-preset-library .traktor-pack-actions button{flex:1 0 130px}
+}
