@@ -9,6 +9,8 @@ import {GlobalFxMatrix,defaultGlobalFxState} from './global-fx-matrix.js';
 import {Sampler} from './sampler.js';
 import {PatternPlayer} from './pattern-player.js';
 import {PreviewDeck} from './preview-deck.js';
+import {RemixGrid} from './remix-grid.js';
+import {MasterMaximizer} from './master-maximizer.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
 function levelValue(value) {
@@ -79,6 +81,8 @@ export class AudioEngine {
       this.sampler=new Sampler(this);
       this.pattern=new PatternPlayer(this);
       this.preview=new PreviewDeck(this);
+      this.maximizer=new MasterMaximizer(this);
+       this.remix=new RemixGrid(this);
       this.setOutputMode(this.outputMode);
   }
   setOutputMode(mode) {
@@ -117,7 +121,7 @@ export class AudioEngine {
   setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
   setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
   setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
-  setMaster(value) { this.masterLevel = levelValue(value); if (this.master) this.master.gain.setTargetAtTime(this.masterLevel, this.ctx.currentTime, 0.015); }
+  setMaster(value) { this.masterLevel = levelValue(value); if(this.maximizer)this.maximizer.apply();else if(this.master)this.master.gain.setTargetAtTime(this.masterLevel,this.ctx.currentTime,.015); }
   // Follow only while both transports remain unchanged. This deliberately
   // rejects unsupported transitions before changing either deck.
   startTempoFollow(index, followerGrid, leaderGrid, leaderIndex=index===0?1:0) {
@@ -218,14 +222,19 @@ export class Deck {
     const c = this.ctx;
     this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 250;
     this.mid = c.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 1000; this.mid.Q.value = 0.7;
+    this.midHigh = c.createBiquadFilter();this.midHigh.type='peaking';this.midHigh.frequency.value=2400;this.midHigh.Q.value=1;this.midHigh.gain.value=0;
     this.high = c.createBiquadFilter(); this.high.type = 'highshelf'; this.high.frequency.value = 4000;
     this.filter = c.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.frequency.value = 20000;
+    this.modeFilter1=c.createBiquadFilter();this.modeFilter1.type='allpass';this.modeFilter1.frequency.value=14000;
+    this.modeFilter2=c.createBiquadFilter();this.modeFilter2.type='allpass';this.modeFilter2.frequency.value=14000;
     this.level = c.createGain(); this.level.gain.value = 0.8;
     this.cueSend = c.createGain(); this.cueSend.gain.value = 0; this.cueEnabled = false;
     this.blend = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 256;
-    this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.filter);
+    this.low.connect(this.mid);this.mid.connect(this.midHigh);this.midHigh.connect(this.high);
+    this.high.connect(this.filter);
     this.fx=new DeckEffects(c);this.traktorFx=new BrowserFxRack(c);this.rekordboxFx=new RekordboxInspiredFx(c);
-    this.filter.connect(this.fx.input);this.fx.output.connect(this.traktorFx.input);
+    this.filter.connect(this.modeFilter1);this.modeFilter1.connect(this.modeFilter2);
+    this.modeFilter2.connect(this.fx.input);this.fx.output.connect(this.traktorFx.input);
     this.traktorFx.output.connect(this.rekordboxFx.input);this.rekordboxFx.output.connect(this.level);
     this.level.connect(this.meter);this.meter.connect(this.blend);this.blend.connect(engine.master);
     this.rekordboxFx.output.connect(this.cueSend); this.cueSend.connect(engine.cueBus);

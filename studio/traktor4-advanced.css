@@ -1,0 +1,49 @@
+/* VECTOR Original Traktor-inspired functions. No NI design assets. */
+.traktor-remix-grid{max-width:1660px;margin:14px auto;padding:16px;background:#121c26;color:#d9ebf9;border:1px solid #334c63;border-radius:4px}
+.traktor-remix-grid>header{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;border-bottom:1px solid #35495c;margin-bottom:10px}
+.traktor-remix-grid>header h2{font-size:15px;letter-spacing:.5px}
+.traktor-remix-grid>header h2 small{color:#80b8ed;font-size:10px}
+.traktor-remix-grid>header p{font-size:10px;color:#abbfd2}
+.remix-global,.remix-editor{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px;background:#0d1620;margin:8px 0}
+.remix-global label,.remix-editor label{display:flex;align-items:center;gap:5px;font-size:10px;color:#b5cde3}
+.remix-global select,.remix-editor select,.remix-editor input,.remix-global button,.remix-editor button{padding:5px 7px;background:#172739;color:#dceeff;border:1px solid #49637d;font-size:10px}
+.remix-editor input[type=number]{max-width:75px}
+#remix-source{max-width:190px}
+.remix-columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.remix-column{padding:8px;background:#0e1720;border:1px solid #374d62;min-width:0}
+.remix-column>header{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.remix-column>header strong{font-size:10px;margin-right:auto}
+.remix-column>header label{display:flex;align-items:center;gap:4px;font-size:9px}
+.remix-volume{width:65px;accent-color:#429de0}
+.remix-column>header button{padding:4px;border:1px solid #53728b;background:#1b2a38;color:#cfe8f7}
+.remix-cells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.remix-cell{display:flex;gap:6px;text-align:left;align-items:center;min-height:32px;padding:6px 5px;min-width:0;border:1px solid #384c62;background:#182432;color:#b4c5d7}
+.remix-cell span{font:10px Consolas,monospace;color:#8db5d9}
+.remix-cell small{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.remix-cell.loaded{background:#1b4261;border-color:#327cb1;color:#e1effd}
+.remix-cell.selected{outline:2px solid #e6ba54;outline-offset:-2px}
+.remix-cell.playing{background:#246849;border-color:#68d6ae}
+#remix-json{display:block;width:100%;margin-top:10px;min-height:42px;background:#0c1620;color:#b8cfe3;border:1px solid #364d65;font:10px Consolas,monospace}
+#remix-status{display:block;font:10px Consolas,monospace;color:#99c9f0;margin:8px 0}
+.flux-transport{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:7px 0;padding:7px;background:#111c2a;border:1px solid #36506a}
+.flux-transport strong{font-size:9px;color:#87b5e0;letter-spacing:.6px}
+.flux-transport label{font-size:9px;color:#a9c5e1}
+.flux-transport button,.flux-transport select{font-size:9px;color:#d5eaff;background:#172a3f;border:1px solid #54718e;padding:5px}
+.flux-transport button.active,.flux-transport .flux-enable[aria-pressed=true]{background:#256d53;border-color:#58cf9a;color:#e6fff3}
+.flux-transport output{width:100%;font:9px Consolas,monospace;color:#91bce4}
+.mixer-model-bar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;background:#121f2b;padding:9px;margin:6px 0;border:1px solid #304962}
+.mixer-model-bar strong{font-size:9px;color:#8fbde5}
+.mixer-model-bar label{display:flex;gap:5px;align-items:center;font-size:10px}
+.mixer-model-bar select{font-size:10px;padding:5px;background:#112034;color:#dceeff;border:1px solid #4b6782}
+#mixer-model-status{width:100%;font:9px Consolas,monospace;color:#a7c4db}
+.mixer-model-strip{display:flex;flex-direction:column;gap:5px;align-items:stretch;font-size:9px;margin:7px 0}
+.mixer-model-strip label{display:flex;flex-direction:column;align-items:center;gap:4px;color:#a8c4df}
+.mixer-model-strip input{width:90%;accent-color:#4b9fe5}
+.vector-maximizer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px;border:1px solid #3a5870;background:#0e1c2a}
+.vector-maximizer strong{width:100%;font-size:9px;color:#9ac3e5}
+.vector-maximizer label{display:flex;align-items:center;gap:5px;font-size:10px}
+.vector-maximizer input[type=range]{width:76px;accent-color:#5dabe9}
+.vector-maximizer select{background:#142333;color:#d2e7fa;font-size:10px;padding:5px;border:1px solid #4b667d}
+.vector-maximizer small,.vector-maximizer output{font:9px Consolas,monospace;color:#9cb7ce}
+@media(max-width:900px){.remix-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.traktor-remix-grid{padding:9px;margin:8px}.remix-columns{grid-template-columns:1fr}.remix-cells{grid-template-columns:repeat(4,minmax(0,1fr))}.remix-cell{flex-direction:column;min-height:44px}.flux-transport{padding:5px}}
