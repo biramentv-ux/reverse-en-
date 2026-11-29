@@ -9,6 +9,7 @@ import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
 import {mountSmartPlaylists} from './smart-playlists-ui.js';
 import {mountRemixGrid} from './remix-grid-ui.js';
+import {mountScratchBanks} from './serato-scratch-banks-ui.js';
 import {mountFluxReverse} from './flux-reverse-ui.js';
 import {mountMixerModels} from './mixer-models-ui.js';
 import {mountMasterMaximizer} from './master-maximizer-ui.js';
@@ -95,7 +96,7 @@ autoSyncButton.onclick=action(async()=>{
 window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
-let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,scratchBanksUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
 let fluxUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
@@ -316,10 +317,10 @@ function refreshMemory(d) {
   renderMemory($(".memory-points",d.root),d.track,engine.decks[decks.indexOf(d)],()=>{d.loops=0;notify("Memory point recalled. Press Play to start.");},async()=>{await persist(d.track);decks.filter(other=>other.track===d.track).forEach(refreshMemory);},fail);
 }
 async function loadTrack(track, index) {
-  if (!track.seed && !track.blob) { notify('Link the matching audio in Library Exchange before loading this track.'); return; }
+  if (!track.seed && !track.blob) { notify('Link the matching audio in Library Exchange before loading this track.'); return false; }
   const d = decks[index];
-  if (d.loading) return;
-  if (engine.decks[index]?.playing) { notify(`Pause deck ${d.id.toUpperCase()} before loading a new track.`); return; }
+  if (d.loading) return false;
+  if (engine.decks[index]?.playing) { notify(`Pause deck ${d.id.toUpperCase()} before loading a new track.`); return false; }
   d.loading = true;
   $$('button,input,select', d.root).forEach(e => e.disabled = true);
   $('.deck-state', d.root).textContent = 'LOADING';
@@ -344,6 +345,7 @@ async function loadTrack(track, index) {
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
     if (!restoringSession) sessionDirty=true;
+    return true;
   } finally {
     d.loading = false;
     $$('button,input,select', d.root).forEach(e => e.disabled = !d.track);
@@ -388,7 +390,7 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();remixUI?.refresh();
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
@@ -808,6 +810,13 @@ smartUI=mountSmartPlaylists({document,getTracks:()=>tracks,onChange:renderLibrar
 remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,
   getDeckTrack:index=>decks[index]?.track||null,decodeTrack,
   ensureAudio:()=>engine.init(),onError:fail});
+scratchBanksUI=mountScratchBanks({document,getTracks:()=>tracks,
+  getDeckTrack:index=>decks[index]?.track||null,getDeck:index=>engine.decks[index],
+  loadTrack,onError:fail});
+engine.onDeckEnded=audioDeck=>{
+  const index=engine.decks.indexOf(audioDeck);
+  if(index>=0)scratchBanksUI?.onDeckEnded(index);
+};
 renderLibrary();restoreSessionButton.disabled=!sessionRecovery.read();requestAnimationFrame(frame);
 
 
