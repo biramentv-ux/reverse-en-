@@ -23,7 +23,7 @@ test('ORBIT Pro is an actual CSS/DOM skin integrated with existing four-deck tra
   const css=await read('orbit-pro.css');
   assert.match(index,/href="orbit-pro\.css"/);
   assert.match(index,/src="orbit-pro\.js"/);
-  assert.match(workspace,/skin:'orbit'/);
+  assert.match(workspace,/skin:'traktor'/,'new profiles use the user reference layout');
   assert.match(workspace,/<option value="orbit">ORBIT Pro/);
   assert.match(skin,/querySelector\('#deck-'\+id\+' \.seek'\)/);
   assert.match(skin,/dispatchEvent\(new win\.Event\('input'/);
