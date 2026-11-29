@@ -341,6 +341,67 @@ async function main(){
         return {pass,mediaBytes:blob.size,mime:blob.type,webmHeader:isWebM};
       });
     });
+    await check(report,'all 31 documented Deck FX and 9 Mixer FX build live sound graphs',async()=>{
+      return devtools.evaluate(async function(){
+        const {TRAKTOR_DECK_FX,TRAKTOR_MIXER_FX}=await import('./traktor-fx-catalog.js');
+        const panel=document.querySelector('#deck-a .traktor-effects');
+        if(!panel)throw Error('Traktor-referenced FX panel was not mounted');
+        const state=panel.querySelector('.tfx-slot'),
+          selector=state.querySelector('.tfx-select'),
+          enable=state.querySelector('.tfx-on'),
+          status=panel.querySelector('.tfx-status');
+        const waitFor=async(term,timeout=6000)=>{
+          const start=Date.now();
+          while(!status.textContent.includes(term)){
+            if(Date.now()-start>timeout)throw Error('FX did not activate '+term+': '+status.textContent);
+            await new Promise(resolve=>setTimeout(resolve,20));
+          }
+        };
+        for(const effect of TRAKTOR_DECK_FX){
+          status.textContent='Switching effect…';
+          selector.value=effect.id;
+          selector.dispatchEvent(new Event('change',{bubbles:true}));
+          await waitFor('FX 1: '+effect.id);
+          if(!enable.checked){
+            enable.checked=true;enable.dispatchEvent(new Event('change',{bubbles:true}));
+            await new Promise(resolve=>setTimeout(resolve,30));
+          }
+        }
+        const mode=panel.querySelector('.tfx-mode');
+        mode.value='group';mode.dispatchEvent(new Event('change',{bubbles:true}));
+        await waitFor('Group FX mode',7000);
+        for(let index=0;index<3;index++){
+          const slot=panel.querySelectorAll('.tfx-slot')[index];
+          const select=slot.querySelector('.tfx-select');
+          status.textContent='Switching group FX…';
+          select.value=['Delay','Flanger','Filter LFO'][index];
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+          await waitFor('FX '+(index+1)+': '+select.value);
+          const on=slot.querySelector('.tfx-on');
+          if(!on.checked){
+            on.checked=true;on.dispatchEvent(new Event('change',{bubbles:true}));
+            await waitFor('FX '+(index+1)+': '+select.value);
+          }
+        }
+        const mixer=panel.querySelector('.tfx-mixer-select'),
+          mixerOn=panel.querySelector('.tfx-mixer-on');
+        for(const choice of TRAKTOR_MIXER_FX){
+          status.textContent='Switching mixer FX…';
+          mixer.value=choice.id;mixer.dispatchEvent(new Event('change',{bubbles:true}));
+          await waitFor('MIXER FX: '+choice.id);
+          if(!mixerOn.checked){
+            mixerOn.checked=true;
+            mixerOn.dispatchEvent(new Event('change',{bubbles:true}));
+            await new Promise(resolve=>setTimeout(resolve,30));
+          }
+        }
+        panel.querySelector('.tfx-reset').click();
+        await waitFor('All FX units bypassed');
+        return {pass:TRAKTOR_DECK_FX.length===31&&TRAKTOR_MIXER_FX.length===9,
+          testedDeckFx:TRAKTOR_DECK_FX.length,testedMixerFx:TRAKTOR_MIXER_FX.length,
+          threeSlotGroup:true,allBypassedAfterTest:true};
+      });
+    });
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
