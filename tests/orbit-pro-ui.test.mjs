@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {clampSeek,formatRemaining} from '../apps/vector-dj/public/orbit-pro.js';
+import {clampSeek,formatRemaining,overviewWindow,isNearTrackEnd} from '../apps/vector-dj/public/orbit-pro.js';
 
 const root=new URL('../apps/vector-dj/public/',import.meta.url);
 const read=name=>readFile(new URL(name,root),'utf8');
@@ -43,4 +43,37 @@ test('ORBIT files are in the strict offline allowlist with an updated worker rev
   const worker=await read('service-worker.js');
   assert.match(worker,/vector-studio-shell-v23/);
   for(const name of ['orbit-pro.js','orbit-pro.css'])assert.ok(worker.includes('"'+name+'"'));
+});
+
+
+test('Waveform zoom crops around real playback, clamps near edges and preserves seek mapping',()=>{
+  assert.deepEqual(overviewWindow(0,100,4),{start:0,span:.25,marker:0});
+  assert.deepEqual(overviewWindow(50,100,4),{start:.375,span:.25,marker:.5});
+  assert.deepEqual(overviewWindow(100,100,4),{start:.75,span:.25,marker:1});
+  assert.deepEqual(overviewWindow(12,0,8),{start:0,span:1,marker:0});
+  assert.deepEqual(overviewWindow(50,100,5),{start:0,span:1,marker:.5});
+  const range=overviewWindow(60,120,2);
+  assert.equal((range.start+.5*range.span)*120,60);
+});
+test('Track-end warning is limited to real active tracks and explicitly selected 0-120 seconds',()=>{
+  assert.equal(isNearTrackEnd(105,120,15,true),true);
+  assert.equal(isNearTrackEnd(104.9,120,15,true),false);
+  assert.equal(isNearTrackEnd(119,120,0,true),false);
+  assert.equal(isNearTrackEnd(119,120,30,false),false);
+  assert.equal(isNearTrackEnd(123,120,30,true),false);
+  assert.equal(isNearTrackEnd(110,120,121,true),false);
+  assert.equal(isNearTrackEnd(50,NaN,60,true),false);
+});
+test('Officially documented mode controls ship inside original ORBIT UI without changing audio nodes',async()=>{
+  const [skin,html]=await Promise.all([read('orbit-pro.js'),read('index.html')]);
+  for(const key of ['orbit-wave-colors','orbit-zoom-in','orbit-zoom-out','orbit-zoom-reset','orbit-track-end'])
+    assert.ok(skin.includes(key),key);
+  for(const name of ['ultraviolet','infrared','xray','spectrum'])
+    assert.ok(skin.includes(name),name);
+  for(const i of [0,1,2,3]){
+    assert.ok(html.includes('data-stem-filter="'+i+'"'));
+    assert.ok(html.includes('data-stem-filter-toggle="'+i+'"'));
+    assert.ok(html.includes('data-stem-send="'+i+'"'));
+    assert.ok(html.includes('data-stem-send-toggle="'+i+'"'));
+  }
 });
