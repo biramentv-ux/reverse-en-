@@ -27,7 +27,7 @@ test('ORBIT Pro is an actual CSS/DOM skin integrated with existing four-deck tra
   assert.match(workspace,/<option value="orbit">ORBIT Pro/);
   assert.match(skin,/querySelector\('#deck-'\+id\+' \.seek'\)/);
   assert.match(skin,/dispatchEvent\(new win\.Event\('input'/);
-  assert.match(skin,/drawImage\(source,0,0,width,height\)/);
+  assert.match(skin,/drawImage\(source,sx,0,sw,source\.height,0,0,width,height\)/);
   for(const letter of ['a','b','c','d'])
     assert.match(index,new RegExp('id="deck-'+letter+'"'));
   assert.match(css,/body\[data-dj-skin="orbit"\]/);
