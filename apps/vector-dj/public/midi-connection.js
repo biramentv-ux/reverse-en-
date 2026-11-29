@@ -1,7 +1,7 @@
 export class MidiConnection{
-  constructor({requestAccess,onMessage=()=>{},onChange=()=>{},onReset=()=>{},onError=()=>{}}={}){
+  constructor({requestAccess,onMessage=()=>{},onChange=()=>{},onReset=()=>{},onError=()=>{},chooseInput=()=>null}={}){
     this.requestAccess=requestAccess||((options)=>{if(!globalThis.navigator?.requestMIDIAccess)throw new Error('Web MIDI is not available in this browser. Try current Chrome.');return navigator.requestMIDIAccess(options);});
-    this.onMessage=onMessage;this.onChange=onChange;this.onReset=onReset;this.onError=onError;this.access=null;this.port=null;this.pending=false;this.selecting=false;this.epoch=0;this.selectionEpoch=0;this.selectedId='';
+    this.onMessage=onMessage;this.onChange=onChange;this.onReset=onReset;this.onError=onError;this.chooseInput=chooseInput;this.access=null;this.port=null;this.pending=false;this.selecting=false;this.epoch=0;this.selectionEpoch=0;this.selectedId='';
   }
   inputs(){return this.access?[...this.access.inputs.values()].filter(p=>p.state==='connected').map(p=>({id:p.id,name:[p.manufacturer,p.name].filter(Boolean).join(' · ')||p.id})):[];}
   snapshot(){return {pending:this.pending,selecting:this.selecting,connected:!!this.access,selectedId:this.port?.id||'',inputs:this.inputs()};}
@@ -15,9 +15,19 @@ export class MidiConnection{
         if(access!==this.access)return;
         if(this.port?.state==='disconnected'){const id=this.port.id;this.port.onmidimessage=null;this.port=null;this.selectionEpoch++;this.onReset(id);}
         this.change();
-        if(event.port?.id===this.selectedId&&event.port.state==='connected'&&!this.port&&!this.selecting)this.select(this.selectedId).catch(this.onError);
+        if(!this.port&&!this.selecting){
+          const candidates=this.inputs();
+          const preferred=this.chooseInput(candidates,this.selectedId);
+          const chosen=candidates.find(input=>input.id===preferred)?.id||
+            (candidates.length===1?candidates[0].id:null);
+          if(chosen)this.select(chosen).catch(this.onError);
+        }
       };
-      this.change();const available=this.inputs();if(available.length===1)await this.select(available[0].id);
+      this.change();const available=this.inputs();
+      const preferred=this.chooseInput(available,this.selectedId);
+      const chosen=available.find(input=>input.id===preferred)?.id||
+        (available.length===1?available[0].id:null);
+      if(chosen)await this.select(chosen);
     }catch(error){if(epoch!==this.epoch)return;this.pending=false;this.change();throw error;}
   }
   async select(id){
