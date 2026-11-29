@@ -52,7 +52,7 @@ export const TRAKTOR_MIXER_FX=Object.freeze([
 ]);
 export const DECK_FX_BY_NAME=new Map(TRAKTOR_DECK_FX.map(item=>[item.id,item]));
 export const MIXER_FX_BY_NAME=new Map(TRAKTOR_MIXER_FX.map(item=>[item.id,item]));
-export const availableDeckFx=()=>TRAKTOR_DECK_FX.filter(effect=>effect.status!=='buffer-worklet-approximation');
+export const availableDeckFx=()=>TRAKTOR_DECK_FX;
 export const catalogStats=()=>({
  deckFx:TRAKTOR_DECK_FX.length,mixerFx:TRAKTOR_MIXER_FX.length,
  enabledDeckFx:availableDeckFx().length,workletFx:TRAKTOR_DECK_FX.filter(x=>x.kind==='buffer').length

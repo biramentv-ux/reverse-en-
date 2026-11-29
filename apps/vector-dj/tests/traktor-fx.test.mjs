@@ -38,6 +38,18 @@ test('Official effect reference contains 31 deck names, 9 mixer choices, no dupl
 });
 test('Every selectable deck FX builds a distinct Web Audio processing path and can be bypassed',()=>{
   const context=ctxFixture(),fx=new BrowserFxProcessor(context);
+  const previous=globalThis.AudioWorkletNode;
+  context.audioWorklet={};
+  globalThis.AudioWorkletNode=class {
+    constructor(_context,name,opts){
+      assert.equal(name,'vector-traktor-buffer');
+      assert.ok(opts.processorOptions.mode);
+      this.connections=[];this.port={messages:[],postMessage:message=>this.port.messages.push(message)};
+    }
+    connect(target){this.connections.push(target);}
+    disconnect(){this.connections=[];}
+  };
+  try{
   for(const effect of availableDeckFx()){
     fx.select(effect.id);fx.setParameters([.23,.67,.91]);
     fx.setAmount(.65);fx.setEnabled(true);fx.setTempo(128);
@@ -47,10 +59,11 @@ test('Every selectable deck FX builds a distinct Web Audio processing path and c
     fx.setEnabled(false);
     assert.equal(fx.wet.gain.value,0,effect.id);
   }
-  fx.select('Beatmasher 2'); // The context has no AudioWorklet.
+  fx.select('Beatmasher 2');
   assert.equal(fx.name,'Beatmasher 2');
   assert.throws(()=>fx.select('unknown name'),/Unknown effect/);
   fx.dispose();
+  }finally{globalThis.AudioWorkletNode=previous;}
 });
 test('Group FX chains three independent slots, mixers support all nine available choices',()=>{
   const context=ctxFixture(),fx=new BrowserFxRack(context);
