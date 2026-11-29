@@ -73,7 +73,7 @@ export function mountRekordboxLocalModes({document:doc=document,getTracks,getPla
   };
   function refreshExport(){
     const selector=$('rbx-export-playlist'),id=selector.value;
-    selector.replaceChildren(new Option('Entire collection',''));
+    const all=doc.createElement('option');all.value='';all.textContent='Entire collection';selector.replaceChildren(all);
     for(const p of getPlaylists().slice(0,100)){
       if(!p?.id||!Array.isArray(p.trackIds))continue;
       const o=doc.createElement('option');o.value=String(p.id);o.textContent=p.name||p.id;selector.append(o);
