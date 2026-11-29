@@ -11,4 +11,26 @@ function approvedAudioPermissionCheck(permission,details,allowed){
     (details?.mediaType===undefined||details.mediaType==='audio'||
      details.mediaType==='unknown');
 }
-module.exports={audioOnlyMediaRequest,approvedAudioPermissionCheck};
+
+// Only known DJ hardware USB vendors can appear in Electron's explicit HID
+// chooser. This is an allowlist, NOT a factory mapping or any device grant.
+const DJ_HID_VENDOR_IDS=Object.freeze([0x17cc,0x2b73,0x08e4]);
+function eligibleDjHidDevices(devices){
+  if(!Array.isArray(devices))return [];
+  const ids=new Set(),selected=[];
+  for(const device of devices){
+    if(!device||!DJ_HID_VENDOR_IDS.includes(device.vendorId)||
+       !Number.isInteger(device.productId)||device.productId<0||
+       device.productId>65535||typeof device.deviceId!=='string'||
+       device.deviceId.length<1||device.deviceId.length>256||
+       ids.has(device.deviceId))continue;
+    ids.add(device.deviceId);
+    selected.push({deviceId:device.deviceId,
+      vendorId:device.vendorId,productId:device.productId,
+      name:String(device.name||'DJ HID device').slice(0,100)});
+    if(selected.length>=8)break; // bounded native chooser
+  }
+  return selected;
+}
+module.exports={audioOnlyMediaRequest,approvedAudioPermissionCheck,
+  DJ_HID_VENDOR_IDS,eligibleDjHidDevices};
