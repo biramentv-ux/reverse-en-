@@ -1,4 +1,4 @@
-const {app,BrowserWindow,Menu,dialog}=require('electron');
+const {app,BrowserWindow,Menu,dialog,ipcMain}=require('electron');
 const path=require('node:path'),fs=require('node:fs');
 const {createLocalServer}=require('./static-server.cjs');
 const {NativeAudioSession}=require('./native-audio.cjs');
@@ -13,8 +13,27 @@ const nativeAudio=new NativeAudioSession({packaged:app.isPackaged,resourcesPath:
 const report={version:app.getVersion(),pid:process.pid,origin:ORIGIN,packaged:app.isPackaged,events:[]};
 function note(event,data={}){report.events.push({event,at:new Date().toISOString(),...data});if(reportPath)try{fs.writeFileSync(reportPath,JSON.stringify(report,null,2));}catch{}}
 
+// Only the top-level authenticated local browser window can send fixed native
+// deck commands. Neither web content nor external origins receive executable
+// path access, file access or arbitrary subprocess control.
+function trustedNativeEvent(event){
+  if(!window||window.isDestroyed()||event.sender!==window.webContents)return false;
+  try{return new URL(event.sender.getURL()).origin===ORIGIN;}catch{return false;}
+}
+ipcMain.handle('vector:native:state',event=>{
+  if(!trustedNativeEvent(event))throw Error('Native status is only available to the local desktop.');
+  return nativeAudio.snapshot();
+});
+ipcMain.handle('vector:native:control',(event,command)=>{
+  if(!trustedNativeEvent(event))throw Error('Native controls are only available to the local desktop.');
+  return nativeAudio.control(command);
+});
+function reportNativeState(){
+  if(window&&!window.isDestroyed()&&!window.webContents.isDestroyed())
+    window.webContents.send('vector:native:state-change',nativeAudio.snapshot());
+}
 function stopNativeAudio(){
-  if(nativeAudio.stop())note('native-playback-stop-requested');
+  if(nativeAudio.stop()){note('native-playback-stop-requested');reportNativeState();}
 }
 async function playNativeWavs(){
   if(!window||window.isDestroyed())return;
@@ -56,6 +75,7 @@ async function playNativeWavs(){
         fifoUnderruns:report?.native_input_fifo_underruns??null});
       if(!window||window.isDestroyed())return;
       window.webContents.setAudioMuted(false);
+      reportNativeState();
       if(code!==0)dialog.showMessageBox(window,{
         type:'warning',title:'Native playback ended',
         message,detail:'The selected format may be unsupported or the WASAPI device may not be available.',
@@ -63,8 +83,10 @@ async function playNativeWavs(){
       }).catch(()=>{});
     });
     note('native-audio-start',{deckCount:status.deckCount,mode:status.mode});
+    reportNativeState();
   }catch(error){
     contents.setAudioMuted(false);
+    reportNativeState();
     note('native-start-failed',{message:error.message});
     dialog.showErrorBox('Native playback could not start',error.message);
   }
@@ -79,7 +101,7 @@ else{
     server=createLocalServer(path.join(__dirname,'..','public'));
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(PORT,'127.0.0.1',resolve);});
     note('server-listening');
-    window=new BrowserWindow({width:1440,height:1000,minWidth:980,minHeight:700,title:'VECTOR DJ Studio',backgroundColor:'#101216',show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,spellcheck:false}});
+    window=new BrowserWindow({width:1440,height:1000,minWidth:980,minHeight:700,title:'VECTOR DJ Studio',backgroundColor:'#101216',show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,spellcheck:false,preload:path.join(__dirname,'native-preload.cjs')}});
     const contents=window.webContents,session=contents.session;
     contents.on('page-title-updated',event=>event.preventDefault());
     contents.on('did-start-navigation',()=>stopNativeAudio());
