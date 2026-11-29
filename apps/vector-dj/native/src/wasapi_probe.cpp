@@ -6,6 +6,7 @@
 #include <vector_audio/realtime_mixer.hpp>
 #include <vector_audio/wav_stereo_reader.hpp>
 #include <vector_audio/native_transport_commands.hpp>
+#include <vector_audio/scratch_reader.hpp>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -79,6 +80,7 @@ public:
     mixer_.set_crossfader(0.0f);
     for(std::size_t i=0;i<files.size();++i)if(!files[i].empty()){
       readers_[i]=std::make_unique<StereoWavReader>(files[i],rate_);
+      scratch_[i]=std::make_unique<DiskScratchReader>(*readers_[i]);
       mixer_.set_enabled(i,true);
       loaded_flags_[i]=true;
       desired_playing_[i]=true;
@@ -123,10 +125,11 @@ public:
     const auto frame=ms*rate_/1000;
     if(frame>=readers_[d]->total_frames())return false;
     if(loop_end_[d]&&(frame<loop_start_[d]||frame>=loop_end_[d]))loop_end_[d]=0;
+    scratch_active_[d]=false;
     return schedule_seek(d,frame);
   }
   bool loop_ms(std::size_t d,std::uint64_t start_ms,std::uint64_t end_ms) override{
-    if(!readers_[d])return false;
+    if(!readers_[d]||scratch_active_[d])return false;
     if(start_ms==0&&end_ms==0){loop_end_[d]=0;return true;}
     const auto start=start_ms*rate_/1000;
     const auto end=end_ms*rate_/1000;
@@ -135,7 +138,7 @@ public:
     return schedule_seek(d,start);
   }
   bool jog_ms(std::size_t d,std::int64_t delta_ms) override{
-    if(!readers_[d]||delta_ms==0||delta_ms<-500||delta_ms>500)return false;
+    if(!readers_[d]||scratch_active_[d]||delta_ms==0||delta_ms<-500||delta_ms>500)return false;
     const auto buffered=static_cast<std::uint64_t>(mixer_.buffered(d));
     const auto cursor=pending_[d].active?pending_[d].frame:
       readers_[d]->frames_read()>buffered?readers_[d]->frames_read()-buffered:0;
@@ -145,6 +148,22 @@ public:
       static_cast<std::int64_t>(cursor)+shift,static_cast<std::int64_t>(0),limit));
     if(loop_end_[d]&&(target<loop_start_[d]||target>=loop_end_[d]))loop_end_[d]=0;
     return schedule_seek(d,target);
+  }
+  bool scratch_rate(std::size_t d,double speed,bool active) override{
+    if(!readers_[d]||!std::isfinite(speed)||speed<-4.0||speed>4.0)return false;
+    if(!active&&!scratch_active_[d])return true;
+    const auto buffered=static_cast<double>(mixer_.buffered(d));
+    const auto current=scratch_active_[d]?
+      scratch_[d]->frame_position()-buffered*scratch_[d]->speed():
+      static_cast<double>(readers_[d]->frames_read())-buffered;
+    const auto frame=static_cast<std::uint64_t>(std::clamp(
+      current,0.0,static_cast<double>(readers_[d]->total_frames()-1)));
+    if(active){
+      scratch_active_[d]=true;
+      scratch_[d]->set(static_cast<double>(frame),speed);
+      loop_end_[d]=0;
+    }else scratch_active_[d]=false;
+    return schedule_seek(d,frame);
   }
   [[nodiscard]] std::uint64_t clipped_frames()const noexcept{return mixer_.clipped_frames();}
   [[nodiscard]] const std::atomic<bool>* running_flag()const noexcept{return &running_;}
@@ -195,11 +214,21 @@ private:
       if(!readers_[d])continue;
       if(pending_[d].active){
         if(!mixer_.flush_complete(d,pending_[d].token))continue;
-        readers_[d]->seek_frame(pending_[d].frame);
+        if(scratch_active_[d])
+          scratch_[d]->set(static_cast<double>(pending_[d].frame),scratch_[d]->speed());
+        else readers_[d]->seek_frame(pending_[d].frame);
         eof_[d]=false;pending_[d].active=false;
         mixer_.set_enabled(d,desired_playing_[d]);
       }
       if(eof_[d]||mixer_.buffered(d)>RealtimeMixer::fifo_frames-256)continue;
+      if(scratch_active_[d]){
+        std::array<StereoFrame,256> samples{};
+        const auto count=scratch_[d]->read(samples.data(),samples.size());
+        if(count&&mixer_.enqueue(d,samples.data(),count)!=count)
+          throw std::runtime_error("Scratch audio FIFO overrun");
+        if(count<samples.size())eof_[d]=true;
+        continue;
+      }
       if(loop_end_[d]&&readers_[d]->frames_read()>=loop_end_[d])
         readers_[d]->seek_frame(loop_start_[d]);
       std::uint64_t remaining=readers_[d]->total_frames()-readers_[d]->frames_read();
@@ -217,6 +246,8 @@ private:
   RealtimeMixer mixer_;
   std::uint32_t rate_;
   std::array<std::unique_ptr<StereoWavReader>,4> readers_{};
+  std::array<std::unique_ptr<DiskScratchReader>,4> scratch_{};
+  std::array<bool,4> scratch_active_{};
   std::array<bool,4> eof_{};
   std::array<bool,4> loaded_flags_{};
   std::array<bool,4> desired_playing_{};
@@ -268,6 +299,7 @@ int wmain(int argc,wchar_t** argv){
           <<"--shared | --exclusive  --seconds=1..3600  --rate=48000  --buffer=256\n"
           <<"--deck-a=full.wav [--deck-b=full.wav --deck-c=full.wav --deck-d=full.wav]\n"
           <<"Electron stdin: SEEK A 10000 | LOOP A 1000 5000 | LOOP A OFF | JOG A -50\n"
+          <<"SCRATCH A -1.00 | SCRATCH A 0.50 | SCRATCH A OFF (non-RT varispeed)\n"
           <<"Requires 2-channel PCM16/float32 WAV matching output rate. No resampling.\n"
           <<"Without any WAV decks, plays an opt-in quiet synthetic 440Hz tone.\n"
           <<"Reports CPU processing, not physical round-trip or driver-certified xruns.\n";
