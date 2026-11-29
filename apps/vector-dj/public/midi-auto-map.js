@@ -44,6 +44,7 @@ export class MidiAutoMapper{
     if(!router)throw Error('MIDI auto mapping requires a router.');
     this.router=router;this.storage=storage;this.onStatus=onStatus;
     this.bank=new Map();this.active=null;this.suspended=false;this.lastStatus=null;
+    this.legacyMappings=this.router.mappings.map(mapping=>({...mapping}));
     this.readProfiles();this.migrateLegacyMappings();
   }
   readProfiles(){
@@ -113,12 +114,14 @@ export class MidiAutoMapper{
     const duplicate=inputs.filter(row=>midiFingerprint(row)===key).length>1;
     this.active={id:input.id,key,name:input.name,ambiguous:duplicate};
     const detected=detectMidiController(input),stored=this.bank.get(key);
+    const legacy=this.legacyMappings.filter(mapping=>mapping.deviceId===input.id);
     let restored=false,error=null;
     this.suspended=true;
     try{
-      if(!duplicate&&stored){
+      if(!duplicate&&(stored||legacy.length)){
+        // A stable per-device profile wins; retain exact-port legacy backups.
         // All stored rows are revalidated by MidiRouter; never trust localStorage.
-        this.router.setMappings(cloneMappings(stored.mappings,input));
+        this.router.setMappings(cloneMappings(stored?.mappings||legacy,input));
         restored=true;
       }else{
         // No factory Note/CC can be inferred from a USB device name.
@@ -128,6 +131,7 @@ export class MidiAutoMapper{
       error=e;
       this.router.setMappings([]);
     }finally{this.suspended=false;}
+    if(restored&&!stored&&legacy.length)this.remember();
     const status={input,detected,restored,
       count:restored?this.router.mappings.length:0,ambiguous:duplicate,error};
     this.lastStatus=status;this.onStatus(status);
