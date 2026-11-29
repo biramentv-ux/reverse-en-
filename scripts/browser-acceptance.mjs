@@ -238,6 +238,29 @@ async function main(){
           videoMuted:va?.muted&&vb?.muted,lighting,failClosed};
       });
     });
+    await check(report,'Bulgarian language pack translates dynamic controls and restores English without touching user tracks',async()=>{
+      return devtools.evaluate(async function(){
+        const pack=window.orbitLanguagePack,select=document.querySelector('#ui-language');
+        const title=document.querySelector('#record-label'),search=document.querySelector('#search');
+        if(!pack||!select||!title)return {pass:false,reason:'First-party locale runtime missing'};
+        const originalTracks=[...document.querySelectorAll('#tracks tr')].map(x=>x.textContent);
+        select.value='bg';select.dispatchEvent(new Event('change',{bubbles:true}));
+        const bg=title.textContent==='Запиши микс'&&document.documentElement.lang==='bg'&&
+          search?.getAttribute('placeholder')==='Търси в колекцията…'&&
+          localStorage.getItem('orbit.ui.language.v1')==='bg';
+        const panel=document.querySelector('#rbx-local-modes');
+        panel.open=true;panel.dispatchEvent(new Event('toggle'));
+        await new Promise(r=>setTimeout(r,70));
+        const dynamic=document.querySelector('#rbx-edit-render')?.textContent==='ГЕНЕРИРАЙ WAV';
+        const untouched=JSON.stringify(originalTracks)===
+          JSON.stringify([...document.querySelectorAll('#tracks tr')].map(x=>x.textContent));
+        panel.open=false;panel.dispatchEvent(new Event('toggle'));
+        select.value='en';select.dispatchEvent(new Event('change',{bubbles:true}));
+        const english=title.textContent==='Record mix'&&document.documentElement.lang==='en'&&
+          document.querySelector('#rbx-edit-render')?.textContent==='RENDER WAV';
+        return {pass:bg&&dynamic&&untouched&&english,bg,dynamic,untouched,english};
+      });
+    });
     await check(report,'real Web Audio render and IndexedDB open',async()=>{
       return devtools.evaluate(async function(){
         const ctx=new OfflineAudioContext(1,4410,44100),osc=ctx.createOscillator();
