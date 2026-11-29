@@ -257,6 +257,76 @@ async function main(){
       });
     });
 
+    await check(report,'rekordbox-inspired Beat FX, Color FX, Pad FX and cue/metadata controls are live',async()=>{
+      return devtools.evaluate(async function(){
+        const deck=document.querySelector('#deck-a');
+        const beat=deck.querySelector('.rbx-beat-enable');
+        const color=deck.querySelector('.rbx-color-position');
+        const pads=deck.querySelectorAll('.rbx-pad');
+        if(!beat||!color||pads.length!==16||!deck.querySelector('.rbx-cue-preview'))
+          return {pass:false,reason:'Missing rekordbox performance controls'};
+        const event=(node,name)=>node.dispatchEvent(new Event(name,{bubbles:true}));
+        beat.checked=true;event(beat,'change');
+        const started=Date.now();
+        while(!deck.querySelector('.rbx-status').textContent.includes('enabled')){
+          if(Date.now()-started>9000)throw Error('Beat FX did not enable: '+deck.querySelector('.rbx-status').textContent);
+          await new Promise(r=>setTimeout(r,80));
+        }
+        color.value='-0.7';event(color,'input');
+        deck.querySelector('.rbx-cue-mode').value='manual';event(deck.querySelector('.rbx-cue-mode'),'change');
+        deck.querySelector('.rbx-cue-preview').click();
+        if(deck.querySelector('.rbx-cue-apply').disabled)throw Error('No cue suggestions on real loaded audio');
+        deck.querySelector('.rbx-cue-apply').click();
+        const deadline=Date.now()+10000;
+        while(!deck.querySelector('.rbx-cue-status').textContent.includes('Saved ')){
+          if(Date.now()>deadline)throw Error('Cue suggestions did not save: '+deck.querySelector('.rbx-cue-status').textContent);
+          await new Promise(r=>setTimeout(r,90));
+        }
+        const cues=deck.querySelectorAll('.pad.saved').length;
+        if(cues<1)throw Error('No Hot Cue pads updated');
+        const metadata=document.querySelector('#rbx-metadata-editor');
+        const genre=metadata?.querySelector('.rbx-meta-genre');
+        const save=metadata?.querySelector('.rbx-meta-save');
+        if(!genre||!save)throw Error('Metadata editor unavailable');
+        genre.value='Techno';save.click();
+        const deadline2=Date.now()+10000;
+        while(!metadata.querySelector('.rbx-meta-status').textContent.includes('Saved tags')){
+          if(Date.now()>deadline2)throw Error('Metadata did not persist: '+metadata.querySelector('.rbx-meta-status').textContent);
+          await new Promise(r=>setTimeout(r,100));
+        }
+        const storedGenre=[...document.querySelectorAll('#tracks tr')].some(row=>
+          row.querySelector('.track-genre')?.textContent==='Techno');
+        return {pass:cues>=1&&storedGenre,fxEnabled:true,cues,metadataGenre:storedGenre,
+          padCount:pads.length,beatFxUnits:deck.querySelector('.rbx-beat-unit')?.options.length};
+      });
+    });
+    await check(report,'offline Web Audio shows measurable rekordbox-inspired effect processing',async()=>{
+      return devtools.evaluate(async function(){
+        const {RekordboxInspiredFx}=await import('./rekordbox-fx.js');
+        async function render(process){
+          const rate=48000,ctx=new OfflineAudioContext(1,rate*2,rate);
+          const input=ctx.createOscillator();input.frequency.value=2400;
+          const fx=new RekordboxInspiredFx(ctx);
+          fx.setTempo(120);
+          if(process){
+            fx.setBeat({name:'ECHO',beats:.5,wet:.7,enabled:true});
+            fx.setColor('FILTER',-.72);
+          }
+          input.connect(fx.input);fx.output.connect(ctx.destination);input.start(0);input.stop(1.7);
+          const audio=await ctx.startRendering();return audio.getChannelData(0);
+        }
+        const dry=await render(false),wet=await render(true);
+        let a=0,b=0,d=0;for(let i=0;i<dry.length;i++){
+          a+=dry[i]*dry[i];b+=wet[i]*wet[i];
+          const delta=dry[i]-wet[i];d+=delta*delta;
+        }
+        const baseline=Math.sqrt(a/dry.length),processed=Math.sqrt(b/wet.length);
+        const rmsDifference=Math.sqrt(d/dry.length);
+        return {pass:baseline>.05&&rmsDifference>.03&&processed>.005,
+          baselineRms:baseline,processedRms:processed,rmsDifference};
+      });
+    });
+
     await check(report,'import a real PCM WAV into IndexedDB from the browser',async()=>{
       return devtools.evaluate(async function(){
         const sampleRate=44100,frames=sampleRate*6,bytes=new ArrayBuffer(44+frames*4);
