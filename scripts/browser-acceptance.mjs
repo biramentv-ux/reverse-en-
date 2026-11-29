@@ -257,6 +257,58 @@ async function main(){
       });
     });
 
+    await check(report,'real Traktor-inspired Pattern Player UI exposes 4 editable 16-step units',async()=>{
+      return devtools.evaluate(async function(){
+        const root=document.querySelector('#traktor-pattern-player');
+        const units=[...root?.querySelectorAll('.pattern-unit')||[]];
+        if(units.length!==4||root.querySelectorAll('.pattern-step').length!==64)
+          return {pass:false,reason:'Pattern Player units or step buttons missing'};
+        const unit=units[0],step=unit.querySelector('.pattern-step');
+        const before=step.getAttribute('aria-pressed');
+        step.click();
+        if(step.getAttribute('aria-pressed')===before)throw Error('Step editor did not toggle');
+        step.click();
+        const beatSource=root.querySelector('#pattern-tempo-source');
+        beatSource.value='manual';beatSource.dispatchEvent(new Event('change',{bubbles:true}));
+        root.querySelector('#pattern-bpm').value='124';
+        root.querySelector('#pattern-bpm').dispatchEvent(new Event('change',{bubbles:true}));
+        const start=unit.querySelector('.pattern-play');
+        start.click();
+        let ended=Date.now()+10000;
+        while(start.getAttribute('aria-pressed')!=='true'){
+          if(Date.now()>ended)throw Error('Pattern unit did not start: '+root.querySelector('#pattern-status').textContent);
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        root.querySelector('#pattern-stop-all').click();
+        if(start.getAttribute('aria-pressed')!=='false')
+          throw Error('STOP ALL failed to stop sequencer');
+        const saved=JSON.parse(localStorage.getItem('vector-pattern-player-v1')||'null');
+        return {pass:!!saved&&saved.units.length===4&&saved.bpm===124,
+          units:units.length,stepButtons:64,format:saved?.version,stopped:true};
+      });
+    });
+    await check(report,'OfflineAudioContext renders original Pattern Player drums through assigned channel',async()=>{
+      return devtools.evaluate(async function(){
+        const {PatternPlayer}=await import('./pattern-player.js');
+        async function render(assigned){
+          const rate=48000,ctx=new OfflineAudioContext(1,rate,rate);
+          const decks=Array.from({length:4},()=>({level:ctx.createGain(),cueSend:ctx.createGain()}));
+          // Listen only to channel A. A unit routed elsewhere must be silent.
+          decks[0].level.connect(ctx.destination);
+          const player=new PatternPlayer({ctx,decks},{lookahead:.45});
+          player.configure(0,{deck:assigned,volume:.75});
+          player.start(0,{bpm:240,phaseTime:0});
+          const hits=player.tick();
+          const buffer=await ctx.startRendering(),samples=buffer.getChannelData(0);
+          let sum=0;for(let i=0;i<samples.length;i++)sum+=samples[i]*samples[i];
+          return {rms:Math.sqrt(sum/samples.length),hits};
+        }
+        const sound=await render(0),isolated=await render(1);
+        return {pass:sound.hits>=1&&sound.rms>.007&&isolated.rms<.000001,
+          assignedDeckRms:sound.rms,otherDeckRms:isolated.rms,scheduledHits:sound.hits};
+      });
+    });
+
     await check(report,'rekordbox-inspired Beat FX, Color FX, Pad FX and cue/metadata controls are live',async()=>{
       return devtools.evaluate(async function(){
         const deck=document.querySelector('#deck-a');
