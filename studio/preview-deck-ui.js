@@ -67,6 +67,8 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
     }
     if(tracks.some(x=>x.id===value))select.value=value;
     selectedId=select.value;
+    if(tracks.length&&!tracks.some(track=>track.seed||track.blob))
+      status('Link the original audio file before previewing XML-only tracks.');
     render();
   }
   $('#preview-track').onchange=()=>{
