@@ -93,7 +93,7 @@ test('Studio Pro production assets are wired, accessible and covered by exact of
     assert.ok(shell.files.includes(file),file+' missing from offline allowlist');
     assert.ok(worker.includes('"'+file+'"'),file+' missing from service worker');
   }
-  assert.match(worker,/vector-studio-shell-v30/);
+  assert.match(worker,/vector-studio-shell-v31/);
   assert.match(html,/href="studio-pro\.css"/);
   assert.match(html,/src="studio-pro-design\.js"/);
   assert.ok(html.indexOf('orbit-pro.css')<html.indexOf('studio-pro.css'),'Design loaded after base orbit style');
