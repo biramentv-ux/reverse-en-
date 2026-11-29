@@ -155,15 +155,18 @@ export class NativeInstrumentsHidProbe {
     if(epoch!==this.epoch){await device.close();return null;}
     this.records=[];this.device=device;
     this.listener=event=>{
-      if(this.device!==device||this.records.length>=128)return;
+      if(this.device!==device)return;
       const data=event.data;
       if(!data||typeof data.byteLength!=='number')return;
       const count=Math.min(data.byteLength,64);
       const bytes=[];
       for(let i=0;i<count;i++)bytes.push(data.getUint8(i));
+      if(!Number.isInteger(event.reportId)||event.reportId<0||event.reportId>255)return;
       const record=Object.freeze({reportId:event.reportId,bytes,
         truncated:data.byteLength>64});
-      this.records.push(record);
+      // Diagnostic storage is bounded, but HID control input must keep
+      // working after 128 reports. Never cut off live input with capture cap.
+      if(this.records.length<128)this.records.push(record);
       this.onRecord(record,this.records.length);
     };
     device.addEventListener('inputreport',this.listener);
@@ -329,5 +332,179 @@ export class HidButtonBridge {
       this.targets.get(this.routes[index]?.target)?.release?.('hid:'+index);
     }
     this.armed=false;this.routes=[];this.values.clear();this.device=null;
+  }
+}
+
+// Operator-calibrated Native Instruments HID INPUT bridge for native-mode
+// controllers (including models without ordinary MIDI mode). No built-in
+// factory report offsets, NHL handshakes, HID writes or privileged drivers.
+// This must be armed by the operator for the exact selected NI VID:PID.
+export const NI_NATIVE_HID_FORMAT='vector-ni-native-hid-controls-v1';
+const NI_HID_BUTTON_TARGET=
+  /^deck\.[abcd]\.(?:play|cue|sync|pfl|key|loop(?:Off|In|Out|1|2|4|8|16|32|64)|cue(?:[1-9]|1[0-6])|fx[123]\.toggle|fxMixer\.toggle|jump(?:Back|Forward)(?:4|16))$/;
+const safeHidBit=row=>row&&Number.isInteger(row.reportId)&&row.reportId>=0&&row.reportId<=255&&
+  Number.isInteger(row.byteOffset)&&row.byteOffset>=0&&row.byteOffset<64&&
+  [1,2,4,8,16,32,64,128].includes(row.mask)&&typeof row.activeHigh==='boolean';
+const hidBitKey=row=>[row.reportId,row.byteOffset,row.mask].join(':');
+const clamp01=v=>Math.max(0,Math.min(1,v));
+const hidError=()=>Error('NI native HID profile must use measured inputs from this exact NI VID:PID.');
+
+export function parseNiNativeHidProfile(text,device,targets){
+  if(typeof text!=='string'||!text.length||text.length>18000)throw Error('Invalid NI HID profile length');
+  let value;try{value=JSON.parse(text);}catch{throw Error('NI HID profile is not JSON');}
+  if(value?.format!==NI_NATIVE_HID_FORMAT||value.version!==1||
+      device?.vendorId!==NI_VENDOR_ID||value.vendorId!==NI_VENDOR_ID||
+      !Number.isInteger(device.productId)||device.productId<0||device.productId>65535||
+      value.productId!==device.productId||!Array.isArray(value.buttons)||
+      !Array.isArray(value.jogs)||value.buttons.length+value.jogs.length<1||
+      value.buttons.length>32||value.jogs.length>4)
+    throw hidError();
+  const available=new Map((targets||[]).map(t=>[t.id,t]));
+  const sources=new Set(),deckJogs=new Set(),jogSources=new Set(),usedTargets=new Set();
+  const shift=value.shift===null||value.shift===undefined?null:value.shift;
+  if(shift!==null){
+    if(!safeHidBit(shift))throw Error('Invalid NI HID SHIFT report bit');
+    sources.add(hidBitKey(shift));
+  }
+  const buttons=value.buttons.map(row=>{
+    if(!safeHidBit(row)||!NI_HID_BUTTON_TARGET.test(row.target)||
+       available.get(row.target)?.kind!=='button'||
+       row.shiftTarget!==undefined&&(!shift||!NI_HID_BUTTON_TARGET.test(row.shiftTarget)||
+         available.get(row.shiftTarget)?.kind!=='button'))
+      throw Error('NI HID button route must target a known VECTOR deck action');
+    const key=hidBitKey(row);
+    if(sources.has(key)||usedTargets.has(row.target))throw Error('Duplicate NI HID button or SHIFT bit');
+    sources.add(key);usedTargets.add(row.target);
+    return Object.freeze({reportId:row.reportId,byteOffset:row.byteOffset,
+      mask:row.mask,activeHigh:row.activeHigh,target:row.target,
+      shiftTarget:row.shiftTarget||null});
+  });
+  const jogs=value.jogs.map(row=>{
+    if(!row||!Number.isInteger(row.reportId)||row.reportId<0||row.reportId>255||
+       !Number.isInteger(row.byteOffset)||row.byteOffset<0||row.byteOffset>62||
+       !['little','big'].includes(row.endian)||
+       !/^native\.deck\.[abcd]\.scratchSpeed$/.test(row.target)||
+       available.get(row.target)?.kind!=='continuous'||
+       !Number.isInteger(row.ticksPerSecond)||row.ticksPerSecond<64||
+       row.ticksPerSecond>200000||
+       !Number.isInteger(row.maxDelta)||row.maxDelta<1||row.maxDelta>32767||
+       !Number.isInteger(row.idleMs)||row.idleMs<80||row.idleMs>500)
+      throw Error('NI HID jog requires a measured 16-bit absolute counter and native scratch target');
+    const off=row.target.replace('.scratchSpeed','.scratchOff');
+    if(available.get(off)?.kind!=='button')throw Error('Native scratch OFF target is unavailable');
+    const deck=row.target.split('.')[2],key=row.reportId+':'+row.byteOffset;
+    const occupied=[row.reportId+':'+row.byteOffset,row.reportId+':'+(row.byteOffset+1)];
+    if(deckJogs.has(deck)||occupied.some(v=>jogSources.has(v))||
+       [...sources].some(v=>occupied.some(k=>v.startsWith(k+':'))))
+      throw Error('NI HID jog overlaps another route or deck');
+    deckJogs.add(deck);for(const key of occupied)jogSources.add(key);
+    return Object.freeze({reportId:row.reportId,byteOffset:row.byteOffset,
+      endian:row.endian,target:row.target,off,ticksPerSecond:row.ticksPerSecond,
+      maxDelta:row.maxDelta,idleMs:row.idleMs});
+  });
+  return Object.freeze({vendorId:NI_VENDOR_ID,productId:device.productId,shift:shift?
+    Object.freeze({...shift}):null,buttons:Object.freeze(buttons),jogs:Object.freeze(jogs)});
+}
+
+// Only accepts raw reports already received through an explicitly consented
+// NativeInstrumentsHidProbe. First sample calibrates and does not play audio.
+export class NativeTraktorHidBridge {
+  constructor({targets,clock=()=>Date.now(),schedule=(fn,ms)=>setTimeout(fn,ms),
+    cancel=id=>clearTimeout(id)}={}){
+    this.targets=new Map((targets||[]).map(t=>[t.id,t]));this.clock=clock;
+    this.schedule=schedule;this.cancel=cancel;this.armed=false;this.profile=null;
+    this.pressed=new Map();this.active=new Map();this.jogState=new Map();
+    this.shift=false;this.actionWindowStart=0;this.actions=0;
+  }
+  arm(text,device){
+    this.disarm();
+    const profile=parseNiNativeHidProfile(text,device,[...this.targets.values()]);
+    this.profile=profile;this.armed=true;this.actionWindowStart=this.clock();
+    this.actions=0;return {
+      buttons:profile.buttons.length,jogs:profile.jogs.length,shift:!!profile.shift,
+      vendorId:profile.vendorId,productId:profile.productId
+    };
+  }
+  bit(record,row){
+    if(!record||row.reportId!==record.reportId||row.byteOffset>=record.bytes.length)return null;
+    const byte=record.bytes[row.byteOffset];
+    if(!Number.isInteger(byte)||byte<0||byte>255)return null;
+    return Boolean(byte&row.mask)===row.activeHigh;
+  }
+  stopJog(row){
+    const state=this.jogState.get(row.target);
+    if(!state)return;
+    if(state.timer!==null){this.cancel(state.timer);state.timer=null;}
+    if(state.active){
+      const target=this.targets.get(row.target),off=this.targets.get(row.off);
+      if(target?.available?.())target.set(.5);
+      if(off?.available?.())off.run('ni-hid-idle:'+row.target);
+    }
+    state.active=false;state.raw=null;state.pending=0;
+  }
+  handle(record){
+    if(!this.armed||!record||!Array.isArray(record.bytes)||
+       record.bytes.length>64||record.truncated)return {buttons:0,jogs:0};
+    let buttons=0,jogs=0;
+    const now=this.clock();
+    if(now-this.actionWindowStart>=1000){
+      this.actionWindowStart=now;this.actions=0;
+    }
+    if(this.profile.shift){
+      const state=this.bit(record,this.profile.shift);
+      if(state!==null)this.shift=state;
+    }
+    for(let i=0;i<this.profile.buttons.length;i++){
+      const row=this.profile.buttons[i],down=this.bit(record,row);
+      if(down===null)continue;
+      const previous=this.pressed.get(i);
+      if(previous===undefined){this.pressed.set(i,down);continue;}
+      if(previous===down)continue;
+      this.pressed.set(i,down);
+      if(!down){
+        const active=this.active.get(i);
+        if(active)this.targets.get(active)?.release?.('ni-hid:'+i);
+        this.active.delete(i);continue;
+      }
+      const id=this.shift&&row.shiftTarget?row.shiftTarget:row.target;
+      const target=this.targets.get(id);
+      if(this.actions>=24||target?.available&&!target.available())continue;
+      target.run('ni-hid:'+i);this.active.set(i,id);this.actions++;buttons++;
+    }
+    for(const row of this.profile.jogs){
+      if(row.reportId!==record.reportId||row.byteOffset+1>=record.bytes.length)continue;
+      const low=record.bytes[row.byteOffset],high=record.bytes[row.byteOffset+1];
+      if(!Number.isInteger(low)||!Number.isInteger(high)||low<0||low>255||
+         high<0||high>255)continue;
+      const raw=row.endian==='little'?(low|(high<<8)):((low<<8)|high);
+      let state=this.jogState.get(row.target);
+      if(!state){state={raw,last:now,lastSent:now,pending:0,active:false,timer:null};
+        this.jogState.set(row.target,state);continue;}
+      const dt=now-state.last;
+      if(dt<=0||dt>250){this.stopJog(row);state.raw=raw;state.last=now;state.lastSent=now;continue;}
+      const delta=((raw-state.raw+32768+65536)%65536)-32768;
+      state.raw=raw;state.last=now;
+      if(Math.abs(delta)>row.maxDelta){this.stopJog(row);state.raw=raw;state.last=now;state.lastSent=now;continue;}
+      state.pending+=delta;
+      if(now-state.lastSent<25)continue; // 40Hz maximum native scratch updates.
+      const elapsed=Math.max(1,now-state.lastSent),ticks=state.pending;
+      state.pending=0;state.lastSent=now;
+      if(!ticks)continue;
+      const target=this.targets.get(row.target);
+      if(!target?.available?.())continue; // Native audio is not enabled.
+      const signedSpeed=Math.max(-2,Math.min(2,ticks*1000/(elapsed*row.ticksPerSecond)));
+      target.set(clamp01((signedSpeed+2)/4));
+      state.active=true;jogs++;
+      if(state.timer!==null)this.cancel(state.timer);
+      state.timer=this.schedule(()=>{if(this.armed)this.stopJog(row);},row.idleMs);
+    }
+    return {buttons,jogs};
+  }
+  disarm(){
+    for(const [i,target] of this.active)
+      this.targets.get(target)?.release?.('ni-hid:'+i);
+    if(this.profile)for(const row of this.profile.jogs)this.stopJog(row);
+    this.armed=false;this.profile=null;this.pressed.clear();this.active.clear();
+    this.jogState.clear();this.shift=false;this.actions=0;
   }
 }
