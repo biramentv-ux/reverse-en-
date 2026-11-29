@@ -1,0 +1,43 @@
+name: Traktor hardware evidence validation (NOT physical QA)
+on:
+  pull_request:
+    paths:
+      - 'docs/TRAKTOR_HARDWARE_ACCEPTANCE.json'
+      - 'docs/hardware-evidence/**'
+      - 'scripts/validate-traktor-hardware.mjs'
+      - 'tests/hardware-acceptance.test.mjs'
+      - '.github/workflows/hardware-acceptance.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/TRAKTOR_HARDWARE_ACCEPTANCE.json'
+      - 'docs/hardware-evidence/**'
+      - 'scripts/validate-traktor-hardware.mjs'
+      - 'tests/hardware-acceptance.test.mjs'
+      - '.github/workflows/hardware-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reject uncertified hardware status claims
+        run: |
+          mkdir -p output/hardware
+          node scripts/validate-traktor-hardware.mjs docs/TRAKTOR_HARDWARE_ACCEPTANCE.json output/hardware/acceptance-summary.json
+          node --test tests/hardware-acceptance.test.mjs
+      - name: Attach auditable hardware status, not device certification
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-traktor-hardware-evidence-summary
+          path: output/hardware/acceptance-summary.json
+          retention-days: 14
+          if-no-files-found: error

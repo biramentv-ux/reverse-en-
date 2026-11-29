@@ -1,0 +1,100 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+
+/* Begin PBXBuildFile section */
+  A10000000000000000000101 = {isa = PBXBuildFile; fileRef = A10000000000000000000201; };
+  A10000000000000000000102 = {isa = PBXBuildFile; fileRef = A10000000000000000000202; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+  A10000000000000000000201 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorMobileApp.swift; sourceTree = "<group>"; };
+  A10000000000000000000202 = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
+  A10000000000000000000203 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+  A10000000000000000000204 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VectorMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+  A10000000000000000000301 = {isa = PBXGroup; children = (A10000000000000000000302,A10000000000000000000303); sourceTree = "<group>"; };
+  A10000000000000000000302 = {isa = PBXGroup; children = (A10000000000000000000201,A10000000000000000000203,A10000000000000000000202); path = VectorMobile; sourceTree = "<group>"; };
+  A10000000000000000000303 = {isa = PBXGroup; children = (A10000000000000000000204); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+  A10000000000000000000401 = {
+    isa = PBXNativeTarget;
+    buildConfigurationList = A10000000000000000000702;
+    buildPhases = (A10000000000000000000501,A10000000000000000000502);
+    buildRules = ();
+    dependencies = ();
+    name = VectorMobile;
+    productName = VectorMobile;
+    productReference = A10000000000000000000204;
+    productType = "com.apple.product-type.application";
+  };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+  A10000000000000000000402 = {
+    isa = PBXProject;
+    attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600; TargetAttributes = {A10000000000000000000401 = {CreatedOnToolsVersion = 16.0; }; }; };
+    buildConfigurationList = A10000000000000000000701;
+    compatibilityVersion = "Xcode 14.0";
+    developmentRegion = bg;
+    hasScannedForEncodings = 0;
+    knownRegions = (bg,en,Base);
+    mainGroup = A10000000000000000000301;
+    productRefGroup = A10000000000000000000303;
+    projectDirPath = "";
+    projectRoot = "";
+    targets = (A10000000000000000000401);
+  };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+  A10000000000000000000502 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000102); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+  A10000000000000000000501 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000101); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+  A10000000000000000000601 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; DEBUG_INFORMATION_FORMAT = dwarf; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+  A10000000000000000000602 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+  A10000000000000000000603 = {isa = XCBuildConfiguration; buildSettings = {
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+    CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "";
+    GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = VectorMobile/Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/Frameworks");
+    PRODUCT_BUNDLE_IDENTIFIER = eu.dyrakarmy.vector.mobile;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+  }; name = Debug; };
+  A10000000000000000000604 = {isa = XCBuildConfiguration; buildSettings = {
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+    CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "";
+    GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = VectorMobile/Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/Frameworks");
+    PRODUCT_BUNDLE_IDENTIFIER = eu.dyrakarmy.vector.mobile;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+  }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+  A10000000000000000000701 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000601,A10000000000000000000602); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A10000000000000000000702 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000603,A10000000000000000000604); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+ };
+ rootObject = A10000000000000000000402;
+}

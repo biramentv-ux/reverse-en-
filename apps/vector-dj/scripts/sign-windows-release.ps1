@@ -1,84 +1,74 @@
-# Authenticode release gate. Never vendors private keys or signs arbitrarily.
+# Production Authenticode signing. Never modifies the verified unsigned input.
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true)][string]$Installer,
-  [Parameter(Mandatory=$true)][string]$CertificateThumbprint,
-  [Parameter(Mandatory=$true)][string]$OutputDir,
-  [string]$SignToolPath = "",
-  [string]$TimestampUrl = "https://timestamp.digicert.com"
+  [Parameter(Mandatory=$true)][string]$UnsignedPackage,
+  [Parameter(Mandatory=$true)][string]$UnsignedManifest,
+  [Parameter(Mandatory=$true)][string]$OutputDirectory
 )
-$ErrorActionPreference='Stop'
-$source=(Resolve-Path -LiteralPath $Installer -ErrorAction Stop).Path
-$expectedName='\AVECTOR-DJ-Studio-[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?-Setup-UNSIGNED\.exe\z'
-if (-not [regex]::IsMatch([IO.Path]::GetFileName($source),$expectedName,
-    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
-  throw 'Expected VECTOR versioned unsigned setup input, not an arbitrary executable.'
+$ErrorActionPreference = 'Stop'
+$Root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if ([string]::IsNullOrWhiteSpace($env:VECTOR_SIGNING_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:VECTOR_SIGNING_PFX_PASSWORD)) {
+    throw 'Production signing needs both PFX certificate and password secrets.'
 }
-if (-not [regex]::IsMatch($CertificateThumbprint,'\A[0-9a-fA-F]{40}\z')) {
-  throw 'Expected a 40-hex-digit code-signing certificate thumbprint.'
+$Unsigned=(Resolve-Path $UnsignedPackage).Path
+$Manifest=(Resolve-Path $UnsignedManifest).Path
+$Output=[IO.Path]::GetFullPath($OutputDirectory)
+if ($Output.StartsWith($Unsigned+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or $Unsigned.StartsWith($Output+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Signing output must be outside the original package directory.'
 }
-if (-not ($TimestampUrl -match '\Ahttps://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9/_?=.&%-]*)?\z')) {
-  throw 'Expected a trusted HTTPS RFC3161 timestamp endpoint.'
-}
-if ([string]::IsNullOrWhiteSpace($SignToolPath)){
-  $cmd=Get-Command signtool.exe -ErrorAction SilentlyContinue
-  if ($cmd){$SignToolPath=$cmd.Source}
-  else {throw 'Windows SDK SignTool is required, no unsigned fallback.'}
-}
-$signtool=(Resolve-Path -LiteralPath $SignToolPath -ErrorAction Stop).Path
-$certificate=Get-ChildItem Cert:\CurrentUser\My | Where-Object {
-  $_.Thumbprint -eq $CertificateThumbprint.ToUpperInvariant()
-} | Select-Object -First 1
-if (-not $certificate -or -not $certificate.HasPrivateKey) {
-  throw 'No usable private-key certificate in CurrentUser\My.'
-}
-$now=Get-Date
-if ($certificate.NotBefore -gt $now -or $certificate.NotAfter -lt $now) {
-  throw 'Certificate is not valid at signing time.'
-}
-$eku=@($certificate.EnhancedKeyUsageList | ForEach-Object { $_.ObjectId })
-if ($eku -notcontains '1.3.6.1.5.5.7.3.3') {
-  throw 'Certificate is not explicitly authorized for Code Signing EKU.'
-}
-$directory=[IO.Path]::GetFullPath($OutputDir)
-if ($directory.TrimEnd('\') -eq ([IO.Path]::GetDirectoryName($source)).TrimEnd('\')) {
-  throw 'Signed output must be separate from unsigned input.'
-}
-New-Item -Path $directory -ItemType Directory -Force | Out-Null
-$name=([IO.Path]::GetFileName($source)).Replace('-UNSIGNED.exe','-SIGNED.exe')
-$target=Join-Path $directory $name
-$manifest=Join-Path $directory 'signed-installer-manifest.json'
-if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $manifest)) {
-  throw 'Refusing to overwrite a signed release or manifest.'
-}
-Copy-Item -LiteralPath $source -Destination $target -ErrorAction Stop
+$Source=Get-Content $Manifest -Raw | ConvertFrom-Json
+if ($Source.signed -ne $false) { throw 'Source must explicitly declare unsigned build.' }
+& node (Join-Path $Root 'scripts/verify-windows-package.mjs') --package $Unsigned --manifest $Manifest
+if ($LASTEXITCODE -ne 0) { throw 'Unsigned package integrity verification failed.' }
+$Stage=Join-Path $Output 'signed-app'
+$Release=Join-Path $Output 'installer'
+$CertFile=Join-Path $env:RUNNER_TEMP ('vector-signing-'+[guid]::NewGuid().ToString('N')+'.pfx')
+$Imported=$null
 try {
-  & $signtool sign /sha1 $CertificateThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $target
-  if($LASTEXITCODE -ne 0){throw 'SignTool signing failed.'}
-  & $signtool verify /pa /all $target
-  if($LASTEXITCODE -ne 0){throw 'SignTool trust verification failed.'}
-  $sig=Get-AuthenticodeSignature -LiteralPath $target
-  if($sig.Status -ne 'Valid'){throw "Invalid Authenticode signature: $($sig.Status)"}
-  if($sig.SignerCertificate.Thumbprint -ne $CertificateThumbprint.ToUpperInvariant()) {
-    throw 'Wrong signer certificate.'
-  }
-  if (-not $sig.TimeStamperCertificate) {
-    throw 'No verified RFC3161 timestamp on the installer.'
-  }
-  $record=[ordered]@{
-    schema='vector-signed-installer-v1'
-    filename=$name
-    sha256=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-    signer_thumbprint=$sig.SignerCertificate.Thumbprint
-    unsigned_sha256=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-    verified_utc=(Get-Date).ToUniversalTime().ToString('o')
-    signature_status=$sig.Status.ToString()
-    physical_device_verified=$false
-  }
-  $record | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $manifest -Encoding UTF8
-  Write-Host 'SIGNED AND VERIFIED:' $name
-}
-catch {
-  Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
-  throw
+    New-Item $Output -ItemType Directory -Force | Out-Null
+    if (Test-Path $Stage) { throw 'Signing destination exists; refusing overwrite.' }
+    Copy-Item -LiteralPath $Unsigned -Destination $Stage -Recurse
+    $Secret=ConvertTo-SecureString $env:VECTOR_SIGNING_PFX_PASSWORD -AsPlainText -Force
+    $Bytes=[Convert]::FromBase64String($env:VECTOR_SIGNING_PFX_BASE64)
+    [IO.File]::WriteAllBytes($CertFile,$Bytes)
+    $Imported=Import-PfxCertificate -FilePath $CertFile -Password $Secret -CertStoreLocation 'Cert:\CurrentUser\My' -Exportable:$false
+    if (!$Imported -or !$Imported.HasPrivateKey) { throw 'Missing private key in signing certificate.' }
+    if (($Imported.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }).Count -eq 0) {
+        throw 'Certificate lacks code-signing EKU.'
+    }
+    $Targets=@(Join-Path $Stage 'VECTOR DJ Studio.exe')
+    $Targets+=@(Get-ChildItem -LiteralPath $Stage -Filter 'vector_wasapi_probe.exe' -File -Recurse | Select-Object -ExpandProperty FullName)
+    foreach ($Target in $Targets) {
+        if (!(Test-Path $Target -PathType Leaf)) { throw 'Expected executable missing.' }
+        $Result=Set-AuthenticodeSignature -FilePath $Target -Certificate $Imported -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+        if ($Result.Status -ne 'Valid') { throw "Authenticode failed for $Target with $($Result.Status)" }
+    }
+    $Compiler=Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    $Iscc=if($Compiler){$Compiler.Source}else{Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'}
+    if (!(Test-Path $Iscc -PathType Leaf)) { throw 'Inno Setup 6 compiler is missing.' }
+    New-Item $Release -ItemType Directory -Force | Out-Null
+    & $Iscc "/DSourceDir=$Stage" "/O$Release" (Join-Path $Root 'installer/vector-studio.iss')
+    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup assembly failed.' }
+    $Installers=@(Get-ChildItem $Release -Filter '*.exe' -File)
+    if ($Installers.Count -ne 1) { throw 'Expected exactly one installer.' }
+    $Signature=Set-AuthenticodeSignature -FilePath $Installers[0].FullName -Certificate $Imported -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+    if ($Signature.Status -ne 'Valid') { throw 'Installer signature is invalid.' }
+    $Attestation=[ordered]@{
+      schema=1;kind='vector-authenticode-manual-release-gate'
+      version=$Source.version
+      unsignedManifestSha256=(Get-FileHash $Manifest -Algorithm SHA256).Hash.ToLowerInvariant()
+      unsignedSourceVerified=$true
+      signerThumbprint=$Imported.Thumbprint
+      signedExecutableCount=$Targets.Count
+      installerName=$Installers[0].Name
+      installerSha256=(Get-FileHash $Installers[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+      installerSignature=(Get-AuthenticodeSignature $Installers[0].FullName).Status.ToString()
+      cleanWindowsInstallVerified=$false
+      windowsSmartScreenReputationCertified=$false
+    }
+    $Attestation | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $Output 'SIGNING_ATTESTATION.json') -Encoding utf8
+    Write-Host 'Signed executable and installer Authenticode PASS. Clean machine installation not tested.'
+} finally {
+    if (Test-Path $CertFile) { Remove-Item $CertFile -Force }
+    if ($Imported -and $Imported.Thumbprint) { Remove-Item ("Cert:\CurrentUser\My\"+$Imported.Thumbprint) -ErrorAction SilentlyContinue }
 }
