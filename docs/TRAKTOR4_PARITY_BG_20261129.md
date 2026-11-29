@@ -31,14 +31,14 @@
 | 43 Deck FX и 9 Mixer FX | Оригинални approximations, част от имената исторически | звук 1:1 не е постиган; повече измервания |
 | 4 Global FX Units + маршрутизиране | Работещ изходен код | hardware verification и USB controller mapping |
 | Pattern Player (4 units) | **Добавен 4 × 16-step синтезатор** | 17 original kits, ducking, Pattern FX mode parity |
-| EQ (4 models) и Filter (3 models) | Basic low/mid/high/filter | независими модели и QA |
+| EQ (6 модела) и Filter (3 модела) | **Добавени шест EQ профила и три активни биполярни филтърни модела** | акустично сравнение с NI и физически контролери |
 | Stems и iZotope RX separation | Частичен four-stem stage, опционален ONNX | качество, бързодействие, NI RX лицензи |
 | Flexible Beatgrids | Частично grid/dynamic regions | automated complex tempo analysis |
-| Remix Decks / Remix Sets | 4-slot sampler | multi-cell Remix deck 4×16 и import/export |
-| Flux, Reverse и Scratch | Частични transport контроли | независима slip/flux функция и reverse |
-| Playlist Favorites / Smart Playlists | Crates, favorite, history и филтри | persistent smart-rule engine |
+| Remix Decks / Remix Sets | **Добавен отделен Remix Grid 4 слота × 16 клетки**, аудио capture, JSON, quantize | не е NI Remix Deck mode, Remix Set (.trak) import, remix hardware mapping |
+| Flux, Reverse и Scratch | **Добавени hold Flux Cue и реален reversed PCM от дек** | Flux за всички оригинални hotcue/loop операции, advanced jog/DVS |
+| Playlist Favorites / Smart Playlists | **Добавен динамичен Smart Playlist AND/OR editor, import/export, пази правила локално** | NI proprietary library database и пълни Smartlist operators |
 | Preview Deck | **Нов независим browser Preview Deck към headphone/PFL** | физически split/dual interface, latency и UI QA |
-| Ozone Maximizer | Master limiter | оригинален loudness maximizer и измерен true peak |
+| Ozone Maximizer | **Добавен VECTOR Master Maximizer чрез Web Audio compressor** с Boost/Threshold/Character | НЕ е iZotope Ozone, няма true-peak oversampling |
 | DVS / CDJ HID | Липсват потвърдени хардуерни тестове | timecode, phono, интерфейси и протоколи |
 | External MIDI Clock / Ableton Link | MIDI learn + вътрешен tempo sync | протоколи и съвместимост |
 | Beatport и streaming | Няма лицензирана интеграция | правни/технически ограничения |
@@ -61,3 +61,46 @@
 - Валидация на sample position и volume, защита срещу асинхронно остарели load заявки и Stop при затваряне на страницата. Звукът не се пази в Service Worker, а новите модули са в offline PWA shell v15.
 - Node тестове за route/PFL, source voice, seek, липсващ XML audio и UI. Chromium acceptance проверява четири непроменени live дека плюс независими OfflineAudioContext рендери: силен headphone сигнал и нулев master сигнал.
 - **Не се твърди** Native Instruments Preview Deck DSP или проверена работа с реален hardware cue interface.
+
+## Трети етап: независими оригинални Traktor-inspired функции
+
+### Remix Grid 4 × 16
+
+- 64 истински AudioBuffer sample клетки в **отделен Remix Grid**; избор на channel A–D, One-shot, Loop и Gate, фрагмент до 30 секунди, реверс на семпъл, quantize OFF/¼/½/1/2/4 beats.
+- В рамките на един от четирите слота се изпълнява само **една активна клетка**, новата прекратява предишната със затихване. Има отделни VOL/MUTE и PFL send, като няма direct master bypass.
+- Задаване на клетки чрез местни audio записи в колекцията. Запазват се само metadata и reference в localStorage + JSON, **НЕ** audio payload; липсващ оригинален файл не може да се възпроизведе на друго устройство без повторно свързване.
+- Няма оригиналните NI Remix Set формати, 4 независими Deck Type Remix Mode, sync/punch/FX subtleties или USB hardware controller mapping. За големи дълги аудиофайлове декодирането може да струва RAM.
+
+### Flux и Reverse
+
+- Четири отделни Flux-on/off контроли и Hold-Cue: часовникът съхранява виртуална начална позиция; при release се връща на мястото, където звукът би стигнал без временния jump.
+- Hold Reverse: извлича до 8 секунди действително **реверсирана PCM аудиовълна**; оригиналното възпроизвеждане се приглушава. Release връща forward (или виртуалния Flux clock при включен Flux).
+- Подходът е с Web Audio и НЕ е NI scratch engine. Reverse при Key Lock е изрично блокиран; няма пълно Flux поведение за всеки оригинален loop/hotcue/beatjump сценарий.
+
+### Mixer
+
+- Шест оригинални EQ профила със собствени честоти и Q: Classic, P600, NUO, Xone (включително 4-та HI MID лента), Z ISO, P800. Трите филтъра Ladder, Xone, Z управляват един/два истински biquad филтъра със стойност от -1 (LPF) до +1 (HPF), при 0 bypass в амплитудната характеристика.
+- Усилването и откликът **не** са 1:1 Native Instruments, Pioneer, Allen & Heath или Ecler алгоритми; названията означават контролни профили по официалното ръководство.
+- VECTOR Master Maximizer: независими Boost 0–12dB, compressor threshold -12...-0.3dB и два release/attack character режима. Използва съществуващия Web Audio limiter на **master/record bus**. Не е iZotope Ozone, няма true-peak oversampling, измерване LUFS или сертифициран brickwall ceiling.
+
+### Smart Playlists
+
+- Динамични AND/OR правила за Title, Artist, Genre, Album, Label, Comments, Key, BPM, Duration, Rating, Year, Favorite и Has Audio. За числови стойности: equals, notEquals, >=, <=, between.
+- Строга проверка на schema, 1–8 rules, максимум 20 playlists, локално съхранение в браузъра и validated JSON import/export. Резултатът се преизчислява при промени в колекцията; crate destructive selection е ограничен до действително видимите редове.
+- Не променя аудиофайлове или оригинални NI плейлисти.
+
+### DVS и Ableton Link
+
+**Все още не са имплементирани и не трябва да се рекламират като работещи.** Истинският DVS изисква real-input capture, калибрация, разпознаване на timecode/control vinyl, pitch/position decoding и jitter/latency тестове на физически phono интерфейс. Истинският Ableton Link изисква съвместим protocol peer, tempo/phase discovery през мрежата и app/native bridge. Вътрешният sync и MIDI-learn не са Ableton Link. Няма fake "Link" или fake "DVS" бутон.
+
+### Официални източници
+
+- https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/advanced-usage-tutorials
+- https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/basic-usage-tutorials
+- https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/preferences
+- https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/advanced-operation-of-traktor
+- https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/setting-up-traktor-for-scratch-control.html
+
+### Release gates
+
+Изискват се Node unit/DOM suites на Windows/Linux, действително Chromium аудио рендериране на Remix vs. master, работещ offline PWA cache v16 (86 строго allowlisted assets), тестове за gated pointer release, както и физическа DJ interface QA. Кодът сам не доказва 100% паритет.

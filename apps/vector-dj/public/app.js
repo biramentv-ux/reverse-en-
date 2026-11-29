@@ -7,6 +7,11 @@ import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopFor
 import {mountSampler} from './sampler-ui.js';
 import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
+import {mountSmartPlaylists} from './smart-playlists-ui.js';
+import {mountRemixGrid} from './remix-grid-ui.js';
+import {mountFluxReverse} from './flux-reverse-ui.js';
+import {mountMixerModels} from './mixer-models-ui.js';
+import {mountMasterMaximizer} from './master-maximizer-ui.js';
 import {mountMidi} from './midi-ui.js';
 import {DECK_IDS} from './mixer-routing.js';
 import {renderMixerLayout} from './mixer-layout.js';
@@ -90,7 +95,8 @@ autoSyncButton.onclick=action(async()=>{
 window.setInterval(()=>{try{autoSync.tick();}catch(error){autoSyncStatus.textContent=error.message;}},250);
 window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false;
-let samplerUI=null,patternUI=null,previewUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,remixUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let fluxUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null;
 const demos = [
@@ -319,12 +325,14 @@ async function loadTrack(track, index) {
   $('.deck-state', d.root).textContent = 'LOADING';
   try {
     await engine.init();
+    mixerModelsUI?.apply();masterMaxUI?.apply();
     // Apply controls changed before the first audio interaction.
     ['high','mid','low','filter'].forEach(name => decks.forEach(x => $(`#${name}-${x.id}`).oninput()));
     decks.forEach((x, i) => engine.decks[i].level.gain.setTargetAtTime(Number($(`#volume-${x.id}`).value), engine.ctx.currentTime, .015));
     const buffer=await decodeTrack(track);
     if (!track.peaks || (buffer.numberOfChannels>1&&track.waveformVersion!==2)) { track.peaks = await waveformBufferAsync(buffer);track.waveformVersion=2;await persist(track); }
     const detailPeaks=await waveformBufferAsync(buffer,Math.max(1,Math.min(600000,Math.ceil(buffer.duration*100))));
+    fluxUI[index]?.reset();
     engine.decks[index].load(buffer); engine.decks[index].setCue(false); d.detailPeaks=detailPeaks;d.track = track; d.loops = 0; d.cuePoint=0;d.cueHold=null;d.taps = [];d.manualLoop.reset();
     $('.pfl', d.root).classList.remove('active'); $('.pfl', d.root).setAttribute('aria-pressed', 'false');
     $('.key-lock',d.root).classList.toggle('active',engine.decks[index].keyLocked);$('.key-lock',d.root).setAttribute('aria-pressed',String(engine.decks[index].keyLocked));
@@ -360,11 +368,12 @@ function renderLibrary() {
   const leader=decks.find(deck=>deck.id===$('#sync-master').value),leaderKey=leader?.track?musicalKey(leader.track):'';
   if(harmonicFilter&&!parseMusicalKey(leaderKey)){harmonicFilter=false;notify('Set a recognized musical key on the sync leader to filter matches.');}
   if(harmonicFilter)filtered=filtered.filter(track=>isKeyMatch(leaderKey,musicalKey(track)));
+  if(smartUI)filtered=smartUI.filtered(filtered);
   const keyFilter=$('#harmonic-match');keyFilter.classList.toggle('active',harmonicFilter);keyFilter.setAttribute('aria-pressed',String(harmonicFilter));
   if (sort === 'title') filtered.sort((a,b) => a.title.localeCompare(b.title));
   if (sort === 'bpm') filtered.sort((a,b) => (a.bpm || 0) - (b.bpm || 0));
   crateUI?.render({tracks:filtered,sort,query:$('#search').value,filterActive:harmonicFilter});
-  $('#view-title').textContent=crate?.name||{all:'All tracks',favorites:'Favorites',demo:'Demo collection',history:'Played this session'}[view];
+  $('#view-title').textContent=smartUI?.active()?.name||crate?.name||{all:'All tracks',favorites:'Favorites',demo:'Demo collection',history:'Played this session'}[view];
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
   $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
   $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">◉</div><div><b>${escape(t.title)}</b><small>${escape(t.artist)}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
@@ -377,7 +386,7 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();remixUI?.refresh();
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
@@ -604,7 +613,7 @@ $$('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;sort='default';r
 document.addEventListener('keydown',action(async e=>{
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]'))return;
   if(['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){e.preventDefault();await toggle(Number(e.code.slice(-1))-1);}
-  if(e.code==='Space'){e.preventDefault();engine.decks.forEach(d=>d.pause());samplerUI?.stopAll();patternUI?.stopAll();previewUI?.stop();}
+  if(e.code==='Space'){e.preventDefault();engine.decks.forEach(d=>d.pause());samplerUI?.stopAll();patternUI?.stopAll();previewUI?.stop();remixUI?.stopAll();fluxUI.forEach(ui=>ui.release());}
 }));
 const heldSamplerKeys=new Set();
 document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i<0||e.repeat||e.ctrlKey||e.altKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]'))return;e.preventDefault();heldSamplerKeys.add(e.code);samplerUI?.trigger(i,'keyboard').catch(fail);});
@@ -699,6 +708,10 @@ window.addEventListener('pagehide',saveRecoveryPoint);
 window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
+fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
+  getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail}));
+mixerModelsUI=mountMixerModels({document,engine,ensureAudio:()=>engine.init(),onError:fail});
+masterMaxUI=mountMasterMaximizer({document,engine,ensureAudio:()=>engine.init(),onError:fail});
 decks.forEach((entry,index)=>mountTraktorFxPanel({
   root:entry.root,letter:entry.id.toUpperCase(),ensureAudio:()=>engine.init(),
   getRack:()=>engine.decks[index]?.traktorFx,notify,onError:fail
@@ -784,6 +797,9 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,
   },onError:fail});
 previewUI=mountPreviewDeck({document,engine,getTracks:()=>tracks,
   decodeTrack,ensureAudio:()=>engine.init(),notify,onError:fail});
+smartUI=mountSmartPlaylists({document,getTracks:()=>tracks,onChange:renderLibrary,onError:fail});
+remixUI=mountRemixGrid({document,engine,getTracks:()=>tracks,decodeTrack,
+  ensureAudio:()=>engine.init(),onError:fail});
 renderLibrary();restoreSessionButton.disabled=!sessionRecovery.read();requestAnimationFrame(frame);
 
 

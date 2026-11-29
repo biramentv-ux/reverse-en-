@@ -309,6 +309,86 @@ async function main(){
       });
     });
 
+    await check(report,'Smart Playlists, Remix 64 cells, Flux/Reverse and mixer model controls are operational',async()=>{
+      return devtools.evaluate(async function(){
+        const smart=document.querySelector('#smart-playlists'),remix=document.querySelector('#traktor-remix-grid'),
+          mixer=document.querySelector('.mixer-model-bar'),max=document.querySelector('.vector-maximizer');
+        const flux=document.querySelector('#deck-a .flux-transport');
+        if(!smart||!remix||!mixer||!max||!flux||remix.querySelectorAll('.remix-cell').length!==64)
+          return {pass:false,reason:'One or more Traktor-inspired panels are missing'};
+        const event=(node,type)=>node.dispatchEvent(new Event(type,{bubbles:true}));
+        const before=[...document.querySelectorAll('#tracks tr')].length;
+        smart.querySelector('#smart-name').value='Browser Techno';
+        smart.querySelector('#smart-save').click();
+        if(!smart.querySelector('#smart-status').textContent.includes('Saved '))
+          throw Error('Smart Playlist did not persist');
+        const stored=JSON.parse(localStorage.getItem('vector-dj.smart-playlists.v1')||'null');
+        if(stored?.playlists?.length<1)throw Error('Smart rules not in browser storage');
+        const filtered=document.querySelectorAll('#tracks tr').length;
+        smart.querySelector('#smart-active').value='';
+        event(smart.querySelector('#smart-active'),'change');
+        const restored=document.querySelectorAll('#tracks tr').length;
+        if(restored!==before)throw Error('Smart Playlist did not restore unfiltered collection');
+        const eq=mixer.querySelector('#eq-model');
+        eq.value='Xone';event(eq,'change');
+        const deadline=Date.now()+10000;
+        while(!mixer.querySelector('#mixer-model-status').textContent.includes('Xone')){
+          if(Date.now()>deadline)throw Error('EQ model could not select Xone');
+          await new Promise(r=>setTimeout(r,70));
+        }
+        eq.value='Classic';event(eq,'change');
+        flux.querySelector('.flux-enable').click();
+        if(flux.querySelector('.flux-enable').getAttribute('aria-pressed')!=='true')
+          throw Error('Flux mode did not enable');
+        flux.querySelector('.flux-enable').click();
+        max.querySelector('#max-enabled').checked=true;
+        event(max.querySelector('#max-enabled'),'change');
+        const limit=Date.now()+10000;
+        while(!max.querySelector('#max-status').textContent.includes('compressor active')){
+          if(Date.now()>limit)throw Error('Master maximizer not active');
+          await new Promise(r=>setTimeout(r,70));
+        }
+        max.querySelector('#max-enabled').checked=false;
+        event(max.querySelector('#max-enabled'),'change');
+        const first=remix.querySelector('.remix-cell');
+        first.click();
+        remix.querySelector('#remix-assign').click();
+        const assignedBy=Date.now()+12000;
+        while(!first.classList.contains('loaded')){
+          if(Date.now()>assignedBy)throw Error('Local Remix sample could not be loaded: '+
+            remix.querySelector('#remix-status').textContent);
+          await new Promise(r=>setTimeout(r,90));
+        }
+        first.click();await new Promise(r=>setTimeout(r,80));
+        const launched=remix.querySelector('#remix-status').textContent.includes('triggered');
+        remix.querySelector('#remix-stop-all').click();
+        return {pass:launched&&restored===before&&stored.playlists.length>=1,
+          remixCells:64,remixTriggered:launched,smartPlaylistMatches:filtered,
+          libraryRestored:restored,fluxToggle:true,eqModelChanged:true,masterCompressorActive:true};
+      });
+    });
+    await check(report,'OfflineAudioContext renders quantified Remix beats through one assigned channel only',async()=>{
+      return devtools.evaluate(async function(){
+        const {RemixGrid}=await import('./remix-grid.js');
+        async function render(target){
+          const rate=48000,ctx=new OfflineAudioContext(1,rate,rate);
+          const decks=Array.from({length:4},()=>({level:ctx.createGain(),cueSend:ctx.createGain()}));
+          decks[0].level.connect(ctx.destination);
+          const remix=new RemixGrid({ctx,decks});remix.setDeck(target);
+          remix.setQuantize(0);
+          const source=ctx.createBuffer(1,rate,rate),samples=source.getChannelData(0);
+          for(let i=0;i<rate;i++)samples[i]=Math.sin(i*2*Math.PI*160/rate)*.5;
+          remix.assign(0,0,source,{trackId:'test',name:'Original Sine',start:0,duration:.6});
+          remix.trigger(0,0,{bpm:120});
+          const buffer=await ctx.startRendering(),pcm=buffer.getChannelData(0);
+          let sum=0;for(const sample of pcm)sum+=sample*sample;
+          return Math.sqrt(sum/pcm.length);
+        }
+        const main=await render(0),other=await render(1);
+        return {pass:main>.045&&other<.000001,assignedRms:main,otherDeckRms:other};
+      });
+    });
+
     await check(report,'Traktor-inspired Preview Deck plays local audio without changing four live decks',async()=>{
       return devtools.evaluate(async function(){
         const preview=document.querySelector('#vector-preview-deck');
