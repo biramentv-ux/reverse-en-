@@ -35,7 +35,8 @@ export class PreviewDeck {
   play(){
     if(!this.buffer)throw Error('Select a local track for Preview first');
     if(this.playing)return false;
-    if(this.ctx.state!=='running')throw Error('Audio is suspended; resume via Play');
+    if(this.ctx.state!=='running'&&typeof this.ctx.startRendering!=='function')
+      throw Error('Audio is suspended; resume via Play');
     if(this.offset>=this.buffer.duration-.005)this.offset=0;
     const now=this.ctx.currentTime,at=now+.006;
     const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
