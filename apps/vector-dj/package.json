@@ -21,7 +21,9 @@
     "qa:windows-integrity": "node scripts/verify-windows-package.mjs",
     "qa:native": "cmake -S native -B native/build && cmake --build native/build --config Release && ctest --test-dir native/build -C Release --output-on-failure",
     "qa:soak": "node scripts/four-deck-soak.mjs",
-    "qa:fx-reference": "node scripts/fx-reference-compare.mjs"
+    "qa:fx-reference": "node scripts/fx-reference-compare.mjs",
+    "qa:xml-roundtrip": "node scripts/audit-xml-roundtrip.mjs",
+    "pack:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12",

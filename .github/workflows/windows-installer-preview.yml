@@ -1,0 +1,65 @@
+name: VECTOR Windows unsigned installer preview
+on:
+  pull_request:
+    paths:
+      - 'apps/vector-dj/installer/**'
+      - 'apps/vector-dj/scripts/build-installer.ps1'
+      - '.github/workflows/windows-installer-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unsigned-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/vector-dj/package-lock.json
+      - name: Install declared pinned Electron and test modules
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Root npm ci failed' }
+          node .\node_modules\electron\install.js
+          if ($LASTEXITCODE -ne 0) { throw 'Electron win32 runtime unavailable' }
+          Push-Location .\apps\vector-dj
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'VECTOR npm ci failed' }
+          Pop-Location
+      - name: Build and verify complete Electron Windows package
+        shell: pwsh
+        working-directory: apps/vector-dj
+        run: |
+          npm run pack:win
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged Electron build failed' }
+      - name: Compile real Inno Setup 6 installer from hash-verified package
+        shell: pwsh
+        working-directory: apps/vector-dj
+        run: |
+          $ErrorActionPreference='Stop'
+          $folder = Get-ChildItem .\dist -Directory -Filter 'windows-*' |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (!$folder) { throw 'Windows Electron package not found' }
+          $package = Join-Path $folder.FullName 'VECTOR DJ Studio-win32-x64'
+          $manifest = Join-Path $folder.FullName 'build-manifest.json'
+          & .\scripts\build-installer.ps1 -PackageDir $package -Manifest $manifest -OutputDir .\installer-output
+          if ($LASTEXITCODE -ne 0) { throw 'Installer did not pass independent gate' }
+          $built = @(Get-ChildItem .\installer-output -Filter '*.exe' -File)
+          if ($built.Count -ne 1) { throw 'Expected exactly one unsigned installer' }
+          Get-FileHash $built[0].FullName -Algorithm SHA256 | Format-Table -AutoSize
+      - name: Attach unsigned installer for manual test, not public release
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-windows-installer-preview-UNSIGNED
+          path: apps/vector-dj/installer-output/*.exe
+          if-no-files-found: error
+          retention-days: 14

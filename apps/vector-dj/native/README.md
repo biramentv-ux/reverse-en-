@@ -1,35 +1,39 @@
-# VECTOR native audio foundation (C++20)
+# VECTOR Native Audio (C++20): independent development module
 
-This module is a **separately compiled native development component**. It is **not** currently connected to the VECTOR JavaScript audio graph, and it is not a WASAPI/ASIO driver.
+This module is **not connected to the Electron/Web Audio transport**. It is not the production engine of ORBIT DJ Studio.
 
-## Design
+## Delivered in this increment
 
-- `include/vector_audio/spsc_stereo_ring.hpp`: fixed-capacity, power-of-two float32 interleaved stereo ring buffer. One producer and one consumer only; release/acquire atomics; the read path pads missing frames with silence; overflow and underrun counters. No heap allocations in push/pop.
-- `include/vector_audio/offline_backend.hpp`: deterministic callback-driven backend with sample rate and block size configuration. It has no physical audio devices; it is a test scaffold for eventual WASAPI Exclusive/ASIO drivers.
-- `tests/native_audio_test.cpp`: wraparound, stereo samples, overflow/underrun, zero padding, callback lifecycle and an accelerated simulation of 172,800,000 samples (one hour at 48 kHz). This is **not** an hour of real-time playback.
+- Four-deck mixer with fixed-capacity SPSC audio queues, per-deck gain/low-pass/PFL, a constant-power crossfader and separate logical master/cue buses.
+- A four-stream mixer for user-supplied pre-separated stems, with mute/solo/gain. No AI separation model or weights are shipped.
+- Monotonic 14-bit jog counter tracker and independent quadrature phase/direction diagnostic. No proprietary timecode algorithms.
+- Allocation-free 100us-bucket render CPU-time histogram, callback overruns and suspected late endpoint events.
+- Windows-only executable: real event-driven WASAPI Shared/Exclusive float32 stereo output, IAudioRenderClient, actual endpoint buffer frames, MMCSS request, stream latency as reported by the driver, and QueryPerformanceCounter callback timing.
+- Linux/Windows synthetic native tests with CTest. A success does not certify physical controllers or sound cards.
 
-## Build and test (Windows/Linux)
+## Build and run
 
-From `apps/vector-dj` with CMake 3.20+ and a C++20 compiler:
+Requires CMake 3.20+ and a C++20 compiler. At the repository root:
 
-```powershell
-npm run qa:native
-```
+~~~sh
+cmake -S apps/vector-dj/native -B native-build -DCMAKE_BUILD_TYPE=Release
+cmake --build native-build --config Release
+ctest --test-dir native-build -C Release --output-on-failure
+~~~
 
-Or:
+Windows-only, on a machine with a compatible output device, and after opting in to outputting a quiet test tone:
 
-```powershell
-cmake -S native -B native/build
-cmake --build native/build --config Release
-ctest --test-dir native/build -C Release --output-on-failure
-```
+~~~powershell
+.\native-build\Release\vector_wasapi_probe.exe --shared --seconds=10 --rate=48000 --buffer=256
+.\native-build\Release\vector_wasapi_probe.exe --exclusive --seconds=10 --rate=48000 --buffer=256
+~~~
 
-The initial Linux Release build and one CTest suite passed in the development environment. Windows compilation and physical audio-driver run have not been checked.
+The probe refuses unsupported exact sample format/rate/mode instead of silently falling back. Its output is JSON: driver-reported stream latency and *CPU callback time* p95/p99/max. These are NOT physical ADC-to-DAC round-trip measurements or confirmed driver xruns.
 
-## Acceptance boundary
+## What is NOT finished
 
-The ring alone does not provide sample-rate conversion, effects, beatgrid scheduling, ASIO, WASAPI, synchronization across independent device clocks, low-latency cross-process IPC, or MIDI/HID. Integration with the existing Web Audio program and an actual Windows audio backend remains open.
+Electron-to-native engine IPC, production DSP use, ASIO, physical audio input capture, true per-device timebase sync, scratch transport/control surface drivers, full commercial DVS timecode decode, realtime AI separation, physical dropouts/loopback certification, full rekordbox XML fidelity and signed install/updates are not yet delivered.
 
-Proposed physical targets, **not test results**: 48 kHz, 256 frames per processing block (~5.33 ms), input-output p95 roundtrip <=12 ms where feasible, zero logged xrun/dropout events over a real 60-minute run, and separately measured master/cue drift. See `../docs/PRO_ACCEPTANCE_GATES_BG.md`.
+No Steinberg ASIO SDK or proprietary model weights, timecodes, vendor binaries or logos are bundled. ASIO source and redistribution terms must be reviewed before any licensed integration.
 
-License-sensitive dependencies (e.g., ASIO SDK, third-party stem model weights) must be reviewed before distribution.
+Read the acceptance matrix at docs/NATIVE_REALTIME_HARDWARE_20261129_BG.md.
