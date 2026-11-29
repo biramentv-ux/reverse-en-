@@ -59,3 +59,7 @@
 `node --test apps/vector-dj/tests/traktor-mapping-packs.test.mjs apps/vector-dj/tests/traktor-mapping-ui.test.mjs apps/vector-dj/tests/midi-ui.test.mjs`
 
 Целта е вярна, документирана и защитена база за специализирани моделни mapping пакети, без неверни твърдения за „100% поддържани конзоли“.
+
+## Hardware Lab (същият MIDI панел)
+
+Добавено е ръчно разрешавано **MIDI LED output feedback** от научените състояния на бутоните и **read-only WebHID capture** на NI устройства. Няма сертифицирани factory output адреси и не се изпращат непроверени HID отчети. Виж [TRAKTOR_HARDWARE_LAB_BG.md](./TRAKTOR_HARDWARE_LAB_BG.md) и [матрицата за физически тестове](./TRAKTOR_HARDWARE_ACCEPTANCE.json).

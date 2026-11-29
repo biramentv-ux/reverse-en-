@@ -23,3 +23,8 @@
 .traktor-pack-actions button{min-height:38px;font-size:11px}
 #traktor-pack-progress{border-left:2px solid #ace66b;padding:8px 12px;min-height:36px;white-space:normal}
 .traktor-preset-library a{color:#addf75}
+
+#vector-hardware-tools textarea{display:block;min-width:0;width:100%;min-height:135px;margin:8px 0;padding:10px;font:11px Consolas,monospace;color:#eff5fa;background:#0d1821;border:1px solid #435d6f;border-radius:5px;resize:vertical}
+#vector-hardware-tools select{min-width:210px}
+#vector-hardware-tools output{font:11px Consolas,monospace;display:block;overflow-wrap:anywhere;color:#c9d4e1}
+#vector-hardware-tools button:focus-visible{outline:2px solid #b1e75d;outline-offset:2px}
