@@ -18,6 +18,8 @@
     "fourdeck.css",
     "full-backup-ui.js",
     "full-backup.js",
+    "global-fx-matrix.js",
+    "global-fx-ui.js",
     "harmonic-key.js",
     "hot-loops.js",
     "icon-192.png",
