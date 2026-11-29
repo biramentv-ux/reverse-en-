@@ -1,0 +1,41 @@
+/* Local open-format EXPORT / EDIT / VIDEO / LIGHTING workspace, independent of vendor assets. */
+.rbx-local-modes{background:#101723;border:1px solid #35445b;border-radius:8px;
+  margin:12px 6px;color:#d8e4f3;overflow:hidden;}
+.rbx-local-modes>summary{cursor:pointer;color:#8abafa;font:700 11px "Segoe UI",Arial,sans-serif;
+  padding:12px 14px;letter-spacing:.5px;}
+.rbx-local-modes[open]>summary{border-bottom:1px solid #38445b;}
+.rbx-local-note{color:#adc1d9;font:11px/1.5 Arial,sans-serif;margin:10px 14px;}
+.rbx-local-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px;}
+.rbx-local-section{border:1px solid #35465d;background:#161f2d;border-radius:5px;padding:12px;
+  display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;}
+.rbx-local-section h3{font:bold 12px Arial,sans-serif;color:#aed2ff;margin:0;}
+.rbx-local-section p{font:11px/1.4 Arial,sans-serif;color:#adbbd0;margin:2px 0 6px;}
+.rbx-local-section label{font:10px Arial,sans-serif;color:#bacbe0;display:flex;
+  flex-direction:column;gap:5px;min-width:0;}
+.rbx-local-section select,.rbx-local-section input:not([type=checkbox]):not([type=range]),
+.rbx-local-section textarea{border:1px solid #4c5d76;color:#e3f0ff;background:#101726;
+  padding:7px;border-radius:4px;min-width:0;font:11px Arial,sans-serif;}
+.rbx-local-section input[type=range]{width:100%;accent-color:#86b6ff;}
+.rbx-local-section input[type=checkbox]{accent-color:#86b6ff;}
+.rbx-local-section button,.rbx-local-section a[download]{font:600 10px Arial,sans-serif;
+  color:#c7e3ff;padding:9px;border:1px solid #537dae;border-radius:4px;
+  background:#1d3651;text-decoration:none;cursor:pointer;text-align:center;}
+.rbx-local-section button:disabled{opacity:.55;cursor:not-allowed;}
+.rbx-local-section button:focus-visible,.rbx-local-section input:focus-visible{outline:2px solid #a2d0ff;}
+.rbx-local-section output{display:block;color:#a8cae8;font:11px/1.45 Arial,sans-serif;min-height:24px;overflow-wrap:anywhere;}
+.rbx-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+.rbx-local-buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+.rbx-local-buttons label{flex-direction:row;align-items:center;gap:4px;}
+.rbx-local-section textarea{resize:vertical;min-height:66px;max-height:210px;}
+.rbx-video-stage{position:relative;background:#05080c;aspect-ratio:16/9;max-height:330px;
+  overflow:hidden;border:1px solid #425775;border-radius:4px;}
+.rbx-video-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+  pointer-events:none;}
+.rbx-video-stage .rbx-video-empty{position:absolute;inset:0;display:grid;place-items:center;
+  color:#73839e;font:11px Arial,sans-serif;}
+.rbx-video-stage .rbx-video-empty[hidden]{display:none;}
+.rbx-light-preview{height:65px;background:#0e3e78;border:1px solid #496083;
+  border-radius:4px;box-shadow:inset 0 0 25px #0006;}
+@media(max-width:900px){.rbx-local-grid{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:520px){.rbx-edit-fields{grid-template-columns:minmax(0,1fr);}
+  .rbx-local-grid{padding:6px;}.rbx-local-section{padding:9px;}}
