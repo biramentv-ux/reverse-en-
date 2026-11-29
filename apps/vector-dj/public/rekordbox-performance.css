@@ -26,3 +26,8 @@ body[data-dj-skin="rekordbox"] .rbx-effects,body[data-dj-skin="rekordbox"] .rbx-
 body[data-dj-skin="rekordbox"] .rbx-fx-line{background:#0c141d}
 @media(min-width:1550px){.rbx-pads{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @media(max-width:650px){.rbx-fx-line{gap:7px}.rbx-pad{min-height:46px}.rbx-cue-controls{gap:6px}}
+
+.rbx-pad-editor{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px;margin-top:9px;border:1px solid #3a4a5a;background:#111b25}
+.rbx-pad-editor label{display:flex;align-items:center;gap:5px;color:#b9cfdd;font-size:9px}
+.rbx-pad-editor select{font-size:10px;max-width:105px;padding:5px;background:#172534;color:#d5eafb;border:1px solid #466079}
+.rbx-pad-editor button{font-size:9px;padding:6px 8px}
