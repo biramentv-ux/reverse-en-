@@ -17,3 +17,5 @@
 .native-timeline input[type=number]{background:#13242d;border:1px solid #4e7280;color:#fff;
   width:6rem;padding:.25rem;border-radius:3px}
 .native-timeline button{margin:.2rem}
+
+.native-timeline .native-scratch-speed{width:8rem;vertical-align:middle}

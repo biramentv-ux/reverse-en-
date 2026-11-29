@@ -40,10 +40,14 @@ export function midiTargets(document){
     '#native-transport-controls .native-deck-gain[data-deck="'+i+'"]','Native WAV');
   range('native.master','Native WASAPI master',
     '#native-transport-controls .native-master-gain','Native WAV');
+  for(let i=0;i<4;i++)range('native.deck.'+DECK_IDS[i]+'.scratchSpeed',
+    'Native deck '+DECK_IDS[i].toUpperCase()+' signed scratch speed',
+    '#native-transport-controls .native-scratch-speed[data-deck="'+i+'"]','Native WAV');
   for(let i=0;i<4;i++)for(const [slug,label,cls] of [
     ['jogBackward','Jog minus 100ms','.native-jog-back'],
     ['jogForward','Jog plus 100ms','.native-jog-forward'],
-    ['loopOff','Loop OFF','.native-loop-off']
+    ['loopOff','Loop OFF','.native-loop-off'],
+    ['scratchOff','Scratch OFF','.native-scratch-off']
   ])button('native.deck.'+DECK_IDS[i]+'.'+slug,
     'Native deck '+DECK_IDS[i].toUpperCase()+' '+label,
     '#native-transport-controls '+cls+'[data-deck="'+i+'"]','Native WAV');

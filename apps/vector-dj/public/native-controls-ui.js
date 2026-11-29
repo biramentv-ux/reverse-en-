@@ -1,3 +1,8 @@
+function docuScratchLabel(document,index,slider){
+  const label=document.createElement('label');
+  label.textContent='Deck '+String.fromCharCode(65+index)+' reverse / forward scratch ';
+  label.append(slider);return label;
+}
 // Native WASAPI transport is available ONLY in the Electron desktop preload.
 // Browser/PWA has no privileged IPC. It never loads audio files itself.
 export function mountNativeControls({document=globalThis.document,bridge=globalThis.vectorNative}={}){
@@ -77,6 +82,29 @@ export function mountNativeControls({document=globalThis.document,bridge=globalT
     makeControl('native-loop-off','LOOP OFF',()=>({action:'loopOff',deck:i}));
     makeControl('native-jog-back','JOG −100ms',()=>({action:'jog',deck:i,value:-100}));
     makeControl('native-jog-forward','JOG +100ms',()=>({action:'jog',deck:i,value:100}));
+    const scratch=document.createElement('input');
+    scratch.type='range';scratch.className='native-scratch-speed';scratch.dataset.deck=String(i);
+    scratch.min='-2';scratch.max='2';scratch.step='0.05';scratch.value='0';
+    scratch.disabled=true;scratch.setAttribute('aria-label','Native deck '+String.fromCharCode(65+i)+' signed scratch speed');
+    let lastScrubAt=-Infinity;
+    scratch.oninput=async()=>{
+      const now=Date.now();
+      if(now-lastScrubAt<40)return;
+      lastScrubAt=now;
+      try{await bridge.control({action:'scratch',deck:i,value:Number(scratch.value)});}
+      catch(error){status.textContent='Scratch unavailable: '+(error?.message||'device unavailable');}
+    };
+    const endScratch=async()=>{
+      scratch.value='0';
+      try{await bridge.control({action:'scratchOff',deck:i});}
+      catch(error){status.textContent='Scratch OFF failed: '+(error?.message||'device unavailable');}
+    };
+    scratch.onchange=endScratch;
+    const label=docuScratchLabel(document, i, scratch);
+    advanced.append(label);
+    makeControl('native-scratch-off','SCRATCH OFF',()=>({action:'scratchOff',deck:i}));
+    controls.push(scratch);
+
     actions.append(button,wrapper,advanced);buttons.push(button);gains.push(gain);
     timelines.push({controls,inputs:[seek,loopIn,loopOut]});
   }
