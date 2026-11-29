@@ -78,3 +78,35 @@ test('MIDI output remains off until consent, selection and Start; disconnect sen
   assert.equal(out.closed,1);
   assert.equal(errors.length,0);
 });
+
+
+test('SYNC MASTER tempo follow is optional, uses live BPM and stops if deck transport ends',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const sent=[],out={id:'out',state:'connected',name:'Clock receiver',
+    async open(){},async close(){},clear(){},send(data){sent.push(data[0]);}};
+  navigator.requestMIDIAccess=async()=>({inputs:new Map(),outputs:new Map([[out.id,out]])});
+  let masterTempo=null;const errors=[];
+  const ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e),
+    getMasterTempo:()=>masterTempo});
+  t.after(()=>ui.clock.detach());
+  await $('#midi-connect').onclick();
+  $('#midi-clock-output').value=out.id;$('#midi-clock-output').onchange();
+  $('#midi-clock-follow').checked=true;$('#midi-clock-follow').onchange();
+  assert.equal($('#midi-clock-bpm').disabled,true);
+  await $('#midi-clock-start').onclick();
+  assert.match($('#midi-feedback').textContent,/Play a loaded SYNC MASTER/);
+  assert.equal(ui.clock.running,false);
+  masterTempo=126;
+  await $('#midi-clock-start').onclick();
+  assert.equal(ui.clock.bpm,126);
+  assert.equal(sent[0],0xfa);
+  masterTempo=130;
+  await new Promise(resolve=>setTimeout(resolve,220));
+  assert.equal(ui.clock.bpm,130);
+  masterTempo=null;
+  await new Promise(resolve=>setTimeout(resolve,220));
+  assert.equal(ui.clock.running,false);
+  assert.equal(sent.at(-1),0xfc);
+  assert.equal($('#midi-clock-stop').disabled,true);
+  await $('#midi-disconnect').onclick();
+});
