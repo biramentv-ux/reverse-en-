@@ -4,6 +4,7 @@ import { planTempoFollow, planFourDeckAlignment } from './sync-schedule.js';
 import {registerPitch,paddedPitchBuffer,pitchNode,pitchLatency,PITCH_PREROLL,PITCH_PREFIX} from './pitch.js';
 import {DeckEffects,echoSeconds} from './effects.js';
 import {BrowserFxRack} from './traktor-fx-web.js';
+import {GlobalFxMatrix,defaultGlobalFxState} from './global-fx-matrix.js';
 import {Sampler} from './sampler.js';
 import {DECK_IDS,DEFAULT_ASSIGNMENTS,channelBlend} from './mixer-routing.js';
 
@@ -56,6 +57,7 @@ export class AudioEngine {
       this.cueVolume.connect(this.monoCue); this.monoCue.connect(this.splitMerger, 0, 0);
       this.splitMerger.connect(this.splitGate); this.splitGate.connect(c.destination);
       this.decks = DECK_IDS.map(()=>new Deck(this)); this.setCrossfade(this.fade);
+      this.globalFx = new GlobalFxMatrix(this,defaultGlobalFxState());
       this.sampler=new Sampler(this);
       this.setOutputMode(this.outputMode);
   }
@@ -216,7 +218,10 @@ export class Deck {
   position() { return this.positionAtTime(this.ctx.currentTime); }
   load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer; this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
   setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();this.traktorFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));}
-  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));this.traktorFx.setTempo(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);}
+  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));this.traktorFx.setTempo(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);
+    const index=this.engine.decks.indexOf(this);
+    if(index>=0)this.engine.globalFx?.updateTempo(index);
+  }
   async setKeyLock(enabled){
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(enabled)await registerPitch(this.ctx);
