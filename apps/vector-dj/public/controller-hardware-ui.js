@@ -1,5 +1,6 @@
 import {learnedLedProfile,validateLedProfile,MidiLedFeedback,
-  NativeInstrumentsHidProbe,AlphaThetaHidProbe,HidButtonBridge} from './controller-hardware.js';
+  NativeInstrumentsHidProbe,AlphaThetaHidProbe,HidButtonBridge,
+  NativeTraktorHidBridge} from './controller-hardware.js';
 
 export function mountControllerHardware({document,router,connection,clock,onError=()=>{}}){
   if(!document?.createElement||!router||!connection)throw Error('Hardware panel requires MIDI controls');
@@ -19,7 +20,7 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       '<button id="vector-led-export" type="button">Export LED map JSON</button>'+
     '</div>'+
     '<p id="vector-led-status" role="status" aria-live="polite">LED output disabled. No MIDI Note/CC messages sent.</p>'+
-    '<details class="midi-clock-panel"><summary>Native Instruments USB HID · read-only diagnostics</summary>'+
+    '<details class="midi-clock-panel"><summary>Native Instruments USB HID · diagnostics + calibrated native input</summary>'+
       '<p>Explicit USB permission is required. Only NI vendor ID 0x17CC can be selected. Diagnostic capture reads up to 128 input reports (maximum 64 bytes each). No HID output reports, firmware commands, decoder or audio transfer.</p>'+
       '<div class="traktor-pack-actions">'+
         '<button id="vector-hid-open" type="button">Choose NI HID device</button>'+
@@ -28,6 +29,16 @@ export function mountControllerHardware({document,router,connection,clock,onErro
       '</div>'+
       '<p id="vector-hid-status" role="status" aria-live="polite">HID disconnected. No device permissions requested.</p>'+
       '<output id="vector-hid-last" aria-label="Last sampled HID report">No input reports captured.</output>'+
+      '<details class="midi-clock-panel"><summary>NATIVE TRAKTOR HID BUTTON / SHIFT / JOG INPUT · OFF BY DEFAULT</summary>'+
+        '<p>Use only a profile measured on your own Native Instruments controller (exact USB VID 0x17CC and PID). Native S4 MK3 uses HID, not ordinary MIDI mode. VECTOR does not guess NHL report offsets, LED packets or driver commands.</p>'+
+        '<p>Calibrated jog reports drive desktop native Scratch Speed only while the native WAV session is enabled. Disarm stops scratch. Test at ZERO MASTER volume.</p>'+
+        '<label>Calibrated NI USB HID profile JSON<textarea id="vector-ni-hid-map" rows="8" spellcheck="false" placeholder="vector-ni-native-hid-controls-v1: vendorId, productId, buttons, shift, jogs"></textarea></label>'+
+        '<div class="traktor-pack-actions">'+
+          '<button id="vector-ni-hid-arm" type="button" disabled>Arm NI native HID controls (confirm)</button>'+
+          '<button id="vector-ni-hid-disarm" type="button" disabled>Disarm NI native HID controls</button>'+
+        '</div>'+
+        '<p id="vector-ni-hid-map-status" role="status" aria-live="polite">DISARMED · HID input is diagnostic only.</p>'+
+      '</details>'+
     '</details>';
   anchor.after(root);
   // Separate opt-in Pioneer DJ / AlphaTheta read-only hardware capture.
@@ -124,12 +135,18 @@ export function mountControllerHardware({document,router,connection,clock,onErro
   const status=msg=>{$('#vector-led-status').textContent=msg;};
   const hidStatus=msg=>{$('#vector-hid-status').textContent=msg;};
   const feedback=new MidiLedFeedback({document,onError});
+  const niBridge=new NativeTraktorHidBridge({targets:[...router.targets.values()]});
   const probe=new NativeInstrumentsHidProbe({
     hid:document.defaultView?.navigator?.hid||globalThis.navigator?.hid,
     onRecord:(record,count)=>{
       $('#vector-hid-last').textContent='Report '+count+' · ID '+record.reportId+
         ' · '+record.bytes.map(x=>x.toString(16).padStart(2,'0')).join(' ');
-      hidStatus('Read-only HID capture · '+count+' / 128 reports sampled. No commands transmitted.');
+      hidStatus('NI HID input · '+count+' / 128 diagnostic reports saved. No HID output.');
+      if(niBridge.armed){
+        try{niBridge.handle(record);}
+        catch(error){niBridge.disarm();$('#vector-ni-hid-map-status').textContent=
+          'DISARMED after HID input error: '+error.message;onError(error);}
+      }
     }
   });
   let ledObjectUrl=null,hidObjectUrl=null;
@@ -208,14 +225,37 @@ export function mountControllerHardware({document,router,connection,clock,onErro
           details.vendorId.toString(16)+':'+details.productId.toString(16));
         $('#vector-hid-open').disabled=true;$('#vector-hid-close').disabled=false;
         $('#vector-hid-export').disabled=false;
+        $('#vector-ni-hid-arm').disabled=false;
       }else hidStatus('No HID device selected.');
     }catch(error){hidStatus(error.message);onError(error);}
   });
   $('#vector-hid-close').addEventListener('click',async()=>{
-    try{await probe.disconnect();$('#vector-hid-open').disabled=false;
-      $('#vector-hid-close').disabled=true;
+    try{niBridge.disarm();await probe.disconnect();$('#vector-hid-open').disabled=false;
+      $('#vector-hid-close').disabled=true;$('#vector-ni-hid-arm').disabled=true;
+      $('#vector-ni-hid-disarm').disabled=true;
+      $('#vector-ni-hid-map-status').textContent='DISARMED. Native Scratch OFF and buttons released.';
       hidStatus('HID disconnected; captured reports remain in memory until this page closes.');
     }catch(error){hidStatus(error.message);onError(error);}
+  });
+  $('#vector-ni-hid-arm').addEventListener('click',()=>{
+    try{
+      if(!probe.device)throw Error('Select an NI HID device before arming.');
+      if(typeof document.defaultView?.confirm!=='function'||
+         !document.defaultView.confirm(
+           'Allow THIS measured NI HID profile to control deck buttons and native Jog/Scratch? Exact VID/PID required. Test at ZERO volume. No automatic trust or output reports. Continue?'))return;
+      const result=niBridge.arm($('#vector-ni-hid-map').value,probe.device);
+      $('#vector-ni-hid-arm').disabled=true;
+      $('#vector-ni-hid-disarm').disabled=false;
+      $('#vector-ni-hid-map-status').textContent='ARMED · '+result.buttons+
+        ' buttons · '+result.jogs+' jogs · SHIFT '+(result.shift?'ON':'OFF')+
+        '. First HID input calibrates; no factory offsets assumed.';
+    }catch(error){$('#vector-ni-hid-map-status').textContent=error.message;onError(error);}
+  });
+  $('#vector-ni-hid-disarm').addEventListener('click',()=>{
+    niBridge.disarm();
+    $('#vector-ni-hid-arm').disabled=!probe.device;
+    $('#vector-ni-hid-disarm').disabled=true;
+    $('#vector-ni-hid-map-status').textContent='NI native HID DISARMED; scratch stopped.';
   });
   $('#vector-hid-export').addEventListener('click',()=>{
     try{download(probe.exportText(),'vector-ni-hid-capture.json','hid');
@@ -228,13 +268,13 @@ export function mountControllerHardware({document,router,connection,clock,onErro
     get outputId(){return feedback.outputId;},
     stop:async()=>{await feedback.stop();refresh();},
     async close(){
-      hidBridge.disarm();
+      hidBridge.disarm();niBridge.disarm();
       await feedback.stop();await probe.disconnect();await alphaProbe.disconnect();
       if(alphaDownload)URL.revokeObjectURL(alphaDownload);
       alphaPanel.remove();
       if(ledObjectUrl)URL.revokeObjectURL(ledObjectUrl);
       if(hidObjectUrl)URL.revokeObjectURL(hidObjectUrl);
     },
-    probe,alphaProbe,hidBridge,feedback
+    probe,alphaProbe,hidBridge,niBridge,feedback
   };
 }
