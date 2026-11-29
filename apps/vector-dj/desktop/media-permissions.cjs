@@ -8,6 +8,7 @@ function approvedAudioPermissionCheck(permission,details,allowed){
   return permission==='media'&&allowed===true&&
     // Chromium may omit mediaType on preflight checks. Actual requests MUST
     // independently pass audioOnlyMediaRequest, so this does not allow video.
-    (details?.mediaType===undefined||details.mediaType==='audio');
+    (details?.mediaType===undefined||details.mediaType==='audio'||
+     details.mediaType==='unknown');
 }
 module.exports={audioOnlyMediaRequest,approvedAudioPermissionCheck};
