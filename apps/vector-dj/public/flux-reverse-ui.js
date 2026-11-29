@@ -56,11 +56,11 @@ export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
     for(const name of ['pointerup','pointercancel','lostpointercapture'])
       button.addEventListener(name,e=>release('pointer:'+e.pointerId));
     button.addEventListener('keydown',e=>{
-      if(![' ','Enter'].includes(e.key))return;e.preventDefault();
+      if(![' ','Enter'].includes(e.key))return;e.preventDefault();e.stopPropagation();
       if(!e.repeat)engage(type,'keyboard');
     });
     button.addEventListener('keyup',e=>{
-      if(![' ','Enter'].includes(e.key))return;e.preventDefault();release('keyboard');
+      if(![' ','Enter'].includes(e.key))return;e.preventDefault();e.stopPropagation();release('keyboard');
     });
     button.addEventListener('blur',()=>release('keyboard'));
   }
