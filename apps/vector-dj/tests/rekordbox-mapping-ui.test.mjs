@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountTraktorMappingPacks} from '../public/traktor-mapping-ui.js';
+import {mountRekordboxMappingPacks} from '../public/rekordbox-mapping-ui.js';
+import {MidiRouter} from '../public/midi-router.js';
+import {midiTargets} from '../public/midi-targets.js';
+import {domFixture} from './helpers/dom.mjs';
+
+test('rekordbox catalog mounts, filters 43 models and blocks protocol-gated hardware',async t=>{
+  const {document,$}=await domFixture(t);
+  const router=new MidiRouter(midiTargets(document));
+  const port={id:'ddj-usb-1',name:'Pioneer DDJ-FLX4'};
+  const connection={port,selecting:false,inputs:()=>[port]};
+  const lib=mountRekordboxMappingPacks({document,router,connection});
+  assert.ok($('#rekordbox-preset-library'));
+  assert.equal($('#rbx-pack-model').options.length,43);
+  assert.match($('#rbx-pack-count').textContent,/43 \/ 43/);
+  $('#rbx-pack-filter').value='mixer';
+  $('#rbx-pack-filter').dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal($('#rbx-pack-model').options.length,13);
+  assert.equal($('#rbx-pack-start').disabled,true);
+  assert.match($('#rbx-pack-details').textContent,/protocol-gated/);
+  $('#rbx-pack-filter').value='controller';
+  $('#rbx-pack-filter').dispatchEvent(new document.defaultView.Event('change'));
+  $('#rbx-pack-search').value='FLX4';
+  $('#rbx-pack-search').dispatchEvent(new document.defaultView.Event('input'));
+  assert.equal($('#rbx-pack-model').options.length,1);
+  assert.equal($('#rbx-pack-model').value,'ddj-flx4');
+  assert.equal($('#rbx-pack-start').disabled,false);
+  assert.ok($('#rbx-pack-preview').children.length>0);
+  lib.close();
+});
+test('Guided Learn captures real input Note/CC, supports skip and preserves learned controls on cancel',async t=>{
+  const {document,$}=await domFixture(t);
+  let lib;
+  const router=new MidiRouter(midiTargets(document),
+    {onResult:result=>lib?.onRouterResult(result)});
+  const port={id:'pioneer-usb',name:'Pioneer DDJ-FLX4'};
+  const connection={port,selecting:false,inputs:()=>[port]};
+  lib=mountRekordboxMappingPacks({document,router,connection});
+  $('#rbx-pack-model').value='ddj-flx4';
+  $('#rbx-pack-model').dispatchEvent(new document.defaultView.Event('change'));
+  $('#rbx-pack-start').click();
+  assert.equal(router.learning.targetId,'deck.a.play');
+  router.handle(port,[0x90,38,127]);
+  assert.equal(router.mappings.length,1);
+  assert.equal(router.mappings[0].number,38);
+  assert.equal(router.mappings[0].deviceId,port.id);
+  assert.equal(router.learning.targetId,'deck.a.cue');
+  $('#rbx-pack-skip').click();
+  assert.equal(router.learning.targetId,'deck.a.sync');
+  $('#rbx-pack-stop').click();
+  assert.equal(router.learning,null);
+  assert.equal(router.mappings.length,1);
+  assert.equal($('#rbx-pack-stop').disabled,true);
+  lib.close();
+});
+test('Selecting model by port name is only a suggestion and never opens MIDI permission or maps controls',async t=>{
+  const {document,$}=await domFixture(t);
+  const router=new MidiRouter(midiTargets(document));
+  const port={id:'p',name:'Pioneer DJ DDJ-FLX6-GT MIDI'};
+  const connection={port,selecting:false,inputs:()=>[port]};
+  const lib=mountRekordboxMappingPacks({document,router,connection});
+  $('#rbx-pack-detect').click();
+  assert.equal($('#rbx-pack-model').value,'ddj-flx6-gt');
+  assert.equal(router.mappings.length,0);
+  assert.equal(router.learning,null);
+  assert.match($('#rbx-pack-progress').textContent,/not verified hardware detection/i);
+  lib.close();
+});
+test('User-approved reference map is real vector-midi v1 and only applies to selected port',async t=>{
+  const {document,$}=await domFixture(t);
+  const router=new MidiRouter(midiTargets(document));
+  const port={id:'physical-ddj',name:'Programmable MIDI'};
+  const connection={port,selecting:false,inputs:()=>[port]};
+  const lib=mountRekordboxMappingPacks({document,router,connection});
+  document.defaultView.confirm=()=>true;
+  t.after(()=>{document.defaultView.confirm=()=>false;});
+  $('#rbx-pack-ref-decks').value='4';
+  $('#rbx-pack-reference').click();
+  assert.equal(router.mappings.length,94);
+  assert.ok(router.mappings.every(x=>x.deviceId===port.id));
+  assert.match($('#rbx-pack-progress').textContent,/4-deck reference imported/);
+  lib.close();
+});
+test('Traktor and rekordbox Guided Learn are mutually exclusive on one physical input',async t=>{
+  const {document,$}=await domFixture(t);
+  let traktor,rekordbox;
+  const router=new MidiRouter(midiTargets(document),{onResult:result=>{
+    traktor?.onRouterResult(result);rekordbox?.onRouterResult(result);
+  }});
+  const port={id:'one',name:'Test MIDI'};
+  const connection={port,selecting:false,inputs:()=>[port]};
+  traktor=mountTraktorMappingPacks({document,router,connection,
+    onStart:()=>rekordbox?.cancel()});
+  rekordbox=mountRekordboxMappingPacks({document,router,connection,
+    onStart:()=>traktor?.cancel()});
+  $('#traktor-pack-model').value='x1-mk2';
+  $('#traktor-pack-model').dispatchEvent(new document.defaultView.Event('change'));
+  $('#traktor-pack-start').click();
+  assert.equal($('#traktor-pack-stop').disabled,false);
+  assert.equal(rekordbox.active,false);
+  $('#rbx-pack-model').value='ddj-flx4';
+  $('#rbx-pack-model').dispatchEvent(new document.defaultView.Event('change'));
+  $('#rbx-pack-start').click();
+  assert.equal($('#traktor-pack-stop').disabled,true);
+  assert.equal(rekordbox.active,true);
+  router.handle(port,[0x90,36,127]);
+  assert.equal(router.mappings.length,1);
+  assert.equal(router.learning.targetId,'deck.a.cue');
+  assert.equal($('#traktor-pack-stop').disabled,true);
+  rekordbox.close();traktor.close();
+});
+test('A disconnected input prevents starting or applying reference maps',async t=>{
+  const {document,$}=await domFixture(t);
+  const router=new MidiRouter(midiTargets(document));
+  const connection={port:null,selecting:false,inputs:()=>[]};
+  const lib=mountRekordboxMappingPacks({document,router,connection});
+  assert.equal($('#rbx-pack-start').disabled,true);
+  assert.equal($('#rbx-pack-reference').disabled,true);
+  assert.equal($('#rbx-pack-detect').disabled,true);
+  lib.close();
+});
