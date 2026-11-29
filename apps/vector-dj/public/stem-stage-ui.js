@@ -93,6 +93,39 @@ export function mountStemStage({engine,onError=()=>{},notify=()=>{}}){
         b.setAttribute('aria-pressed',String(stage.solo===Number(b.dataset.stemSolo))));
     };
   });
+  // These controls act on real per-stem BiquadFilter and post-fader delay send nodes.
+  panel.querySelectorAll('[data-stem-filter]').forEach(input=>{
+    input.addEventListener('input',()=>{
+      try{stage.setFilter(Number(input.dataset.stemFilter),Number(input.value));}
+      catch(error){status.textContent=error.message;onError(error);}
+    });
+  });
+  panel.querySelectorAll('[data-stem-filter-toggle]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      try{
+        const index=Number(button.dataset.stemFilterToggle);
+        stage.setFilterEnabled(index,!stage.filterEnabled[index]);
+        button.setAttribute('aria-pressed',String(stage.filterEnabled[index]));
+        button.textContent=stage.filterEnabled[index]?'FILTER ON':'FILTER OFF';
+      }catch(error){status.textContent=error.message;onError(error);}
+    });
+  });
+  panel.querySelectorAll('[data-stem-send]').forEach(input=>{
+    input.addEventListener('input',()=>{
+      try{stage.setFxSend(Number(input.dataset.stemSend),Number(input.value));}
+      catch(error){status.textContent=error.message;onError(error);}
+    });
+  });
+  panel.querySelectorAll('[data-stem-send-toggle]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      try{
+        const index=Number(button.dataset.stemSendToggle);
+        stage.setFxSendEnabled(index,!stage.fxSendEnabled[index]);
+        button.setAttribute('aria-pressed',String(stage.fxSendEnabled[index]));
+        button.textContent=stage.fxSendEnabled[index]?'FX ON':'FX OFF';
+      }catch(error){status.textContent=error.message;onError(error);}
+    });
+  });
   const exportButton=$('#stem-export-wav');
   if(exportButton)exportButton.onclick=()=>{
     try{
