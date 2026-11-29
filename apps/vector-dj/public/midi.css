@@ -9,3 +9,6 @@
 #midi-clock-start:not(:disabled){background:#35224c;color:#fff;}#midi-clock-stop:not(:disabled){border-color:#a34a55;color:#ffb9b9;}
 #midi-clock-status,#midi-clock-in{font:11px Consolas,monospace;margin:8px 0;color:#d2ddec;}
 @media(max-width:650px){.midi-clock-controls{grid-template-columns:1fr 1fr}.midi-clock-controls label:first-child{grid-column:1/-1}.midi-clock-controls button{width:100%;}}
+
+.midi-clock-controls label.midi-clock-follow{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:8px;font-size:10px;color:#c6b7e6;padding:4px 0;}
+.midi-clock-follow input{width:auto;accent-color:#a36be6;}
