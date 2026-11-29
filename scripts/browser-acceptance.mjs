@@ -796,7 +796,10 @@ async function main(){
       await loaded;
       await eventually(async()=>devtools.evaluate(async function(){
         return document.querySelectorAll('.gfu-unit').length===4&&
-          document.querySelectorAll('.deck .play').length===4;
+          document.querySelectorAll('.deck .play').length===4&&
+          // Wait for asynchronous IndexedDB collection hydration, not only
+          // the synchronously rendered UI shell, before clicking a track row.
+          document.querySelectorAll('#tracks tr').length>=1;
       }),18000);
       return devtools.evaluate(async function(){
         const ui=document.querySelector('#global-fx-units'),

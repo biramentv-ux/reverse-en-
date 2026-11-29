@@ -95,7 +95,8 @@ export class DvsTempoFollower {
   process(packet){
     if(!this.enabled)return false;
     const deck=this.getDeck(this.index);
-    if(!deck?.playing||!deck?.buffer||deck.keyLocked||deck.loop||deck.nudge){
+    if(!deck?.playing||!deck?.buffer||deck.keyLocked||deck.loop||deck.nudge||
+       deck.scheduledRates?.length){
       this.disarm('Deck transport changed; DVS follow stopped.');return false;
     }
     if(!packet?.valid||packet.direction!=='forward'||

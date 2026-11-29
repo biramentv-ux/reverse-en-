@@ -15,7 +15,7 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
     '<output class="m3u-status" role="status" aria-live="polite">Select an exported local playlist; no library changes until confirmation.</output>'+
     '<ol class="m3u-preview-list"></ol>';
   anchor.before(panel);
-  const $=s=>panel.querySelector(s);let preview=null,busy=false;
+  const $=s=>panel.querySelector(s);let preview=null,busy=false,generation=0;
   function status(message){$('.m3u-status').textContent=String(message);}
   function render(){
     $('.m3u-preview').disabled=busy;
@@ -24,11 +24,13 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
   const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{
     status(error.message||String(error));onError(error);
   });
-  async function inspect(text){
-    if(busy)return null;
+  async function inspect(text,token=generation){
+    if(busy||token!==generation)return null;
     busy=true;preview=null;render();
     try{
       const entries=parseM3U(text),result=matchM3U(entries,getTracks());
+      // Ignore results when a different input was selected during file read.
+      if(token!==generation)return null;
       preview=result;
       const list=$('.m3u-preview-list');list.replaceChildren();
       for(const match of result.matched.slice(0,15)){
@@ -41,12 +43,20 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
       return result;
     }finally{busy=false;render();}
   }
-  $('.m3u-file').onchange=()=>{preview=null;$('.m3u-preview-list').replaceChildren();render();};
+  $('.m3u-file').onchange=()=>{
+    generation++;preview=null;$('.m3u-preview-list').replaceChildren();
+    status('Playlist selection changed. Preview the current file before importing.');render();
+  };
   $('.m3u-preview').onclick=safe(async()=>{
     const file=$('.m3u-file').files?.[0];
     if(!file)throw Error('Choose a local .m3u or .m3u8 file');
     if(file.size>M3U_MAX_BYTES)throw Error('M3U file exceeds 1 MiB');
-    await inspect(await file.text());
+    // file.text() can resolve after the user has selected a new file.
+    // A monotonic generation and identity check prevents importing stale A.
+    const token=++generation;
+    const text=await file.text();
+    if(token!==generation||file!==$('.m3u-file').files?.[0])return;
+    await inspect(text,token);
   });
   async function commit(){
     if(busy||!preview?.trackIds.length)return false;
@@ -67,5 +77,5 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
   $('.m3u-commit').onclick=safe(commit);
   render();
   return {element:panel,inspect,commit,getPreview:()=>preview,
-    destroy:()=>{preview=null;panel.remove();}};
+    destroy:()=>{generation++;preview=null;panel.remove();}};
 }
