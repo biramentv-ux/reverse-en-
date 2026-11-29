@@ -24,6 +24,8 @@ export class SchedulingContext {
   createBiquadFilter(){return new Node();}
   createDelay(){return new Node();}
   createConvolver(){return new Node();}
+  createOscillator(){return new Node();}
+  createWaveShaper(){return new Node();}
   createBufferSource(){const node=new Node();this.sources.push(node);return node;}
   createBuffer(channels,length,sampleRate){const data=Array.from({length:channels},()=>new Float32Array(length));return {numberOfChannels:channels,length,sampleRate,duration:length/sampleRate,getChannelData:i=>data[i],copyToChannel:(values,i,offset=0)=>data[i].set(values,offset)};}
 }
