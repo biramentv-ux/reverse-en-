@@ -953,6 +953,39 @@ async function main(){
       });
     });
 
+    await check(report,'real OfflineAudioContext DVS AudioWorklet measures 1kHz quadrature and never leaks audio',async()=>{
+      return devtools.evaluate(async function(){
+        const sampleRate=48000,total=sampleRate;
+        const ctx=new OfflineAudioContext(1,total,sampleRate);
+        await ctx.audioWorklet.addModule(new URL('./dvs-worklet.js',location.href));
+        const node=new AudioWorkletNode(ctx,'vector-dvs-diagnostic-v1',{
+          numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+        const source=ctx.createBufferSource(),buffer=ctx.createBuffer(2,total,sampleRate);
+        const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+        for(let i=0;i<total;i++){
+          const phase=2*Math.PI*1000*i/sampleRate;
+          left[i]=.35*Math.cos(phase);right[i]=.35*Math.sin(phase);
+        }
+        source.buffer=buffer;source.connect(node);node.connect(ctx.destination);
+        const first=new Promise((resolve,reject)=>{
+          const timeout=setTimeout(()=>reject(Error('DVS AudioWorklet emitted no PCM results')),6000);
+          node.port.onmessage=event=>{
+            if(event.data?.type!=='signal')return;
+            clearTimeout(timeout);resolve(event.data);
+          };
+        });
+        source.start();
+        const rendered=await ctx.startRendering(),packet=await first;
+        let max=0;for(const value of rendered.getChannelData(0))max=Math.max(max,Math.abs(value));
+        node.port.close();
+        if(!packet.valid||packet.direction!=='forward'||Math.abs(packet.hz-1000)>3)
+          throw Error('DVS worklet did not detect quadrature at 1000 Hz: '+JSON.stringify(packet));
+        if(max>1e-9)throw Error('Control tone leaked into AudioWorklet output: '+max);
+        return {pass:true,measuredHz:packet.hz,coherence:packet.coherence,
+          controlBusOutputPeak:max,actualBrowserAudioWorklet:true,
+          seratoNoisemapDecoded:false};
+      });
+    });
     await check(report,'Serato DVS lab is opt-in, FX reference controls real DSP and History M3U imports safely',async()=>{
       return devtools.evaluate(async function(){
         const dvs=document.querySelector('.vector-dvs-lab'),
