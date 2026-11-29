@@ -402,6 +402,45 @@ async function main(){
           threeSlotGroup:true,allBypassedAfterTest:true};
       });
     });
+    await check(report,'measured audible DSP changes from eleven real offline audio renderings',async()=>{
+      return devtools.evaluate(async function(){
+        const {BrowserFxRack}=await import('./traktor-fx-web.js');
+        const modes=['Delay','Reverb','Flanger','Gater','Filter','Phaser',
+          'Ring Modulator','Mulholland Drive','Formant Filter','Peak Filter','Tape Delay'];
+        async function rendered(name){
+          const ctx=new OfflineAudioContext(2,22050,44100);
+          const osc=ctx.createOscillator(),rack=new BrowserFxRack(ctx);
+          osc.type='sawtooth';osc.frequency.value=231;
+          osc.connect(rack.input);rack.output.connect(ctx.destination);
+          if(name)rack.configure(0,{name,enabled:true,amount:.85,
+            params:[.75,.65,.95]});
+          osc.start(0);osc.stop(.5);
+          const result=await ctx.startRendering();
+          const data=result.getChannelData(0);
+          const finite=data.every(Number.isFinite);
+          return {data,finite};
+        }
+        const original=await rendered(null),differences={};
+        if(!original.finite)throw Error('Original signal is invalid');
+        for(const mode of modes){
+          const changed=await rendered(mode);
+          if(!changed.finite)throw Error('Nonfinite DSP output from '+mode);
+          let error=0,energy=0;
+          for(let i=0;i<changed.data.length;i++){
+            const d=changed.data[i]-original.data[i];
+            error+=d*d;energy+=changed.data[i]*changed.data[i];
+          }
+          const diffRms=Math.sqrt(error/changed.data.length);
+          const energyRms=Math.sqrt(energy/changed.data.length);
+          if(diffRms<.007||energyRms<.001)
+            throw Error(mode+' did not measurably alter real audio: rms '+diffRms.toFixed(5));
+          differences[mode]=Number(diffRms.toFixed(4));
+        }
+        return {pass:true,verifiedAudioFamilies:modes.length,
+          minimumAudibleDifferenceRms:Math.min(...Object.values(differences)),
+          differences};
+      });
+    });
     await check(report,'installed Service Worker and cached static shell',async()=>{
       return eventually(async()=>devtools.evaluate(async function(){
         const registration=await navigator.serviceWorker.ready;
