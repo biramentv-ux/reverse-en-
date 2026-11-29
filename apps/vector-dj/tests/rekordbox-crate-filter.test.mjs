@@ -14,6 +14,8 @@ test('Select visible tracks never removes tracks hidden by rekordbox BPM filter'
   await $('#crate-form').onsubmit({preventDefault(){}});
   const getCrates=()=>JSON.parse(localStorage.getItem('vector-crates-v1')).crates;
   const id=getCrates()[0].id;
+  // Creating a crate switches to its initially empty collection; return to All.
+  document.querySelector('[data-view="all"]').click();
   $('#crate-select-visible').checked=true;
   $('#crate-select-visible').onchange({target:$('#crate-select-visible')});
   await $('#crate-add').onclick();await tick();
