@@ -54,6 +54,7 @@ static void mixer_test(){
   REQUIRE(mixer.flush_complete(0,token));
   REQUIRE(mixer.buffered(0)==0);
   mixer.set_master_gain(1);mixer.set_gain(0,1);mixer.set_filter_hz(0,0);
+  mixer.set_crossfader(0);
   mixer.set_enabled(0,true);
   std::array<StereoFrame,64> quiet{};
   for(auto& x:quiet)x={.125f,.125f};
