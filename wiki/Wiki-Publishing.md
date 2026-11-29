@@ -37,6 +37,18 @@ git push
 
 Официална документация: [Adding or editing wiki pages](https://docs.github.com/en/communities/documenting-your-project-with-wikis/adding-or-editing-wiki-pages).
 
+
+## Публикуване с GitHub Actions, без локален терминал
+
+В `.github/workflows/publish-wiki.yml` е добавено **ръчно** публикуване. По подразбиране то е **Dry run** и не качва нищо.
+
+1. При първоначално празна Wiki отвори **[създай първа страница](https://github.com/biramentv-ux/reverse-en-/wiki/_new)**, озаглави я `Home`, постави началния текст от [източника `wiki/Home.md`](https://github.com/biramentv-ux/reverse-en-/blob/main/wiki/Home.md) и натисни **Save Page**. Това създава отделното `.wiki.git` хранилище.
+2. Отвори **[Actions → Publish DyrakArmySTUDIO Wiki](https://github.com/biramentv-ux/reverse-en-/actions/workflows/publish-wiki.yml)** → **Run workflow**, клон `main`, и остави `dry_run: true`. Прегледай резюмето на подготвените промени.
+3. След проверка изпълни отново с **`dry_run: false`**. Скриптът копира единствено Markdown страниците от `wiki/`, комитва и изпълнява обикновен `git push` към съществуващата Wiki.
+4. Отвори **[публичната Wiki](https://github.com/biramentv-ux/reverse-en-/wiki)** и провери `Home`, `_Sidebar`, вътрешните връзки и имената.
+
+**Граници:** не се изтриват външни Wiki страници, не се използва force push и няма автоматично публикуване при всеки commit. Workflow изисква успешна Git автентикация към `.wiki.git` с предоставения `GITHUB_TOKEN` и може да бъде блокиран от права/политики. При неуспех използвай локалния `scripts/publish-wiki.ps1` с нормална Git автентикация или настрой разрешенията на Wiki; не добавяй PAT в репото. Този раздел описва пътя за публикуване, **не твърди**, че отделната Wiki вече е синхронизирана.
+
 ## По-бърза безопасна синхронизация
 
 След като GitHub Wiki е включена и е създадена начална `Home` страница, от основното репо на Windows изпълни:
