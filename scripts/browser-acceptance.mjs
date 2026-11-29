@@ -207,6 +207,56 @@ async function main(){
       });
     },{optional:true});
 
+    await check(report,'real Chromium rekordbox workspace switches live layouts without replacing four decks',async()=>{
+      return devtools.evaluate(async function(){
+        const skin=document.querySelector('#dj-skin');
+        const mode=document.querySelector('#dj-mode');
+        const layout=document.querySelector('#dj-layout');
+        const reset=document.querySelector('#dj-clear-filters');
+        if(!skin||!mode||!layout||!reset)
+          return {pass:false,reason:'Missing workspace controls'};
+        const originals=[...'abcd'].map(letter=>document.querySelector('#deck-'+letter));
+        const mixer=document.querySelector('.console .mixer');
+        const beforePlayback=document.querySelector('#deck-a .play')?.getAttribute('aria-pressed');
+        const change=(element,value)=>{
+          element.value=value;
+          element.dispatchEvent(new Event('change',{bubbles:true}));
+        };
+        const skins=['rekordbox','traktor','vector','rekordbox'];
+        const layouts=['focus','vertical','library','compact','four'];
+        const observed=[];
+        for(const name of skins){
+          change(skin,name);
+          if(document.body.dataset.djSkin!==name)throw Error('Skin did not apply: '+name);
+          observed.push(name);
+        }
+        for(const name of layouts){
+          change(layout,name);
+          if(document.body.dataset.djLayout!==name)throw Error('Layout did not apply: '+name);
+          if(originals.some((deck,i)=>deck!==document.querySelector('#deck-'+'abcd'[i]))||
+             mixer!==document.querySelector('.console .mixer'))
+            throw Error('Live audio control nodes were replaced by layout '+name);
+        }
+        change(mode,'prepare');
+        if(document.body.dataset.djMode!=='prepare')throw Error('Preparation mode failed');
+        change(mode,'performance');
+        const bpm=document.querySelector('#dj-bpm-min');
+        bpm.value='299';bpm.dispatchEvent(new Event('input',{bubbles:true}));
+        const filtered=[...document.querySelectorAll('#tracks tr')].filter(row=>!row.hidden).length;
+        if(filtered!==0)throw Error('BPM filtering did not exclude demonstration tracks');
+        reset.click();
+        const restored=[...document.querySelectorAll('#tracks tr')].filter(row=>!row.hidden).length;
+        if(restored<3)throw Error('Reset did not restore visible collection');
+        if(document.querySelector('#deck-a .play')?.getAttribute('aria-pressed')!==beforePlayback)
+          throw Error('Live deck transport was reset by the skin or layout controls');
+        const saved=JSON.parse(localStorage.getItem('vector-dj.workspace.v1')||'null');
+        if(saved?.skin!=='rekordbox'||saved.layout!=='four'||saved.mode!=='performance')
+          throw Error('Workspace preferences not saved');
+        return {pass:true,skins:observed,layouts,visibleAfterReset:restored,
+          preservedTransport:true,preservedDeckAndMixerDOM:true};
+      });
+    });
+
     await check(report,'import a real PCM WAV into IndexedDB from the browser',async()=>{
       return devtools.evaluate(async function(){
         const sampleRate=44100,frames=sampleRate*6,bytes=new ArrayBuffer(44+frames*4);
