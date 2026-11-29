@@ -1,0 +1,166 @@
+name: Publish ORBIT DJ Studio v0.9.0 Beta 1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-orbit-beta.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-studio-v0.9.0-beta.1
+  cancel-in-progress: false
+
+jobs:
+  web-archives:
+    name: Verify and package offline PWA and Node portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exactly the commit to be released
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+      - name: Verify release ancestry and component versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor c1451f815df4e29aeed97bbdfa862d7c8c5c0940 "$GITHUB_SHA"
+          test "$(node -p "require('./package.json').version")" = "0.9.0"
+          test "$(node -p "require('./apps/vector-dj/package.json').version")" = "0.1.0"
+          test -f docs/releases/ORBIT_V0.9.0_BETA1_BG.md
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate web package and strict asset inventory
+        run: node --test tests/pages-build.test.mjs tests/public-release.test.mjs
+      - name: Real Chromium four-deck FX offline and mobile acceptance
+        run: node scripts/browser-acceptance.mjs
+      - name: Build exact static production bundle
+        run: node scripts/build-pages.mjs
+      - name: Produce portable bundles from the tested sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          ( cd _site && zip -q -r ../release-assets/ORBIT-DJ-Studio-v0.9.0-beta.1-Web-PWA.zip . )
+          node --input-type=module -e "import {createPortableBuild} from './apps/vector-dj/scripts/build.mjs';const r=await createPortableBuild('./dist/vector-dj-node-portable');console.log(r);"
+          ( cd dist && zip -q -r ../release-assets/VECTOR-DJ-Studio-v0.1.0-Node-Portable.zip vector-dj-node-portable )
+          unzip -t release-assets/ORBIT-DJ-Studio-v0.9.0-beta.1-Web-PWA.zip
+          unzip -t release-assets/VECTOR-DJ-Studio-v0.1.0-Node-Portable.zip
+      - name: Upload verified web and Node archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-beta-web-packages
+          path: release-assets/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-portable:
+    name: Test build and verify unsigned Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/vector-dj/package-lock.json
+      - name: Install pinned Electron runtime for desktop packaging
+        shell: pwsh
+        run: npm ci --no-audit --no-fund
+      - name: Install pinned VECTOR test modules
+        shell: pwsh
+        working-directory: apps/vector-dj
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run complete VECTOR tests and package Windows Electron
+        shell: pwsh
+        working-directory: apps/vector-dj
+        run: npm run pack:win
+      - name: Verify SHA-256 manifest and create Windows portable archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Get-ChildItem .\apps\vector-dj\dist -Directory | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (-not $folder) { throw 'Missing Windows packaging output' }
+          $portable = Join-Path $folder.FullName 'VECTOR DJ Studio-win32-x64'
+          $manifest = Join-Path $folder.FullName 'build-manifest.json'
+          if (-not (Test-Path $portable)) { throw "Missing Windows desktop directory: $portable" }
+          node .\apps\vector-dj\scripts\verify-windows-package.mjs --package "$portable" --manifest "$manifest" --report "$($folder.FullName)\package-check.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged file hashes failed verification' }
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Compress-Archive -LiteralPath @($portable, $manifest, (Join-Path $folder.FullName 'package-check.json')) -DestinationPath .\release-assets\VECTOR-DJ-Studio-v0.1.0-Windows-x64-UNSIGNED.zip -CompressionLevel Optimal
+          if (-not (Test-Path .\release-assets\VECTOR-DJ-Studio-v0.1.0-Windows-x64-UNSIGNED.zip)) { throw 'ZIP was not created' }
+      - name: Upload verified unsigned Windows portable archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-beta-windows-package
+          path: release-assets/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Create prerelease only after web and Windows succeed
+    runs-on: ubuntu-latest
+    needs: [web-archives, windows-portable]
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+      - name: Download both verified artifact sets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: orbit-beta-*
+          merge-multiple: true
+          path: release-assets
+      - name: Check package completeness and compute SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          for archive in \
+            ORBIT-DJ-Studio-v0.9.0-beta.1-Web-PWA.zip \
+            VECTOR-DJ-Studio-v0.1.0-Node-Portable.zip \
+            VECTOR-DJ-Studio-v0.1.0-Windows-x64-UNSIGNED.zip; do
+            test -s "release-assets/$archive"
+            unzip -t "release-assets/$archive" | tail -1
+          done
+          ( cd release-assets && sha256sum *.zip > SHA256SUMS.txt )
+          cat release-assets/SHA256SUMS.txt
+          git merge-base --is-ancestor c1451f815df4e29aeed97bbdfa862d7c8c5c0940 "$GITHUB_SHA"
+      - name: Publish immutable beta Release, never replace existing tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v0.9.0-beta.1
+        run: |
+          set -euo pipefail
+          if git show-ref --tags --verify --quiet "refs/tags/$TAG"; then
+            echo "Refusing to replace existing tag $TAG" >&2
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Refusing to replace existing published release $TAG" >&2
+            exit 1
+          fi
+          gh release create "$TAG" release-assets/*.zip release-assets/SHA256SUMS.txt \
+            --repo "$GH_REPO" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "ORBIT DJ Studio v0.9.0 Beta 1 | Traktor Cockpit" \
+            --notes-file docs/releases/ORBIT_V0.9.0_BETA1_BG.md
+          gh release view "$TAG" --repo "$GH_REPO" --json name,tagName,isPrerelease,url,assets
