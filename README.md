@@ -2,6 +2,8 @@
 
 > 📚 **Документация:** [DyrakArmySTUDIO Wiki (Markdown)](wiki/Home.md) · [Съдържание](wiki/_Sidebar.md) · [Публикуване в GitHub Wiki](wiki/Wiki-Publishing.md). Wiki е отделно Git хранилище; 20-те подготвени страници са в `wiki/` и се публикуват отделно чрез `scripts/publish-wiki.ps1`.
 
+> **Публична бета и HTTPS тест:** [Инструкции за публикуване](docs/PUBLIC_BETA_DEPLOY_BG.md) · [Автоматичен live smoke workflow](.github/workflows/public-https-smoke.yml) · [Докладване на проблем](https://github.com/biramentv-ux/reverse-en-/issues/new). Изходният код и статичният gh-pages клон сами не доказват активен публичен домейн. Всяка достъпна production инсталация се потвърждава с реална HTTP проверка, без login.
+
 > **DyrakArmySTUDIO — официален сайт:** [dyrakarmy.eu](https://dyrakarmy.eu/) · [VECTOR DJ онлайн](https://dyrakarmy.eu/studio/) · [GitHub Pages настройка](docs/GITHUB_PAGES_BG.md). Домейнът трябва да бъде активиран в GitHub Pages и DNS, преди тези адреси да станат достъпни. Браузърната версия не включва нативни ASIO/Ghidra/REA услуги.
 
 # ORBIT DJ Studio
