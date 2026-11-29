@@ -1,0 +1,167 @@
+import {DvsTempoFollower} from './dvs-lab.js';
+// Browser DVS lab for independently generated quadrature control signals.
+// This does not read Serato's proprietary Noisemap and is NOT Serato DVS support.
+export function mountDvsLab({document:doc=document,root,engine,ensureAudio,
+  mediaDevices=doc.defaultView?.navigator?.mediaDevices,onError=()=>{}}){
+  if(!root||!engine||typeof ensureAudio!=='function')
+    throw Error('DVS Lab requires an audio settings panel and VECTOR AudioEngine');
+  const el=doc.createElement('section');
+  el.className='vector-dvs-lab';
+  el.innerHTML='<h3>DVS INPUT LAB · INDEPENDENT CONTROL SIGNAL</h3>'+
+    '<p>Supports a GENERIC two-channel 1 kHz quadrature signal. Serato Noisemap™ decoding, ABS vinyl position, true reverse scratching and Serato-certified hardware are NOT implemented. The input is silent on the master and headphone buses.</p>'+
+    '<div class="dvs-controls"><button class="dvs-refresh" type="button">FIND INPUTS</button>'+
+    '<label>INPUT <select class="dvs-device" aria-label="DVS stereo input device"></select></label>'+
+    '<button class="dvs-start" type="button">START MONITOR</button>'+
+    '<button class="dvs-stop" type="button" disabled>STOP INPUT</button></div>'+
+    '<div class="dvs-controls"><label>DECK <select class="dvs-deck"><option value="0">A</option>'+
+    '<option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>'+
+    '<label>MODE <select class="dvs-mode"><option value="monitor">MONITOR ONLY</option>'+
+    '<option value="rel">REL · FORWARD TEMPO FOLLOW (TEST)</option>'+
+    '<option value="abs" disabled>ABS · NOT IMPLEMENTED</option></select></label>'+
+    '<button class="dvs-arm" type="button" disabled>ARM REL</button>'+
+    '<button class="dvs-disarm" type="button" disabled>DISARM</button></div>'+
+    '<div class="dvs-meters" aria-label="Live control signal diagnostics">'+
+    '<output class="dvs-left">LEFT —</output><output class="dvs-right">RIGHT —</output>'+
+    '<output class="dvs-rate">SPEED —</output><output class="dvs-quality">QUALITY —</output></div>'+
+    '<output class="dvs-status" role="status" aria-live="polite">Input capture OFF. No permission requested.</output>'+
+    '<details><summary>HARDWARE & LICENSE CHECKLIST</summary>'+
+    '<button type="button" class="dvs-hardware">CHECK BROWSER CAPABILITIES</button>'+
+    '<output class="dvs-hardware-status" role="status">No device inspection yet. Nothing will be activated or unlocked.</output>'+
+    '<p>Web MIDI Learn, standard audio I/O, and browser permissions are independent of Serato-supported controller lists. ASIO, exclusive low-latency drivers, licensed FX, Pitch ’n Time DJ and automatic USB controller certification are not provided.</p></details>';
+  root.append(el);
+  const $=q=>el.querySelector(q);
+  let stream=null,source=null,processor=null,silence=null,active=false,busy=false;
+  let devices=[],recentPacket=null,lastMessageAt=0,disposed=false;
+  const follower=new DvsTempoFollower({getDeck:i=>engine.decks[i],
+    onStatus:message=>status(message)});
+  function status(message){if(!disposed)$('.dvs-status').textContent=String(message);}
+  function render(){
+    $('.dvs-start').disabled=busy||active||!mediaDevices?.getUserMedia||
+      !doc.defaultView?.AudioWorkletNode;
+    $('.dvs-stop').disabled=busy||!active;
+    $('.dvs-refresh').disabled=busy||!mediaDevices?.enumerateDevices;
+    $('.dvs-device').disabled=busy||active;
+    $('.dvs-arm').disabled=busy||!active||follower.enabled||$('.dvs-mode').value!=='rel';
+    $('.dvs-disarm').disabled=busy||!follower.enabled;
+  }
+  async function refreshDevices(){
+    const list=await mediaDevices?.enumerateDevices?.();
+    if(!list)throw Error('Browser audio input enumeration unavailable');
+    devices=list.filter(item=>item.kind==='audioinput');
+    const select=$('.dvs-device'),wanted=select.value;
+    select.replaceChildren();
+    for(const [i,device] of devices.entries()){
+      const option=doc.createElement('option');
+      option.value=device.deviceId;option.textContent=device.label||'Input '+(i+1);
+      select.append(option);
+    }
+    if(devices.some(item=>item.deviceId===wanted))select.value=wanted;
+    status(devices.length?devices.length+' input device(s). Select a stereo line input.':
+      'No browser audio input devices were exposed.');
+    render();return devices.length;
+  }
+  function stop(){
+    follower.disarm('DVS input stopped. Deck transport is unchanged.');
+    if(processor){
+      try{processor.port.postMessage({type:'stop'});}catch{}
+      processor.port.onmessage=null;
+    }
+    for(const node of [source,processor,silence])try{node?.disconnect();}catch{}
+    stream?.getTracks?.().forEach(track=>track.stop());
+    stream=null;source=null;processor=null;silence=null;recentPacket=null;active=false;
+    $('.dvs-left').textContent='LEFT —';$('.dvs-right').textContent='RIGHT —';
+    $('.dvs-rate').textContent='SPEED —';$('.dvs-quality').textContent='QUALITY —';
+    if(!disposed){status('Capture stopped. Microphone/line input tracks released.');render();}
+  }
+  const safe=callback=>(...args)=>Promise.resolve().then(()=>callback(...args)).catch(error=>{
+    status(error.message||String(error));onError(error);
+  });
+  async function start(){
+    if(active||busy)return false;
+    if(!mediaDevices?.getUserMedia||!doc.defaultView?.AudioWorkletNode)
+      throw Error('This browser does not support stereo input and AudioWorklet');
+    busy=true;render();let captured=null,localSource=null,localProcessor=null,localSilence=null;
+    try{
+      await ensureAudio();const ctx=engine.ctx;
+      if(!ctx?.audioWorklet?.addModule||!ctx.createMediaStreamSource)
+        throw Error('AudioWorklet or line input capture unavailable');
+      await ctx.audioWorklet.addModule(new URL('./dvs-worklet.js',import.meta.url));
+      const choice=$('.dvs-device').value;
+      const audio={channelCount:{ideal:2},echoCancellation:false,
+        noiseSuppression:false,autoGainControl:false};
+      if(choice)audio.deviceId={ideal:choice};
+      captured=await mediaDevices.getUserMedia({audio,video:false});
+      localSource=ctx.createMediaStreamSource(captured);
+      localProcessor=new doc.defaultView.AudioWorkletNode(ctx,'vector-dvs-diagnostic-v1',{
+        numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+      localSilence=ctx.createGain();localSilence.gain.value=0;
+      localSource.connect(localProcessor);localProcessor.connect(localSilence);
+      localSilence.connect(ctx.destination);
+      stream=captured;source=localSource;processor=localProcessor;silence=localSilence;
+      active=true;lastMessageAt=Date.now();
+      localProcessor.port.onmessage=event=>{
+        if(!active||disposed||event.data?.type!=='signal')return;
+        const packet=event.data;recentPacket=packet;lastMessageAt=Date.now();
+        $('.dvs-left').textContent='LEFT '+(packet.rmsLeft*100).toFixed(1)+'%';
+        $('.dvs-right').textContent='RIGHT '+(packet.rmsRight*100).toFixed(1)+'%';
+        $('.dvs-rate').textContent=packet.valid?
+          packet.direction.toUpperCase()+' '+(packet.hz||0).toFixed(0)+' Hz · '+
+          (Math.abs(packet.rate)*100).toFixed(1)+'%':'SPEED — UNREADABLE';
+        $('.dvs-quality').textContent='COHERENCE '+(packet.coherence*100).toFixed(1)+
+          '% · CLIPPED '+packet.clipped;
+        if(follower.enabled)follower.process(packet);
+        render();
+      };
+      status('Input monitor running. Generic quadrature signal only; not Noisemap decoding.');
+      return true;
+    }catch(error){
+      for(const node of [localSource,localProcessor,localSilence])try{node?.disconnect();}catch{}
+      captured?.getTracks?.().forEach(track=>track.stop());
+      throw error;
+    }finally{busy=false;render();}
+  }
+  async function checkHardware(){
+    const nav=doc.defaultView?.navigator;
+    const kinds=await mediaDevices?.enumerateDevices?.()||[];
+    const inputs=kinds.filter(d=>d.kind==='audioinput').length;
+    const outputs=kinds.filter(d=>d.kind==='audiooutput').length;
+    const report={secureContext:!!doc.defaultView?.isSecureContext,
+      mediaCapture:!!mediaDevices?.getUserMedia,
+      audioWorklet:!!doc.defaultView?.AudioWorkletNode,
+      webMIDI:typeof nav?.requestMIDIAccess==='function',
+      outputsSelectable:typeof doc.createElement('audio').setSinkId==='function',
+      detectedInputs:inputs,detectedOutputs:outputs,seratoCertified:false,
+      nativeAsio:false,noisemapDecoder:false};
+    $('.dvs-hardware-status').textContent=JSON.stringify(report,null,2);
+    return report;
+  }
+  $('.dvs-refresh').onclick=safe(refreshDevices);
+  $('.dvs-start').onclick=safe(start);
+  $('.dvs-stop').onclick=stop;
+  $('.dvs-mode').onchange=()=>{
+    if($('.dvs-mode').value!=='rel')follower.disarm('Monitor-only mode selected.');
+    render();
+  };
+  $('.dvs-arm').onclick=safe(()=>{
+    if(!active||Date.now()-lastMessageAt>500||!recentPacket?.valid)
+      throw Error('A readable live quadrature signal is required before arming');
+    if(recentPacket.direction!=='forward')throw Error('Reverse motion is not supported');
+    const index=Number($('.dvs-deck').value);
+    follower.arm(index);render();
+  });
+  $('.dvs-disarm').onclick=()=>{follower.disarm();render();};
+  $('.dvs-hardware').onclick=safe(checkHardware);
+  const win=doc.defaultView;
+  const pagehide=()=>stop(),visibility=()=>{
+    if(doc.visibilityState==='hidden'&&follower.enabled){
+      follower.disarm('Background tab: REL tempo follow disarmed for safety.');render();
+    }
+  };
+  win?.addEventListener?.('pagehide',pagehide);
+  doc.addEventListener('visibilitychange',visibility);
+  render();
+  return {element:el,refreshDevices,start,stop,checkHardware,follower,
+    getState:()=>({active,busy,armed:follower.enabled,recentPacket}),
+    destroy:()=>{stop();disposed=true;win?.removeEventListener?.('pagehide',pagehide);
+      doc.removeEventListener('visibilitychange',visibility);el.remove();}};
+}
