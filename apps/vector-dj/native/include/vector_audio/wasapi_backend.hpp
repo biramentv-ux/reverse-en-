@@ -3,8 +3,16 @@
 #include "callback_diagnostics.hpp"
 #include <cstdint>
 #include <atomic>
+#include <string>
+#include <vector>
 namespace vector_audio {
 enum class WasapiMode {shared,exclusive};
+struct WasapiEndpoint final {
+  std::wstring id;
+  std::wstring name;
+};
+// Read-only Windows render endpoint inventory. Never opens a streaming device.
+std::vector<WasapiEndpoint> list_wasapi_endpoints();
 struct WasapiReport final {
   std::uint32_t sample_rate{};
   std::uint32_t requested_buffer_frames{};
@@ -22,5 +30,5 @@ struct WasapiReport final {
 // Throws for unsupported float32 stereo devices and driver errors. No
 // Electron/WebAudio hookup and no physical round-trip proof.
 WasapiReport run_wasapi(AudioSpec spec,WasapiMode mode,std::uint32_t seconds,RenderFn render,void* user,
-                        const std::atomic<bool>* run_flag=nullptr);
+                        const std::atomic<bool>* run_flag=nullptr,const std::wstring& endpoint_id=L"");
 } // namespace vector_audio
