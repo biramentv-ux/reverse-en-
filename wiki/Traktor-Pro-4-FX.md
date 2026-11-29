@@ -1,3 +1,5 @@
+> **Актуализация на пълния каталог (2026-11-29):** [Продуктовата таблица на Native Instruments](https://www.native-instruments.com/products/traktor-pro/) изрично показва **43 Available Effects + 9 Mixer/Channel Effects**. [Онлайн Effect Reference](https://docs.native-instruments.com/online-guides/traktor-pro-manual/en/effect-reference.html) описва подробно само **31 Deck FX**. VECTOR вече има **43 selectable Deck FX + 9 Mixer FX**, но **12-те допълнителни** са реконструирани чрез [NI статия за Filter:92](https://www.native-instruments.com/blogs/blog/how-to-use-mix-effects-with-traktor) и [исторически списък от Traktor MIDI mapping community](https://maps.djtechtools.com/mappings/8878), както и [Macro FX описания от DJ TechTools](https://techtools.zendesk.com/hc/en-us/articles/202165534-NEW-MACRO-FX). Те са **кандидати за съответствие, не е потвърдена еднаквост с FX selector на актуалния Traktor Pro 4**. Това са самостоятелни VECTOR DSP approximations, не NI sound-identical реализации.
+
 # VECTOR DJ — Traktor Pro 4 effect reference
 
 VECTOR DJ вече включва съпоставителен каталог от **31 Deck FX и 9 Mixer FX позиции** с оригинални **Web Audio / AudioWorklet** DSP реализации, използваеми в Chrome/Edge/PWA на четири дека. Това НЕ са копирани Native Instruments DSP алгоритми, пресети или запазена марка VECTOR/NI партньорство.
@@ -25,3 +27,7 @@ VECTOR DJ вече включва съпоставителен каталог о
 - Буферни FX като Beatmasher, Reverse Grain и Transpose Stretch ползват AudioWorklet и поддържащи го браузъри.
 
 **Не е идентична звукова емулация:** оригиналният Traktor Freeze, всички второстепенни бутони, оригиналните 20 патерна, точните аналогови модели и четирите глобални Insert / Send / Post-Fader FX units не са реализирани като 100% функционален паритет. Няма реално проведен дълъг аудио тест с физически контролер.
+
+## Допълнителни 12 historical FX candidates
+
+Filter:92, Wormhole, LaserSlicer, GranuPhase, Bass-o-Matic, PolarWind, EventHorizon, Zzzurp, FlightTest, Strrretch (Slow), Strrretch (Fast), DarkMatter. Във VECTOR има реален оригинален DSP за всеки, но точната идентичност с текущия Traktor Pro 4 selector остава отворена. [Детайли и източници](https://github.com/biramentv-ux/reverse-en-/blob/main/docs/TRAKTOR_PRO_4_FX_MATRIX_BG.md).

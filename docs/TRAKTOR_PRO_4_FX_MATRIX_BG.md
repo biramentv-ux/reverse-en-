@@ -1,3 +1,5 @@
+> **Актуализация на пълния каталог (2026-11-29):** [Продуктовата таблица на Native Instruments](https://www.native-instruments.com/products/traktor-pro/) изрично показва **43 Available Effects + 9 Mixer/Channel Effects**. [Онлайн Effect Reference](https://docs.native-instruments.com/online-guides/traktor-pro-manual/en/effect-reference.html) описва подробно само **31 Deck FX**. VECTOR вече има **43 selectable Deck FX + 9 Mixer FX**, но **12-те допълнителни** са реконструирани чрез [NI статия за Filter:92](https://www.native-instruments.com/blogs/blog/how-to-use-mix-effects-with-traktor) и [исторически списък от Traktor MIDI mapping community](https://maps.djtechtools.com/mappings/8878), както и [Macro FX описания от DJ TechTools](https://techtools.zendesk.com/hc/en-us/articles/202165534-NEW-MACRO-FX). Те са **кандидати за съответствие, не е потвърдена еднаквост с FX selector на актуалния Traktor Pro 4**. Това са самостоятелни VECTOR DSP approximations, не NI sound-identical реализации.
+
 # VECTOR DJ — Traktor Pro 4 FX: официална матрица и реална браузърна интеграция
 
 > **Статус:** самостоятелен FX engine на VECTOR, инспириран от документите на Native Instruments. Имената се използват като **фактическа функционална справка**, не като знак за одобрение или лицензиран Traktor плъгин. **Оригиналният код/алгоритми/пресети/графичен дизайн на Native Instruments не са копирани.**
@@ -101,3 +103,24 @@ Deck A/B/C/D → existing EQ & filter → legacy Echo / Room
 6. Физически Chrome/Edge/Firefox/Safari acceptance. Browser API ограниченията за ASIO/DVS остават отделни.
 
 **Definition of Done:** текущото „31/31 имена в каталога“ не означава „31/31 sound-equivalent effects“. Когато такова качество е доказано, статусът може да се промени по обективна матрица, не с маркетингово обещание.
+
+## Допълнение: 12-те ефекта извън подробния NI онлайн справочник
+
+NI обявява точно **43 Available Effects**, но съществуващият NI Effect Reference подробно изброява 31. За да разрешим източниковото несъответствие, добавихме следните **12 исторически съпоставени кандидата**. Пълната верификация на техните имена, поредност и параметри трябва да се проведе в текуща лицензирана инсталация на Traktor Pro 4.
+
+| Ефект, историческо име | Източник на името | VECTOR DSP (неофициална интерпретация) |
+|---|---|---|
+| Filter:92 | Статия от Native Instruments + стар Traktor FX selector | Cascaded highpass/lowpass с резонанс; не копира Xone:92 |
+| Wormhole | DJTechTools исторически Macro FX | Filter + drive + tempo delay + LFO |
+| LaserSlicer | DJTechTools | AudioWorklet slices/beat repeat |
+| GranuPhase | DJTechTools | Allpass/filtered delay, rate LFO |
+| Bass-o-Matic | DJTechTools | AudioWorklet triplet beat slicing |
+| PolarWind | DJTechTools | HP filter, modulation, short echo |
+| EventHorizon | DJTechTools | LP filter + feedback echo + drive |
+| Zzzurp | DJTechTools | Bandpass, drive, fast LFO, delay |
+| FlightTest | DJTechTools | Resonant notch + tempo delay |
+| Strrretch (Slow) | DJTechTools | AudioWorklet slow grain repetition |
+| Strrretch (Fast) | DJTechTools | AudioWorklet accelerated grain repetition |
+| DarkMatter | DJTechTools | LP filter + heavy distortion + delay |
+
+Върху историческите **Macro FX** има един основен `MACRO` контрол (другите два са неактивни), плюс VECTOR Wet/Dry и ON. Original DSP звученето и всички типични NI one-knob macro криви **не са идентични**. При Update не се приема „43/43 NI parity“ без реални audit и акустични тестове. Към тези 43 Deck имена се прибавят отделно 9 Mixer/Channel FX позиции.
