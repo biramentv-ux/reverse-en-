@@ -124,7 +124,8 @@ export class RemixGrid {
     const audio=this.ctx.createBuffer(buffer.numberOfChannels,length,buffer.sampleRate);
     for(let ch=0;ch<buffer.numberOfChannels;ch++)
       audio.copyToChannel(buffer.getChannelData(ch).subarray(offset,offset+length),ch);
-    this.stop(slot);
+    // Preparing an inactive sample must not interrupt the currently playing cell.
+    if(s.active?.index===index)this.stop(slot);
     const entry={trackId,name,start:offset/buffer.sampleRate,
       duration:length/buffer.sampleRate,mode,reverse,sync,audio:reverse?reversedBuffer(this.ctx,audio):audio};
     s.cells[index]=entry;
