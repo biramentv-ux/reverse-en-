@@ -8,7 +8,9 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
   if(!anchor)throw Error('Remix Grid needs the sampler shell');
   let storage=null;try{storage=doc.defaultView?.localStorage||null;}catch{}
   let state=readRemixSet(storage),ready=false,selectedSlot=0,selectedCell=0;
-  let busy=false,generation=0,disposed=false;
+  let pendingLoads=0,resetEpoch=0,disposed=false;
+  // Token per sample cell: preparing two different slots is truly independent.
+  const cellLoads=new Map();
   const gateOwners=Array(4).fill(null);
   const root=doc.createElement('section');
   root.className='traktor-remix-grid';root.id='traktor-remix-grid';
@@ -99,7 +101,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
       $('#remix-source').append(option);
     }
     if(getTracks().some(t=>t.id===previous))$('#remix-source').value=previous;
-    $('#remix-assign').disabled=!getTracks().some(t=>!!(t.blob||t.seed))||busy;
+    $('#remix-assign').disabled=!getTracks().some(t=>!!(t.blob||t.seed))||pendingLoads>0;
     render();
   }
   async function loadCell(slot,index,{preserve=false}={}){
@@ -110,13 +112,14 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
     const duration=info?.duration??Number($('#remix-length').value);
     const mode=info?.mode||$('#remix-mode').value;
     const reverse=info?.reverse??$('#remix-reverse').checked;
-    const current=++generation;
-    busy=true;$('#remix-assign').disabled=true;
+    const key=slot+':'+index,token=Symbol(key),epoch=resetEpoch;
+    cellLoads.set(key,token);
+    pendingLoads++;$('#remix-assign').disabled=true;
     message('Decoding a local audio fragment…');
     try{
       await ensureAudio();ensureState();
       const audio=await decodeTrack(track);
-      if(disposed||current!==generation)return false;
+      if(disposed||epoch!==resetEpoch||cellLoads.get(key)!==token)return false;
       const result=engine.remix.assign(slot,index,audio,{
         trackId:track.id,name:track.title,start,duration,mode,reverse,sync:false
       });
@@ -126,7 +129,11 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
       };
       save();render();message('Loaded local Remix cell '+(slot+1)+':'+(index+1)+'.');
       return true;
-    }finally{busy=false;refresh();}
+    }finally{
+      pendingLoads--;
+      if(cellLoads.get(key)===token)cellLoads.delete(key);
+      refresh();
+    }
   }
   const beatClock=()=>{
     const d=engine.decks[state.deck],bpm=d?.bpm*d?.rateAtTime?.(engine.ctx.currentTime);
@@ -151,7 +158,8 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
     }catch(error){message(error.message);onError(error);}
   }
   const stopAll=()=>{
-    generation++;gateOwners.fill(null);engine.remix?.stopAll();render();message('Remix cells stopped.');
+    resetEpoch++;cellLoads.clear();gateOwners.fill(null);
+    engine.remix?.stopAll();render();message('Remix cells stopped.');
   };
   $('#remix-stop-all').onclick=stopAll;
   $('#remix-slot').onchange=()=>selectCell(Number($('#remix-slot').value),selectedCell);
@@ -165,12 +173,14 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
     engine.remix?.setQuantize(Number($('#remix-quantize').value));
   };
   $('#remix-assign').onclick=async()=>{
-    if(busy)return;
+    if(pendingLoads)return;
     try{await loadCell(selectedSlot,selectedCell);}
     catch(error){message(error.message);onError(error);}
   };
   $('#remix-clear').onclick=()=>{
-    generation++;engine.remix?.clear(selectedSlot,selectedCell);
+    cellLoads.delete(selectedSlot+':'+selectedCell);
+    gateOwners[selectedSlot]=null;
+    engine.remix?.clear(selectedSlot,selectedCell);
     state.slots[selectedSlot].cells[selectedCell]=null;save();render();message('Cell cleared, audio library unchanged.');
   };
   $('#remix-export').onclick=()=>{
@@ -226,11 +236,19 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,
       button.onlostpointercapture=release;
       button.onkeydown=e=>{
         if(state.slots[slot].cells[index]?.mode!=='gate'||![' ','Enter'].includes(e.key))return;
-        e.preventDefault();if(e.repeat)return;gateOwners[slot]='keyboard';trigger(slot,index,'keyboard').catch(onError);
+        e.preventDefault();e.stopPropagation();if(e.repeat)return;
+        gateOwners[slot]='keyboard';trigger(slot,index,'keyboard').catch(onError);
       };
       button.onkeyup=e=>{
         if(![' ','Enter'].includes(e.key))return;
-        gateOwners[slot]=null;engine.remix?.release(slot,'keyboard');render();e.preventDefault();
+        e.preventDefault();e.stopPropagation();
+        if(gateOwners[slot]!=='keyboard')return;
+        gateOwners[slot]=null;engine.remix?.release(slot,'keyboard');render();
+      };
+      button.onblur=()=>{
+        if(gateOwners[slot]!=='keyboard')return;
+        gateOwners[slot]=null;
+        engine.remix?.release(slot,'keyboard');render();
       };
     });
   });
