@@ -82,6 +82,10 @@ test('motor/LED/display preview is pure data and cannot send output packets',()=
 });
 test('hardware QA UI is non-actuating by default and logs only manual measurements on chosen NI HID',async t=>{
   const {$,document}=await domFixture(t),events=new Map();
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'isSecureContext');
+  Object.defineProperty(globalThis,'isSecureContext',{value:true,configurable:true});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'isSecureContext',previous);
+    else delete globalThis.isSecureContext;});
   let writes=0,allow=false,opened=false;
   const physical={vendorId:6092,productId:5920,productName:'Synthetic NI Controller',
     opened:false,async open(){opened=true;this.opened=true;},async close(){this.opened=false;},
