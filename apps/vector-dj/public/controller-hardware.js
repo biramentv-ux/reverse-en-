@@ -414,12 +414,13 @@ export class NativeTraktorHidBridge {
     this.targets=new Map((targets||[]).map(t=>[t.id,t]));this.clock=clock;
     this.schedule=schedule;this.cancel=cancel;this.armed=false;this.profile=null;
     this.pressed=new Map();this.active=new Map();this.jogState=new Map();
-    this.shift=false;
+    this.shift=false;this.actionWindowStart=0;this.actions=0;
   }
   arm(text,device){
     this.disarm();
     const profile=parseNiNativeHidProfile(text,device,[...this.targets.values()]);
-    this.profile=profile;this.armed=true;return {
+    this.profile=profile;this.armed=true;this.actionWindowStart=this.clock();
+    this.actions=0;return {
       buttons:profile.buttons.length,jogs:profile.jogs.length,shift:!!profile.shift,
       vendorId:profile.vendorId,productId:profile.productId
     };
@@ -445,6 +446,10 @@ export class NativeTraktorHidBridge {
     if(!this.armed||!record||!Array.isArray(record.bytes)||
        record.bytes.length>64||record.truncated)return {buttons:0,jogs:0};
     let buttons=0,jogs=0;
+    const now=this.clock();
+    if(now-this.actionWindowStart>=1000){
+      this.actionWindowStart=now;this.actions=0;
+    }
     if(this.profile.shift){
       const state=this.bit(record,this.profile.shift);
       if(state!==null)this.shift=state;
@@ -463,10 +468,9 @@ export class NativeTraktorHidBridge {
       }
       const id=this.shift&&row.shiftTarget?row.shiftTarget:row.target;
       const target=this.targets.get(id);
-      if(target?.available&&!target.available())continue;
-      target.run('ni-hid:'+i);this.active.set(i,id);buttons++;
+      if(this.actions>=24||target?.available&&!target.available())continue;
+      target.run('ni-hid:'+i);this.active.set(i,id);this.actions++;buttons++;
     }
-    const now=this.clock();
     for(const row of this.profile.jogs){
       if(row.reportId!==record.reportId||row.byteOffset+1>=record.bytes.length)continue;
       const low=record.bytes[row.byteOffset],high=record.bytes[row.byteOffset+1];
@@ -501,6 +505,6 @@ export class NativeTraktorHidBridge {
       this.targets.get(target)?.release?.('ni-hid:'+i);
     if(this.profile)for(const row of this.profile.jogs)this.stopJog(row);
     this.armed=false;this.profile=null;this.pressed.clear();this.active.clear();
-    this.jogState.clear();this.shift=false;
+    this.jogState.clear();this.shift=false;this.actions=0;
   }
 }
