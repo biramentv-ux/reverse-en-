@@ -65,6 +65,7 @@ export function mountRekordboxLocalModes({document:doc=document,getTracks,getPla
   const safe=(id,fn)=>async event=>{try{await fn(event);}catch(e){say(id,e.message);onError(e);}};
   const urls={a:null,b:null};let editUrl=null,decoded=null,plan=null,busy=false;
   const videoReady={a:false,b:false},videoBusy={a:false,b:false};
+  for(const id of ['a','b']){$('rbx-video-'+id).muted=true;$('rbx-video-'+id).playsInline=true;}
   let videoTimer=null,selectedScene=null,scenes;
   const download=(name,blob)=>{
     const url=win.URL.createObjectURL(blob),link=doc.createElement('a');
