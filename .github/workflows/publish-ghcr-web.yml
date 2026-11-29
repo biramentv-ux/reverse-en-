@@ -94,7 +94,7 @@ jobs:
         id: metadata
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository_owner }}/orbit-dj-web
           tags: |
             type=raw,value=edge
             type=sha,format=long
