@@ -109,3 +109,31 @@ test('Cue Edit rejects mismatched or missing tracks, and clears state safely',()
   assert.equal(flip.playback,null);
   flip.reset();assert.equal(flip.recording,null);
 });
+
+test('Cue Edit stores and replays recorded Hot Loop actions as real loop transports',()=>{
+  const e=engine(),deck=e.decks[0],track={id:'loop-track',duration:9,bpm:120};
+  const buffer=e.ctx.createBuffer(1,48000*9,48000);
+  deck.load(buffer);deck.play();
+  const flip=new CueEditAutomation({getDeck:()=>deck,getTrack:()=>track});
+  e.ctx.currentTime=.5;
+  flip.arm();
+  deck.setLoopRegion({start:2,end:3},{restart:true});
+  assert.equal(flip.captureCue(2,deck.loop),true);
+  e.ctx.currentTime=1;
+  deck.setLoopRegion(null);deck.seek(6);
+  assert.equal(flip.captureCue(6,deck.loop),true);
+  e.ctx.currentTime=1.2;flip.stopRecord();
+  const edit=flip.save({id:'recorded-loop',name:'Real hot loop'});
+  assert.deepEqual(edit.events[0].loop,{start:2,end:3});
+  assert.equal(edit.events[1].loop,null);
+  deck.setLoopRegion(null);deck.seek(.5);
+  flip.start('recorded-loop');
+  assert.deepEqual(deck.loop,{start:2,end:3},
+    'Replaying the first Hot Loop action must wrap from 2s to 3s');
+  e.ctx.currentTime=1.72;
+  assert.equal(flip.tick(),true);
+  assert.equal(deck.loop,null,'Non-loop cue event must clear the recorded loop');
+  assert.ok(Math.abs(deck.position()-6)<.02);
+  assert.throws(()=>validateCueEdit({...edit,events:[{at:0,target:2,loop:{start:3,end:2}}]}),
+    /Hot Loop/);
+});
