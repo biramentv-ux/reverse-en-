@@ -60,5 +60,6 @@ jobs:
           path: |
             output/browser-acceptance/browser-acceptance.json
             output/browser-acceptance/reference-*.png
+            output/browser-acceptance/traktor-video-*.png
           if-no-files-found: warn
           retention-days: 14

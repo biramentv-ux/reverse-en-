@@ -300,9 +300,11 @@ async function main(){
         if(!skin||!cockpit)return {pass:false,reason:'Traktor cockpit not initialized'};
         const savedSkin=skin.value,details=document.querySelector('#tc-details');
         const originalDetail=document.body.dataset.traktorDetail||'performance';
+        const originalVideoView=document.body.dataset.traktorVideoView||'two';
         const fx=document.querySelector('#global-fx-units');
         const fxWasOpen=fx?.open;
         skin.value='traktor';skin.dispatchEvent(new Event('change',{bubbles:true}));
+        document.querySelector('#tv-four')?.click(); // Four-deck baseline.
         await new Promise(r=>setTimeout(r,70));
         const active=getComputedStyle(cockpit).display==='grid';
         const deckA=document.querySelector('#deck-a'),deckB=document.querySelector('#deck-b'),
@@ -333,6 +335,7 @@ async function main(){
         const nativeLeader=document.querySelector('#sync-master');
         const masterMirror=document.querySelector('#tc-leader')?.value===nativeLeader?.value;
         const originalMode=document.body.dataset.djMode;
+        document.querySelector(originalVideoView==='two'?'#tv-two':'#tv-four')?.click();
         skin.value=savedSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
         const restored=skin.value===savedSkin&&document.body.dataset.traktorDetail===originalDetail&&
           getComputedStyle(cockpit).display===(savedSkin==='traktor'?'grid':'none')&&document.body.dataset.djMode===originalMode;
@@ -372,6 +375,77 @@ async function main(){
         return {pass:loaded.every(Boolean),loaded};
       });
     });
+
+    await check(report,'Traktor video reference uses 2 visible decks and genuine Preferences controls',async()=>{
+      return devtools.evaluate(async function(){
+        const skin=document.querySelector('#dj-skin');
+        if(!skin)return {pass:false,reason:'No skin chooser'};
+        skin.value='traktor';skin.dispatchEvent(new Event('change',{bubbles:true}));
+        const c=document.querySelector('#deck-c'),d=document.querySelector('#deck-d');
+        const active=[c,d].some(x=>x?.querySelector('.play')?.getAttribute('aria-pressed')==='true');
+        document.querySelector('#tv-two')?.click();
+        const isTwo=document.body.dataset.traktorVideoView==='two';
+        const hidden=getComputedStyle(c).display==='none'&&getComputedStyle(d).display==='none';
+        const a=document.querySelector('#deck-a').getBoundingClientRect(),
+          b=document.querySelector('#deck-b').getBoundingClientRect(),
+          m=document.querySelector('.mixer').getBoundingClientRect();
+        const geometry=!active?isTwo&&hidden&&a.x<m.x&&m.x<b.x:!isTwo&&!hidden;
+        const count=document.querySelector('.console').querySelectorAll('.deck').length;
+        const prefs=document.querySelector('#traktor-video-preferences');
+        document.querySelector('#tv-prefs-open')?.click();
+        const categories=prefs?.querySelectorAll('.tv-prefs-categories button').length;
+        const open=!!prefs?.open;
+        prefs?.querySelector('[data-category="Output Routing"]')?.click();
+        const proxy=prefs?.querySelector('select[aria-label="Actual VECTOR output routing"]');
+        const real=document.querySelector('#output-mode');
+        const mode=proxy?.value===real?.value;
+        prefs?.querySelector('#tv-prefs-close')?.click();
+        const dismissed=!prefs?.open;
+        document.querySelector('#tv-four')?.click();
+        const allVisible=getComputedStyle(c).display!=='none'&&
+          getComputedStyle(d).display!=='none';
+        return {pass:geometry&&count===4&&categories===24&&open&&mode&&
+          dismissed&&allVisible,geometry,count,categories,open,mode,dismissed,
+          allVisible,activeCOrD:active,isTwo};
+      });
+    });
+
+    await check(report,'Capture actual Traktor A/B video skin and cyan Preferences screenshots',async()=>{
+      const scene=await devtools.evaluate(async function(){
+        const skin=document.querySelector('#dj-skin');
+        skin.value='traktor';skin.dispatchEvent(new Event('change',{bubbles:true}));
+        document.querySelector('#tv-two')?.click();
+        return {view:document.body.dataset.traktorVideoView,
+          activeCD:['c','d'].some(x=>document.querySelector('#deck-'+x+
+            ' .play')?.getAttribute('aria-pressed')==='true')};
+      });
+      await delay(160);
+      const mainPng=await devtools.send('Page.captureScreenshot',
+        {format:'png',captureBeyondViewport:false,fromSurface:true});
+      if(!mainPng.data)throw Error('Traktor A/B video reference screenshot is empty');
+      await writeFile(join(OUT,'traktor-video-workspace-1440x900.png'),
+        Buffer.from(mainPng.data,'base64'));
+      const prefsOpened=await devtools.evaluate(async function(){
+        const trigger=document.querySelector('#tv-prefs-open');
+        trigger?.click();
+        return !!document.querySelector('#traktor-video-preferences')?.open;
+      });
+      await delay(90);
+      const prefsPng=await devtools.send('Page.captureScreenshot',
+        {format:'png',captureBeyondViewport:false,fromSurface:true});
+      if(!prefsPng.data)throw Error('Traktor Preferences screenshot is empty');
+      await writeFile(join(OUT,'traktor-video-preferences-1440x900.png'),
+        Buffer.from(prefsPng.data,'base64'));
+      await devtools.evaluate(async function(){
+        document.querySelector('#tv-prefs-close')?.click();
+        document.querySelector('#tv-four')?.click();
+      });
+      return {pass:!!prefsOpened&&scene.activeCD||!!prefsOpened&&scene.view==='two',
+        ...scene,prefsOpened,
+        screenshots:['traktor-video-workspace-1440x900.png',
+          'traktor-video-preferences-1440x900.png'],
+        note:'Actual Chromium captures, not pixel-diff certification'};
+    });
     await check(report,'Reference visual geometry and reproducible screenshots (desktop, tablet, mobile)',async()=>{
       const variants=[{width:1536,height:864,mobile:false,deviceScaleFactor:1},
         {width:1024,height:768,mobile:false,deviceScaleFactor:1},
@@ -384,7 +458,9 @@ async function main(){
           if(!select)return {pass:false,reason:'No style switcher'};
           select.value='traktor';
           select.dispatchEvent(new Event('change',{bubbles:true}));
-          return {pass:document.body.dataset.djSkin==='traktor'};
+          document.querySelector('#tv-four')?.click();
+          return {pass:document.body.dataset.djSkin==='traktor'&&
+            document.body.dataset.traktorVideoView==='four'};
         });
         if(!style.pass)throw Error('Reference theme did not activate');
         for(const v of variants){

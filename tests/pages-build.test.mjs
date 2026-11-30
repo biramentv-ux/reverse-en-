@@ -33,6 +33,8 @@ async function fixture(t){
   await writeFile(path.join(app,'rekordbox-seven.css'),'body{}');
   await writeFile(path.join(app,'traktor-reference.js'),'export const version=1;');
   await writeFile(path.join(app,'traktor-reference.css'),'body{}');
+  await writeFile(path.join(app,'traktor-video-reference.css'),'body{}');
+  await writeFile(path.join(app,'traktor-video-reference.js'),"import './traktor-reference.js';");
   await writeFile(path.join(app,'controller-hardware.js'),'export class MidiLedFeedback{}');
   await writeFile(path.join(app,'controller-hardware-ui.js'),"import './controller-hardware.js';");
   await writeFile(path.join(app,'midi-auto-detect.js'),'export const detector=true;');
@@ -52,7 +54,7 @@ async function fixture(t){
     start_url:'./',scope:'./',icons:[{sizes:'192x192',src:'./icon-192.png'},{sizes:'512x512',src:'./icon-512.png'}]
   }));
   await writeFile(path.join(app,'web-app-shell.json'),JSON.stringify({version:1,files:[
-    'index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','rekordbox-seven.js','rekordbox-seven.css','traktor-reference.js','traktor-reference.css','controller-hardware.js','controller-hardware-ui.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','ni-hardware-acceptance.js','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
+    'index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','rekordbox-seven.js','rekordbox-seven.css','traktor-reference.js','traktor-reference.css','traktor-video-reference.css','traktor-video-reference.js','controller-hardware.js','controller-hardware-ui.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','ni-hardware-acceptance.js','app.js','pitch.js','web-pwa.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'
   ]}));
   return {root,app};
 }
@@ -80,6 +82,8 @@ test('Pages builder publishes landing and functional studio assets but not QA-on
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('midi-factory-profiles.js'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('ni-hardware-acceptance.js'));
   assert.ok((await readdir(path.join(root,'_site/studio'))).includes('traktor-reference.js'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('traktor-video-reference.css'));
+  assert.ok((await readdir(path.join(root,'_site/studio'))).includes('traktor-video-reference.js'));
   assert.match(await readFile(path.join(root,'_site/studio/web-app-shell.json'),'utf8'),/icon-512.png/);
 });
 test('Builder fails on missing imports rather than silently shipping a broken DJ UI',async t=>{
