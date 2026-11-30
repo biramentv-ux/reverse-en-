@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v42-traktor-video';
+const VERSION = 'vector-studio-shell-v43-estella-hud';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -141,7 +141,10 @@ const CACHEABLE_FILES = new Set([
   "traktor-reference.css",
   "traktor-reference.js",
   "traktor-video-reference.css",
-  "traktor-video-reference.js"
+  "traktor-video-reference.js",
+  "estella-ui-kit.js",
+  "estella-performance-hud.js",
+  "estella-performance-hud.css"
 ]);
 const scopeURL = new URL(self.registration.scope);
 const manifestURL = new URL('web-app-shell.json', scopeURL);
