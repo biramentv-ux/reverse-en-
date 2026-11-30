@@ -39,10 +39,10 @@ export async function buildPages({repoRoot=ROOT,outDir=path.join(repoRoot,'_site
   for(const name of siteEntries)if((await lstat(path.join(source,name))).isSymbolicLink())throw new Error('Landing-page symbolic links are unsupported');
   const assets=await walk(runtime);
   const required=['index.html','mobile.html','mobile.css','remote-mobile.js','remote-desktop.js','remote-peer.js','remote-protocol.js','app.js','pitch.js','style.css','audio-settings.css','vendor/soundtouch-2.1.1/orbit-pitch-processor.js',
-    'web-pwa.js','web-pwa.css','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','rekordbox-seven.css','rekordbox-seven.js','traktor-reference.css','traktor-reference.js','controller-hardware.js','controller-hardware-ui.js','ni-hardware-acceptance.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','service-worker.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'];
+    'web-pwa.js','web-pwa.css','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','rekordbox-seven.css','rekordbox-seven.js','traktor-reference.css','traktor-reference.js','traktor-video-reference.css','traktor-video-reference.js','controller-hardware.js','controller-hardware-ui.js','ni-hardware-acceptance.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','service-worker.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'];
   for(const name of required)if(!assets.includes(name))throw new Error('Missing runtime asset: '+name);
   const shell=JSON.parse(await readFile(path.join(runtime,'web-app-shell.json'),'utf8'));
-  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>140)
+  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>145)
     throw new Error('Invalid offline web shell manifest');
   const declared=new Set();
   for(const filename of shell.files){
