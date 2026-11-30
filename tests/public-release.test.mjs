@@ -90,10 +90,10 @@ test('Static hosting config deploys generated _site only, preserving local permi
   assert.match(global.headers.find(h=>h.key==='Permissions-Policy').value,/camera=\(\)/);
 });
 
-test('Public release checker accepts the real checked-in 141-asset PWA manifest',async()=>{
+test('Public release checker accepts the real checked-in 144-asset PWA manifest',async()=>{
   const actual=JSON.parse(await readFile(
     new URL('../apps/vector-dj/public/web-app-shell.json',import.meta.url),'utf8'));
-  assert.equal(actual.files.length,141);
+  assert.equal(actual.files.length,144);
   assert.equal(actual.files.includes('service-worker.js'),false,
     'The worker updates itself and must not be cached inside its own offline shell');
   const result=await checkPublicRelease('https://dj.example.com/',{
