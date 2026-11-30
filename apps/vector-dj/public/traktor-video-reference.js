@@ -196,7 +196,11 @@ export function mountTraktorVideoReference({document:doc=document,window:win=doc
   listen(prefs.querySelector('#tv-prefs-done'),'click',close);
   const watched=[...doc.querySelectorAll('#deck-c .play,#deck-d .play')];
   const observer=win?.MutationObserver?new win.MutationObserver(()=>{
-    if(view==='two'&&(isPlaying('c')||isPlaying('d')))applyView('four');
+    if(view==='two'&&(isPlaying('c')||isPlaying('d'))){
+      applyView('four');
+      tools.querySelector('#tv-deck-alert').textContent=
+        'Deck C/D playing · 4-deck view enforced';
+    }
   }):null;
   for(const button of watched)observer?.observe(button,{attributes:true,attributeFilter:['aria-pressed']});
   applyView(view,{persist:false});
