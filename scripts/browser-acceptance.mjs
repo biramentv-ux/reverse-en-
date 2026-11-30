@@ -409,6 +409,43 @@ async function main(){
           allVisible,activeCOrD:active,isTwo};
       });
     });
+
+    await check(report,'Capture actual Traktor A/B video skin and cyan Preferences screenshots',async()=>{
+      const scene=await devtools.evaluate(async function(){
+        const skin=document.querySelector('#dj-skin');
+        skin.value='traktor';skin.dispatchEvent(new Event('change',{bubbles:true}));
+        document.querySelector('#tv-two')?.click();
+        return {view:document.body.dataset.traktorVideoView,
+          activeCD:['c','d'].some(x=>document.querySelector('#deck-'+x+
+            ' .play')?.getAttribute('aria-pressed')==='true')};
+      });
+      await delay(160);
+      const mainPng=await devtools.send('Page.captureScreenshot',
+        {format:'png',captureBeyondViewport:false,fromSurface:true});
+      if(!mainPng.data)throw Error('Traktor A/B video reference screenshot is empty');
+      await writeFile(join(OUT,'traktor-video-workspace-1440x900.png'),
+        Buffer.from(mainPng.data,'base64'));
+      const prefsOpened=await devtools.evaluate(async function(){
+        const trigger=document.querySelector('#tv-prefs-open');
+        trigger?.click();
+        return !!document.querySelector('#traktor-video-preferences')?.open;
+      });
+      await delay(90);
+      const prefsPng=await devtools.send('Page.captureScreenshot',
+        {format:'png',captureBeyondViewport:false,fromSurface:true});
+      if(!prefsPng.data)throw Error('Traktor Preferences screenshot is empty');
+      await writeFile(join(OUT,'traktor-video-preferences-1440x900.png'),
+        Buffer.from(prefsPng.data,'base64'));
+      await devtools.evaluate(async function(){
+        document.querySelector('#tv-prefs-close')?.click();
+        document.querySelector('#tv-four')?.click();
+      });
+      return {pass:!!prefsOpened&&scene.activeCD||!!prefsOpened&&scene.view==='two',
+        ...scene,prefsOpened,
+        screenshots:['traktor-video-workspace-1440x900.png',
+          'traktor-video-preferences-1440x900.png'],
+        note:'Actual Chromium captures, not pixel-diff certification'};
+    });
     await check(report,'Reference visual geometry and reproducible screenshots (desktop, tablet, mobile)',async()=>{
       const variants=[{width:1536,height:864,mobile:false,deviceScaleFactor:1},
         {width:1024,height:768,mobile:false,deviceScaleFactor:1},
