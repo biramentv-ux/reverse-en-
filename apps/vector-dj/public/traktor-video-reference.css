@@ -383,3 +383,49 @@ body[data-dj-skin="traktor"] .tv-prefs-categories button:focus-visible{
   transition:none!important;animation:none!important;
  }
 }
+
+/* The separate mobile remote is touch-first, not a desktop screenshot squashed
+   into an iPhone. Share the recording's slate/blue/orange visual grammar
+   while keeping 44px physical tap targets and the existing paired remote. */
+body[data-ref-client="mobile"]{
+ --tv-mobile-panel:#2b2d31;--tv-mobile-line:#4b4e53;
+ background:#202226;color:#e8eaed;font-family:Arial,"Segoe UI",sans-serif;
+}
+body[data-ref-client="mobile"] .mobile-header{
+ background:linear-gradient(#36383b,#26282b);
+ border-bottom:1px solid #60646a;
+}
+body[data-ref-client="mobile"] .mobile-header b{
+ color:#f1f3f5;font-weight:800;letter-spacing:-.015em;
+}
+body[data-ref-client="mobile"] :is(.deck,.global,.pairing){
+ background:var(--tv-mobile-panel);border:1px solid var(--tv-mobile-line);
+ border-radius:2px;box-shadow:none;
+}
+body[data-ref-client="mobile"] .deck h2{
+ color:#f5f6f7;font:bold 12px Arial,sans-serif;
+ border-bottom:1px solid #4b5055;
+}
+body[data-ref-client="mobile"] .deck[data-deck="a"] h2{
+ border-left:3px solid #4097f1;padding-left:6px;
+}
+body[data-ref-client="mobile"] .deck[data-deck="b"] h2{
+ border-left:3px solid #f58b48;padding-left:6px;
+}
+body[data-ref-client="mobile"] .deck[data-deck="c"] h2{
+ border-left:3px solid #24c9df;padding-left:6px;
+}
+body[data-ref-client="mobile"] .deck[data-deck="d"] h2{
+ border-left:3px solid #b93e54;padding-left:6px;
+}
+body[data-ref-client="mobile"] #mobile-controls button{
+ min-height:44px;border-radius:2px;
+ background:linear-gradient(#45484b,#303235);
+ border:1px solid #61666a;color:#f3f5f8;
+}
+body[data-ref-client="mobile"] #mobile-controls button:focus-visible{
+ outline:2px solid #8eddeb;outline-offset:2px;
+}
+body[data-ref-client="mobile"] #mobile-controls input[type="range"]{
+ accent-color:#4097f1;
+}
