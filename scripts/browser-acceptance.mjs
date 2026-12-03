@@ -4,7 +4,7 @@ import {spawn,spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve,extname} from 'node:path';
+import {join,resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildPages} from './build-pages.mjs';
 import {assessReferenceLayout} from './reference-visual-audit.mjs';
@@ -39,7 +39,7 @@ function staticServer(root){
     const parts=relative.split('/').filter(Boolean);
     if(parts.some(x=>x==='..'||x.startsWith('.'))){res.writeHead(403).end();return;}
     const file=resolve(root,...parts);
-    if(!file.startsWith(root+'/')){res.writeHead(403).end();return;}
+    if(!file.startsWith(root+sep)){res.writeHead(403).end();return;}
     try{
       const bytes=await readFile(file);
       res.writeHead(200,{'Content-Type':MIME[extname(file)]||'application/octet-stream',
