@@ -9,11 +9,11 @@ export async function bundleIosAssets({root=repo,target=path.join(root,'apps/vec
   const built=await buildPages({repoRoot:root,outDir:output});
   const source=path.join(output,'studio');
   for(const name of ['index.html','mobile.html','app.js','traktor-reference.css',
-    'traktor-reference.js','traktor-video-reference.css','traktor-video-reference.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','ni-hardware-acceptance.js','rekordbox-seven.css','rekordbox-seven.js','remote-mobile.js','web-app-shell.json']){
+    'traktor-reference.js','traktor-video-reference.css','traktor-video-reference.js','estella-ui-kit.js','estella-performance-hud.js','estella-performance-hud.css','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','ni-hardware-acceptance.js','rekordbox-seven.css','rekordbox-seven.js','remote-mobile.js','web-app-shell.json']){
     if(!(await stat(path.join(source,name))).isFile())throw Error('Missing iOS asset: '+name);
   }
   const manifest=JSON.parse(await readFile(path.join(source,'web-app-shell.json'),'utf8'));
-  if(manifest.files.length!==141)throw Error('Unexpected packaged shell: '+manifest.files.length);
+  if(manifest.files.length!==144)throw Error('Unexpected packaged shell: '+manifest.files.length);
   if(manifest.files.some(x=>x.includes('..')||x.startsWith('/')))
     throw Error('Unsafe file in iOS web shell');
   await rm(target,{recursive:true,force:true});
