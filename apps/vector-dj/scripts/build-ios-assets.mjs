@@ -13,7 +13,7 @@ export async function bundleIosAssets({root=repo,target=path.join(root,'apps/vec
     if(!(await stat(path.join(source,name))).isFile())throw Error('Missing iOS asset: '+name);
   }
   const manifest=JSON.parse(await readFile(path.join(source,'web-app-shell.json'),'utf8'));
-  if(manifest.files.length!==141)throw Error('Unexpected packaged shell: '+manifest.files.length);
+  if(manifest.files.length!==142)throw Error('Unexpected packaged shell: '+manifest.files.length);
   if(manifest.files.some(x=>x.includes('..')||x.startsWith('/')))
     throw Error('Unsafe file in iOS web shell');
   await rm(target,{recursive:true,force:true});
