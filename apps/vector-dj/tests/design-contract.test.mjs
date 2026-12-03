@@ -12,7 +12,7 @@ test('FarsT design contract is wired to all UI clients and offline shell',async(
 
 test('missing semantic root or an independent skin fails closed',()=>{
   const root='/* original */ :root {'+
-    REQUIRED_TOKENS.map(name=>name+': #abcdef;').join('')+'}';
+    REQUIRED_TOKENS.map(name=>name+': #abcdef;').join('\n')+'}';
   const skins=REQUIRED_SKINS.map(name=>'body[data-dj-skin="'+name+'"] {}').join('');
   assert.deepEqual(validateTokenSource(root+skins).skins,REQUIRED_SKINS);
   assert.throws(()=>validateTokenSource(root.replace('--farst-focus:', '--missing-focus:')+skins),
