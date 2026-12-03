@@ -1,0 +1,47 @@
+name: FarsT UI design contract
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'DESIGN.md'
+      - 'AGENTS.md'
+      - 'docs/design/**'
+      - 'apps/vector-dj/public/design-tokens.css'
+      - 'apps/vector-dj/public/index.html'
+      - 'apps/vector-dj/public/mobile.html'
+      - 'apps/vector-dj/public/web-app-shell.json'
+      - 'apps/vector-dj/tests/design-contract.test.mjs'
+      - 'scripts/validate-design.mjs'
+      - 'scripts/browser-acceptance.mjs'
+      - '.github/workflows/design-contract.yml'
+  pull_request:
+    paths:
+      - 'DESIGN.md'
+      - 'AGENTS.md'
+      - 'docs/design/**'
+      - 'apps/vector-dj/public/design-tokens.css'
+      - 'apps/vector-dj/public/index.html'
+      - 'apps/vector-dj/public/mobile.html'
+      - 'apps/vector-dj/public/web-app-shell.json'
+      - 'apps/vector-dj/tests/design-contract.test.mjs'
+      - 'scripts/validate-design.mjs'
+      - 'scripts/browser-acceptance.mjs'
+      - '.github/workflows/design-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-design:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate design source and offline wiring
+        run: node scripts/validate-design.mjs
+      - name: Run semantic token tests
+        run: node --test apps/vector-dj/tests/design-contract.test.mjs

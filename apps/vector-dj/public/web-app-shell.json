@@ -120,6 +120,7 @@
     "stem-wav-export.js",
     "studio-pro-design.js",
     "studio-pro.css",
+    "design-tokens.css",
     "style.css",
     "sync-schedule.js",
     "traktor-buffer-worklet.js",

@@ -156,6 +156,40 @@ async function main(){
         return decks===4&&tracks>=3?{decks,tracks,pass:true}:null;
       });
     },45000));
+
+    await check(report,'FarsT design tokens resolve across skins without replacing transport controls',async()=>{
+      return devtools.evaluate(async function(){
+        const tokenLink=[...document.querySelectorAll('link[rel="stylesheet"]')]
+          .some(link=>link.getAttribute('href')==='design-tokens.css');
+        const skin=document.querySelector('#dj-skin');
+        if(!tokenLink||!skin)return {pass:false,reason:'Design tokens or real skin control missing'};
+        const beforeSkin=skin.value;
+        const buttons=[...'abcd'].map(ch=>document.querySelector('#deck-'+ch+' .play'));
+        const tracks=document.querySelector('#tracks');
+        const colors=[];
+        try{
+          for(const value of ['orbit','traktor','rekordbox']){
+            skin.value=value;skin.dispatchEvent(new Event('change',{bubbles:true}));
+            const css=getComputedStyle(document.body);
+            const accent=css.getPropertyValue('--farst-accent').trim();
+            const canvas=css.getPropertyValue('--farst-canvas').trim();
+            const focus=css.getPropertyValue('--farst-focus').trim();
+            colors.push({skin:value,accent,canvas,focus,
+              correct:document.body.dataset.djSkin===value&&
+                !!accent&&!!canvas&&!!focus});
+          }
+        }finally{
+          skin.value=beforeSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        const sameButtons=buttons.every((button,i)=>button===
+          document.querySelector('#deck-'+('abcd'[i])+' .play'));
+        const sameLibrary=tracks===document.querySelector('#tracks');
+        const distinctAccents=new Set(colors.map(item=>item.accent)).size===3;
+        return {pass:colors.every(item=>item.correct)&&distinctAccents&&
+          sameButtons&&sameLibrary&&document.body.dataset.djSkin===beforeSkin,
+          colors,distinctAccents,sameButtons,sameLibrary};
+      });
+    });
     await check(report,'all browser DJ feature controls are present',async()=>{
       return devtools.evaluate(async function(){
         const ids=['sync-all','auto-sync','stem-stage','ai-separate','export-full-library',

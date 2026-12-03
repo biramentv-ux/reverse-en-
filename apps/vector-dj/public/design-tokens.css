@@ -1,0 +1,64 @@
+/*
+ * FarsT AI Pro semantic design tokens — original implementation.
+ * Inspiration is documented in docs/design/REFERENCE_SOURCES.md.
+ * No external fonts, assets, JavaScript, or audio/MIDI side effects.
+ */
+:root {
+  --farst-canvas: #090d14;
+  --farst-surface: #111823;
+  --farst-raised: #202a38;
+  --farst-ink: #f1f5ff;
+  --farst-muted: #aebdd2;
+  --farst-border: #364459;
+  --farst-accent: #ae7cfa;
+  --farst-focus: #8dd5ff;
+  --farst-critical: #ff6876;
+  --farst-space-1: 4px;
+  --farst-space-2: 8px;
+  --farst-space-3: 12px;
+  --farst-space-4: 16px;
+  --farst-space-5: 24px;
+  --farst-radius-sm: 3px;
+  --farst-radius-md: 6px;
+}
+
+/* Scoped semantic bridges. Existing deck colors and legacy CSS remain authoritative. */
+body[data-dj-skin="orbit"] {
+  --farst-canvas: var(--studio-canvas, #090d14);
+  --farst-surface: var(--studio-surface, #111823);
+  --farst-raised: var(--studio-raised, #202a38);
+  --farst-ink: var(--studio-ink, #f1f5ff);
+  --farst-muted: var(--studio-muted, #aebdd2);
+  --farst-border: var(--studio-border, #364459);
+  --farst-accent: #ae7cfa;
+}
+body[data-dj-skin="traktor"] {
+  --farst-canvas: #090a0c;
+  --farst-surface: #111214;
+  --farst-raised: #292b2e;
+  --farst-ink: #e4e6ea;
+  --farst-muted: #adb1ba;
+  --farst-border: #34373c;
+  --farst-accent: #f0ad55;
+}
+body[data-dj-skin="rekordbox"] {
+  --farst-canvas: #0a0c0e;
+  --farst-surface: #111419;
+  --farst-raised: #20262d;
+  --farst-ink: #dce6f2;
+  --farst-muted: #98a4b3;
+  --farst-border: #303742;
+  --farst-accent: #3196f8;
+}
+
+/* A visible original-skin focus indication; never move or hide controls. */
+body[data-dj-skin="orbit"] :is(.topbar button, .dj-workspace button, .console button, .library button):focus-visible,
+body[data-ref-client="mobile"] :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--farst-focus);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-dj-skin="orbit"] :is(.topbar button, .dj-workspace button, .console button, .library button) {
+    transition-duration: 0.01ms;
+  }
+}
