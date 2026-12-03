@@ -1,0 +1,110 @@
+/* Estella-inspired selective reactive interface for VECTOR DJ. Not the game engine. */
+.estella-performance-hud{
+  display:block;margin:12px 0 15px;padding:0;
+  color:#e4e9ef;border:1px solid #394550;border-radius:4px;
+  background:linear-gradient(180deg,#1b2630,#10171d);
+  box-shadow:inset 0 1px 0 #ffffff0b;
+  font:12px/1.4 Arial,"Segoe UI",sans-serif;
+}
+.estella-performance-hud>summary{
+  display:flex;align-items:center;gap:12px;min-height:36px;
+  padding:7px 12px;cursor:pointer;list-style-position:inside;
+  color:#e4f0ff;background:#17242d;letter-spacing:.055em;font-weight:800;
+}
+.estella-performance-hud>summary small{
+  margin-left:auto;color:#9daab8;font-size:10px;font-weight:400;
+  letter-spacing:0;text-align:right;
+}
+.estella-performance-hud[open]>summary{border-bottom:1px solid #374858;}
+.eh-body{padding:10px 12px 12px;}
+.eh-caption,.eh-note{color:#afbccc;font-size:11px;margin:2px 0 10px;}
+.eh-note{margin-top:10px;}
+.eh-carousel{
+  display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;
+  max-width:100%;padding:2px 3px 8px;scrollbar-color:#466078 #18252e;
+  scroll-behavior:auto;touch-action:pan-y;
+}
+.eh-carousel:focus-visible{outline:2px solid #8cc9ff;outline-offset:2px;}
+.eh-card{
+  position:relative;display:flex;flex-direction:column;flex:1 0 170px;
+  min-width:170px;max-width:none;gap:5px;text-align:left;overflow:hidden;
+  padding:10px 11px;background:linear-gradient(#2d363e,#1b262f);
+  border:1px solid #43505c;border-radius:4px;
+  color:#d5dde6;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.eh-card[aria-pressed="true"]{
+  border-color:#84baf4;background:linear-gradient(#31465c,#1c344b);
+  box-shadow:inset 0 0 0 1px #5fa1f366,0 1px 8px #081c2e;
+}
+.eh-card:focus-visible{outline:2px solid #a2dcff;outline-offset:2px;}
+.eh-card[data-playing="true"] .eh-state{color:#8afb81;}
+.eh-card .eh-head,.eh-card .eh-detail{
+  display:flex;align-items:center;gap:7px;min-width:0;
+}
+.eh-card .eh-head{justify-content:space-between;}
+.eh-card .eh-letter{
+  display:grid;place-items:center;min-width:27px;height:24px;
+  border-radius:3px;background:#439dff;color:#021528;font-size:14px;
+}
+.eh-card[data-deck="b"] .eh-letter{background:#ff9850;}
+.eh-card[data-deck="c"] .eh-letter{background:#3ddde2;}
+.eh-card[data-deck="d"] .eh-letter{background:#f36d88;}
+.eh-card .eh-state,.eh-card .eh-pfl{
+  color:#bec9d6;font:700 9px Consolas,monospace;white-space:nowrap;
+}
+.eh-card .eh-track{
+  font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;max-width:100%;min-height:17px;
+}
+.eh-card .eh-detail{justify-content:space-between;font:9px Consolas,monospace;color:#bbc8d6;}
+.eh-card .eh-progress{
+  height:5px;width:100%;display:block;overflow:hidden;
+  background:#0b141a;border:1px solid #293943;border-radius:9px;
+}
+.eh-card .eh-progress-fill{
+  display:block;height:100%;width:0;background:#73bbff;
+  transition:width .12s linear;
+}
+.eh-card[data-deck="b"] .eh-progress-fill{background:#ffa267;}
+.eh-card[data-deck="c"] .eh-progress-fill{background:#63dfe7;}
+.eh-card[data-deck="d"] .eh-progress-fill{background:#fa89a0;}
+.eh-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.eh-controls button{
+  min-height:32px;padding:6px 9px;border:1px solid #516a81;
+  border-radius:3px;color:#e5edf8;background:#24374a;font:bold 10px Arial,sans-serif;
+}
+.eh-controls button:not(:disabled):hover{background:#315476;border-color:#79addb;}
+.eh-controls button:focus-visible{outline:2px solid #a3d8ff;outline-offset:1px;}
+.eh-controls button:disabled{opacity:.42;cursor:not-allowed;}
+.eh-controls output{
+  min-width:140px;padding:6px 10px;
+  font:bold 10px Consolas,monospace;color:#b1d5ff;
+}
+body[data-dj-skin="traktor"] .estella-performance-hud{
+  margin:7px 0;border-radius:1px;background:#292b2e;border-color:#55585d;
+}
+body[data-dj-skin="traktor"] .estella-performance-hud>summary{
+  min-height:28px;background:#323438;font-size:10px;padding:4px 8px;color:#e8e9eb;
+}
+body[data-dj-skin="traktor"] .eh-card{border-radius:1px;background:#2f3035;}
+body[data-dj-skin="traktor"] .eh-card[aria-pressed="true"]{background:#2f4d70;}
+body[data-dj-skin="traktor"] .eh-controls button{
+  min-height:29px;border-radius:1px;background:#3a3b40;border-color:#63666a;
+}
+@media(max-width:900px){
+ .eh-card{flex:0 0 185px;}
+ .eh-controls output{min-width:100%;padding:3px;}
+}
+@media(max-width:620px){
+ .estella-performance-hud>summary{flex-wrap:wrap;gap:2px;font-size:10px}
+ .estella-performance-hud>summary small{flex:1 0 100%;text-align:left;margin-left:17px}
+ .eh-body{padding:9px 7px}
+ .eh-card{flex:0 0 168px;min-width:168px}
+ .eh-controls button{min-height:44px;flex:1 0 30%}
+}
+@media(prefers-reduced-motion:reduce){
+ .estella-performance-hud *, .eh-progress-fill{
+  animation:none!important;transition:none!important;
+ }
+}
