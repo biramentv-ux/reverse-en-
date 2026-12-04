@@ -88,12 +88,12 @@ test('Studio Pro production assets are wired, accessible and covered by exact of
     read('service-worker.js'),read('i18n.js')
   ]);
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,142);
+  assert.equal(shell.files.length,145);
   for(const file of ['studio-pro.css','studio-pro-design.js']){
     assert.ok(shell.files.includes(file),file+' missing from offline allowlist');
     assert.ok(worker.includes('"'+file+'"'),file+' missing from service worker');
   }
-  assert.match(worker,/vector-studio-shell-v43/);
+  assert.match(worker,/vector-studio-shell-v44/);
   assert.match(html,/href="studio-pro\.css"/);
   assert.match(html,/src="studio-pro-design\.js"/);
   assert.ok(html.indexOf('orbit-pro.css')<html.indexOf('studio-pro.css'),'Design loaded after base orbit style');

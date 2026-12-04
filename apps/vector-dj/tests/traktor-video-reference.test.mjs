@@ -132,10 +132,10 @@ test('recording layout keeps video-grounded CSS in the actual web/desktop/offlin
   assert.doesNotMatch(script,/sendReport\s*\(|sendFeatureReport\s*\(/);
   assert.doesNotMatch(script,/\bfetch\s*\(/);
   const parsed=JSON.parse(shell);
-  assert.equal(parsed.files.length,142);
+  assert.equal(parsed.files.length,145);
   for(const name of ['traktor-video-reference.js','traktor-video-reference.css']){
     assert.ok(parsed.files.includes(name));
     assert.ok(worker.includes('"'+name+'"'));
   }
-  assert.match(worker,/vector-studio-shell-v43/);
+  assert.match(worker,/vector-studio-shell-v44/);
 });

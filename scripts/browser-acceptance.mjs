@@ -410,6 +410,33 @@ async function main(){
       });
     });
 
+    await check(report,'Estella reactive HUD mirrors real A/B/C/D decks without auto-playing sound',async()=>{
+      return devtools.evaluate(async function(){
+        const root=document.querySelector('#estella-performance-hud');
+        if(!root)return {pass:false,reason:'Selective Estella HUD did not load'};
+        const collapsed=!root.open;
+        const controls=['a','b','c','d'].map(x=>document.querySelector('#deck-'+x));
+        const count=root.querySelectorAll('.eh-card').length;
+        const before=controls.map(x=>x.querySelector('.deck-state')?.textContent);
+        root.open=true;
+        const controller=window.vectorEstellaHud;
+        controller?.refresh();
+        const b=root.querySelector('.eh-card[data-deck="b"]');
+        b?.click();
+        const selected=controller?.selected.get()==='b'&&
+          b.getAttribute('aria-pressed')==='true';
+        const mirrored=b?.querySelector('.eh-track')?.textContent===
+          document.querySelector('#deck-b .deck-title')?.textContent?.trim();
+        const after=controls.map(x=>x.querySelector('.deck-state')?.textContent);
+        const noAutoPlay=JSON.stringify(before)===JSON.stringify(after);
+        const noDupes=controls.every(x=>x.isConnected)&&
+          document.querySelectorAll('.console .deck').length===4;
+        root.open=false;
+        return {pass:collapsed&&count===4&&selected&&mirrored&&
+          noAutoPlay&&noDupes,collapsed,count,selected,mirrored,noAutoPlay,noDupes};
+      });
+    });
+
     await check(report,'Traktor video reference uses 2 visible decks and genuine Preferences controls',async()=>{
       return devtools.evaluate(async function(){
         const skin=document.querySelector('#dj-skin');
