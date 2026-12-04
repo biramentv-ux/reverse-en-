@@ -4,7 +4,7 @@ import {spawn,spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve,extname} from 'node:path';
+import {join,resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildPages} from './build-pages.mjs';
 import {assessReferenceLayout} from './reference-visual-audit.mjs';
@@ -39,7 +39,7 @@ function staticServer(root){
     const parts=relative.split('/').filter(Boolean);
     if(parts.some(x=>x==='..'||x.startsWith('.'))){res.writeHead(403).end();return;}
     const file=resolve(root,...parts);
-    if(!file.startsWith(root+'/')){res.writeHead(403).end();return;}
+    if(!file.startsWith(root+sep)){res.writeHead(403).end();return;}
     try{
       const bytes=await readFile(file);
       res.writeHead(200,{'Content-Type':MIME[extname(file)]||'application/octet-stream',
@@ -156,6 +156,150 @@ async function main(){
         return decks===4&&tracks>=3?{decks,tracks,pass:true}:null;
       });
     },45000));
+
+    await check(report,'FarsT design tokens resolve across skins without replacing transport controls',async()=>{
+      return devtools.evaluate(async function(){
+        const tokenLink=[...document.querySelectorAll('link[rel="stylesheet"]')]
+          .some(link=>link.getAttribute('href')==='design-tokens.css');
+        const skin=document.querySelector('#dj-skin');
+        if(!tokenLink||!skin)return {pass:false,reason:'Design tokens or real skin control missing'};
+        const beforeSkin=skin.value;
+        const buttons=[...'abcd'].map(ch=>document.querySelector('#deck-'+ch+' .play'));
+        const tracks=document.querySelector('#tracks');
+        const colors=[];
+        try{
+          for(const value of ['orbit','traktor','rekordbox']){
+            skin.value=value;skin.dispatchEvent(new Event('change',{bubbles:true}));
+            const css=getComputedStyle(document.body);
+            const accent=css.getPropertyValue('--farst-accent').trim();
+            const canvas=css.getPropertyValue('--farst-canvas').trim();
+            const focus=css.getPropertyValue('--farst-focus').trim();
+            colors.push({skin:value,accent,canvas,focus,
+              correct:document.body.dataset.djSkin===value&&
+                !!accent&&!!canvas&&!!focus});
+          }
+        }finally{
+          skin.value=beforeSkin;skin.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        const sameButtons=buttons.every((button,i)=>button===
+          document.querySelector('#deck-'+('abcd'[i])+' .play'));
+        const sameLibrary=tracks===document.querySelector('#tracks');
+        const distinctAccents=new Set(colors.map(item=>item.accent)).size===3;
+        return {pass:colors.every(item=>item.correct)&&distinctAccents&&
+          sameButtons&&sameLibrary&&document.body.dataset.djSkin===beforeSkin,
+          colors,distinctAccents,sameButtons,sameLibrary};
+      });
+    });
+
+    await check(report,'FarsT Design 2.0 renders three real responsive skins without replacing controls',async()=>{
+      const captures=[];
+      const baseline=await devtools.evaluate(async function(){
+        const select=document.querySelector('#dj-skin');
+        return {skin:select?.value||'orbit',
+          controls:[...'abcd'].map(ch=>document.querySelector('#deck-'+ch+' .play')?.id||'')};
+      });
+      try{
+        for(const viewport of [
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false},
+          {width:390,height:844,deviceScaleFactor:2,mobile:true}
+        ]){
+          await devtools.send('Emulation.setDeviceMetricsOverride',viewport);
+          for(const skinName of ['orbit','traktor','rekordbox']){
+            await devtools.send('Runtime.evaluate',{
+              expression:'(()=>{const chooser=document.querySelector("#dj-skin");chooser.value='+
+                JSON.stringify(skinName)+';chooser.dispatchEvent(new Event("change",{bubbles:true}));})()'
+            });
+            const observed=await devtools.evaluate(async function(){
+              const name=document.querySelector('#dj-skin').value;
+              const css=getComputedStyle(document.body);
+              const keys=['--farst-accent','--farst-ink','--farst-canvas','--farst-focus'];
+              return {skin:document.body.dataset.djSkin,
+                values:keys.map(key=>css.getPropertyValue(key).trim()),
+                components:document.querySelectorAll('.farst-ui-button').length,
+                decks:[...'abcd'].map(ch=>!!document.querySelector('#deck-'+ch+' .play')),
+                fullWidth:document.documentElement.scrollWidth,
+                viewport:document.documentElement.clientWidth,
+                offenders:[...document.querySelectorAll('body *')].map(el=>{
+                  const box=el.getBoundingClientRect();
+                  return {tag:el.tagName.toLowerCase(),id:el.id||'',
+                    cls:typeof el.className==='string'?el.className.slice(0,65):'',
+                    right:Math.round(box.right),width:Math.round(box.width)};
+                }).filter(x=>x.width>0&&x.right>document.documentElement.clientWidth+25)
+                  .sort((a,b)=>b.right-a.right).slice(0,7)};
+            });
+            await delay(100);
+            const png=await devtools.send('Page.captureScreenshot',
+              {format:'png',captureBeyondViewport:false,fromSurface:true});
+            const filename='farst-design-v2-'+skinName+'-'+viewport.width+'x'+viewport.height+'.png';
+            if(!png.data)throw Error('Missing FarsT design screenshot: '+skinName);
+            await writeFile(join(OUT,filename),Buffer.from(png.data,'base64'));
+            const valid=observed.skin===skinName&&observed.values.every(Boolean)&&
+              observed.components>=2&&observed.decks.every(Boolean)&&
+              observed.fullWidth<=observed.viewport+24;
+            captures.push({...observed,valid,screenshot:filename});
+          }
+        }
+      }finally{
+        await devtools.send('Emulation.setDeviceMetricsOverride',
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+        await devtools.send('Runtime.evaluate',{
+          expression:'(()=>{const chooser=document.querySelector("#dj-skin");if(chooser){chooser.value='+
+            JSON.stringify(baseline.skin)+';chooser.dispatchEvent(new Event("change",{bubbles:true}));}})()'
+        });
+      }
+      report.farstDesignV2=captures;
+      return {pass:captures.length===6&&captures.every(x=>x.valid),captures};
+    });
+
+    await check(report,'Stage 2 switches real performance/library workspaces without deck mutation',async()=>{
+      const modes=['balanced','performance','library'],items=[];
+      const original=await devtools.evaluate(async function(){
+        return {workspace:document.querySelector('#studio-workspace')?.value,
+          skin:document.querySelector('#dj-skin')?.value,
+          deckHandles:[...'abcd'].map(ch=>document.querySelector('#deck-'+ch+' .play')?.id||'')};
+      });
+      if(!original.workspace)return {pass:false,reason:'Studio workspace selector missing'};
+      try{
+        await devtools.send('Emulation.setDeviceMetricsOverride',
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+        for(const mode of modes){
+          await devtools.send('Runtime.evaluate',{expression:
+            '(()=>{const sel=document.querySelector("#studio-workspace");sel.value='+
+              JSON.stringify(mode)+';sel.dispatchEvent(new Event("change",{bubbles:true}));})()'});
+          await delay(100);
+          const observed=await devtools.evaluate(async function(){
+            const table=document.querySelector('.library .table-scroll');
+            const wave=document.querySelector('#deck-a .waveform');
+            const select=document.querySelector('#studio-workspace');
+            return {workspace:document.body.dataset.studioWorkspace,
+              choice:select?.value,
+              persisted:window.localStorage.getItem('orbit.studio.workspace.v1'),
+              skins:[...'abcd'].map(ch=>!!document.querySelector('#deck-'+ch+' .play')),
+              tableHeight:table?getComputedStyle(table).maxHeight:'',
+              waveHeight:wave?getComputedStyle(wave).minHeight:'',
+              overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+24};
+          });
+          const captured=await devtools.send('Page.captureScreenshot',
+            {format:'png',captureBeyondViewport:false,fromSurface:true});
+          const filename='farst-stage2-'+mode+'-1440x900.png';
+          if(!captured.data)throw Error('No screenshot: '+mode);
+          await writeFile(join(OUT,filename),Buffer.from(captured.data,'base64'));
+          items.push({...observed,screenshot:filename,
+            valid:observed.workspace===mode&&observed.choice===mode&&
+              observed.persisted===mode&&observed.skins.every(Boolean)&&!observed.overflow});
+        }
+      }finally{
+        await devtools.send('Runtime.evaluate',{expression:
+          '(()=>{const sel=document.querySelector("#studio-workspace");if(sel){sel.value='+
+            JSON.stringify(original.workspace)+
+            ';sel.dispatchEvent(new Event("change",{bubbles:true}));}})()'});
+      }
+      report.farstStage2=items;
+      return {pass:items.length===3&&items.every(x=>x.valid)&&
+        items[1].waveHeight!==items[0].waveHeight&&
+        items[2].tableHeight!==items[0].tableHeight,
+        items};
+    });
     await check(report,'all browser DJ feature controls are present',async()=>{
       return devtools.evaluate(async function(){
         const ids=['sync-all','auto-sync','stem-stage','ai-separate','export-full-library',
@@ -175,12 +319,17 @@ async function main(){
         const status=document.querySelector('#midi-clock-status');
         const follow=document.querySelector('#midi-clock-follow');
         const connected=!!window.navigator.requestMIDIAccess;
+        // The localized UI must report disabled transport in either BG or EN.
+        const clockOff=/(?:\bOFF\b|ИЗКЛ\.)/i.test(status?.textContent||'');
+        const inboundIdle=/(?:listening only|само слушане)/i.test(inbound?.textContent||'');
         return {pass:!!panel&&!!start?.disabled&&!!stop?.disabled&&
           !!output?.disabled&&bpm?.value==='120'&&follow?.checked===false&&
-          status?.textContent?.includes('OFF')&&
-          inbound?.textContent?.includes('listening only'),
+          clockOff&&inboundIdle,
           panel:!!panel,connected,outputDisabled:output?.disabled,
-          clockOff:status?.textContent?.includes('OFF')};
+          clockOff,
+          clockText:status?.textContent?.slice(0,120),
+          inboundText:inbound?.textContent?.slice(0,120),
+          language:document.documentElement.lang};
       });
     });
     await check(report,'Official rekordbox Track Suggestion is local, ranked, and supports explicit Matching',async()=>{

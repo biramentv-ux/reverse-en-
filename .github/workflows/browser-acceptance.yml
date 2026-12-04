@@ -52,6 +52,12 @@ jobs:
           fi
       - name: Test actual static GitHub Pages output in headless Chromium
         run: node scripts/browser-acceptance.mjs
+      - name: Produce redacted Tracely-compatible summary (no upload)
+        if: always()
+        run: |
+          if [ -f output/browser-acceptance/browser-acceptance.json ]; then
+            node scripts/tracely-visual-bridge.mjs --report output/browser-acceptance/browser-acceptance.json --out output/browser-acceptance/tracely-visual-summary.json
+          fi
       - name: Upload actual browser acceptance report even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -60,6 +66,9 @@ jobs:
           path: |
             output/browser-acceptance/browser-acceptance.json
             output/browser-acceptance/reference-*.png
+            output/browser-acceptance/farst-design-v2-*.png
+            output/browser-acceptance/farst-stage2-*.png
+            output/browser-acceptance/tracely-visual-summary.json
             output/browser-acceptance/traktor-video-*.png
           if-no-files-found: warn
           retention-days: 14

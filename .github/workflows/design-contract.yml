@@ -1,0 +1,67 @@
+name: FarsT UI design contract
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'DESIGN.md'
+      - 'AGENTS.md'
+      - 'docs/design/**'
+      - 'apps/vector-dj/public/design-tokens.css'
+      - 'apps/vector-dj/public/index.html'
+      - 'apps/vector-dj/public/mobile.html'
+      - 'apps/vector-dj/public/web-app-shell.json'
+      - 'apps/vector-dj/tests/design-contract.test.mjs'
+      - 'scripts/validate-design.mjs'
+      - 'scripts/farst-design-v2-check.mjs'
+      - 'scripts/tracely-visual-bridge.mjs'
+      - 'tests/farst-design-v2.test.mjs'
+      - 'tests/tracely-visual-bridge.test.mjs'
+      - 'apps/vector-dj/public/studio-pro.css'
+      - 'apps/vector-dj/public/studio-pro-design.js'
+      - 'apps/vector-dj/public/i18n-bg.js'
+      - 'apps/vector-dj/tests/studio-pro-design.test.mjs'
+      - 'scripts/browser-acceptance.mjs'
+      - '.github/workflows/design-contract.yml'
+  pull_request:
+    paths:
+      - 'DESIGN.md'
+      - 'AGENTS.md'
+      - 'docs/design/**'
+      - 'apps/vector-dj/public/design-tokens.css'
+      - 'apps/vector-dj/public/index.html'
+      - 'apps/vector-dj/public/mobile.html'
+      - 'apps/vector-dj/public/web-app-shell.json'
+      - 'apps/vector-dj/tests/design-contract.test.mjs'
+      - 'scripts/validate-design.mjs'
+      - 'scripts/farst-design-v2-check.mjs'
+      - 'scripts/tracely-visual-bridge.mjs'
+      - 'tests/farst-design-v2.test.mjs'
+      - 'tests/tracely-visual-bridge.test.mjs'
+      - 'apps/vector-dj/public/studio-pro.css'
+      - 'apps/vector-dj/public/studio-pro-design.js'
+      - 'apps/vector-dj/public/i18n-bg.js'
+      - 'apps/vector-dj/tests/studio-pro-design.test.mjs'
+      - 'scripts/browser-acceptance.mjs'
+      - '.github/workflows/design-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-design:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate design source and offline wiring
+        run: node scripts/validate-design.mjs
+      - name: Run semantic token tests
+        run: node --test apps/vector-dj/tests/design-contract.test.mjs
+      - name: Validate reusable components and local-only Tracely bridge
+        run: |
+          node scripts/farst-design-v2-check.mjs
+          node --test tests/farst-design-v2.test.mjs tests/tracely-visual-bridge.test.mjs

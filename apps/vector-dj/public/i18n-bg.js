@@ -408,6 +408,11 @@ export const BG_HELP=Object.freeze({
 export const BG_STUDIO_DESIGN=Object.freeze({
   'Studio display preferences':'Настройки на изгледа на студиото',
   'DENSITY':'ПЛЪТНОСТ',
+  'WORKSPACE VIEW':'РАБОТЕН ИЗГЛЕД',
+  'Workspace focus':'Акцент на работния изглед',
+  'Balanced':'Балансиран',
+  'Performance':'Изпълнение',
+  'Library focus':'Библиотека на фокус',
   'Control density':'Плътност на контролите',
   'Studio':'Студио',
   'Compact':'Компактно',

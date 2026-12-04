@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
-import {STUDIO_DESIGN_KEY,DENSITIES,CONTRASTS,normalizeStudioDesign,
+import {STUDIO_DESIGN_KEY,DENSITIES,CONTRASTS,STUDIO_WORKSPACE_KEY,STUDIO_WORKSPACES,
+  normalizeStudioDesign,normalizeStudioWorkspace,readStudioWorkspace,
   readStudioDesign,mountStudioProDesign} from '../public/studio-pro-design.js';
 import {translateUiText} from '../public/i18n.js';
 
@@ -88,12 +89,12 @@ test('Studio Pro production assets are wired, accessible and covered by exact of
     read('service-worker.js'),read('i18n.js')
   ]);
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,144);
+  assert.equal(shell.files.length,145);
   for(const file of ['studio-pro.css','studio-pro-design.js']){
     assert.ok(shell.files.includes(file),file+' missing from offline allowlist');
     assert.ok(worker.includes('"'+file+'"'),file+' missing from service worker');
   }
-  assert.match(worker,/vector-studio-shell-v43/);
+  assert.match(worker,/vector-studio-shell-v44/);
   assert.match(html,/href="studio-pro\.css"/);
   assert.match(html,/src="studio-pro-design\.js"/);
   assert.ok(html.indexOf('orbit-pro.css')<html.indexOf('studio-pro.css'),'Design loaded after base orbit style');
@@ -109,4 +110,46 @@ test('Studio Pro production assets are wired, accessible and covered by exact of
   assert.doesNotMatch(js,/\bfetch\s*\(/);
   assert.doesNotMatch(js,/\.play\s*\(/);
   assert.match(i18n,/BG_STUDIO_DESIGN/);
+});
+
+
+test('three professional workspaces persist independently of density and all deck controls',()=>{
+  const dom=fixture(),doc=dom.window.document,storage=dom.window.localStorage;
+  const originalPlay=doc.querySelector('#deck-a .play');
+  const originalSeek=doc.querySelector('#deck-a .seek');
+  const originalLibrary=doc.querySelector('.library table');
+  const ui=mountStudioProDesign({document:doc,storage});
+  assert.deepEqual(STUDIO_WORKSPACES,['balanced','performance','library']);
+  assert.equal(ui.readWorkspace(),'balanced');
+  assert.equal(doc.body.dataset.studioWorkspace,'balanced');
+  assert.equal(normalizeStudioWorkspace('unsafe'),'balanced');
+  assert.equal(readStudioWorkspace({getItem:()=>'.'.repeat(60)}),'balanced');
+  for(const name of STUDIO_WORKSPACES){
+    assert.equal(ui.setWorkspace(name),name);
+    assert.equal(doc.body.dataset.studioWorkspace,name);
+    assert.equal(doc.querySelector('#studio-workspace').value,name);
+    assert.equal(storage.getItem(STUDIO_WORKSPACE_KEY),name);
+    assert.equal(doc.querySelector('#deck-a .play'),originalPlay);
+    assert.equal(doc.querySelector('#deck-a .seek'),originalSeek);
+    assert.equal(doc.querySelector('.library table'),originalLibrary);
+  }
+  assert.throws(()=>ui.setWorkspace('invalid'),/Unsupported professional workspace/);
+  const select=doc.querySelector('#studio-workspace');
+  select.value='performance';
+  select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  assert.equal(ui.readWorkspace(),'performance');
+  ui.set({density:'compact',contrast:'high'});
+  assert.equal(ui.readWorkspace(),'performance');
+  assert.equal(readStudioWorkspace(storage),'performance');
+  assert.deepEqual(JSON.parse(storage.getItem(STUDIO_DESIGN_KEY)),
+    {density:'compact',contrast:'high'});
+  ui.destroy();
+  assert.equal(doc.body.dataset.studioWorkspace,undefined);
+  dom.window.close();
+});
+
+test('professional workspace control has Bulgarian translations',()=>{
+  assert.equal(translateUiText('WORKSPACE VIEW','bg'),'РАБОТЕН ИЗГЛЕД');
+  assert.equal(translateUiText('Performance','bg'),'Изпълнение');
+  assert.equal(translateUiText('Library focus','bg'),'Библиотека на фокус');
 });

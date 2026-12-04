@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v43-estella-hud';
+const VERSION = 'vector-studio-shell-v44-estella-hud';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -110,6 +110,7 @@ const CACHEABLE_FILES = new Set([
   "stem-stage-ui.js",
   "stem-stage.js",
   "stem-wav-export.js",
+  "design-tokens.css",
   "style.css",
   "sync-schedule.js",
   "traktor-buffer-worklet.js",
