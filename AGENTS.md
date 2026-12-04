@@ -20,3 +20,12 @@ Read [DESIGN.md](DESIGN.md) before touching UI files. It defines the **appearanc
 
 ## Safe sequence
 Define/adjust design document → add or reuse token → change a small group of CSS selectors → write an assertion → run browser acceptance → review screenshots → update PR with evidence. Avoid sweeping redesign commits.
+
+## Design System 2.0 additional gates
+Read [docs/design/COMPONENTS.md](docs/design/COMPONENTS.md) before inventing or changing UI primitives. Preserve original DOM identity and attributes.
+
+Required:
+- `node scripts/farst-design-v2-check.mjs`
+- `node --test tests/farst-design-v2.test.mjs tests/tracely-visual-bridge.test.mjs`
+- For UI changes, real Chromium screenshots at both desktop/mobile sizes for all three skins.
+- Tracely exports are locally **opt-in**. No keys, music, screenshots or assertion messages may leave the device.

@@ -12,6 +12,14 @@ on:
       - 'apps/vector-dj/public/web-app-shell.json'
       - 'apps/vector-dj/tests/design-contract.test.mjs'
       - 'scripts/validate-design.mjs'
+      - 'scripts/farst-design-v2-check.mjs'
+      - 'scripts/tracely-visual-bridge.mjs'
+      - 'tests/farst-design-v2.test.mjs'
+      - 'tests/tracely-visual-bridge.test.mjs'
+      - 'apps/vector-dj/public/studio-pro.css'
+      - 'apps/vector-dj/public/studio-pro-design.js'
+      - 'apps/vector-dj/public/i18n-bg.js'
+      - 'apps/vector-dj/tests/studio-pro-design.test.mjs'
       - 'scripts/browser-acceptance.mjs'
       - '.github/workflows/design-contract.yml'
   pull_request:
@@ -25,6 +33,14 @@ on:
       - 'apps/vector-dj/public/web-app-shell.json'
       - 'apps/vector-dj/tests/design-contract.test.mjs'
       - 'scripts/validate-design.mjs'
+      - 'scripts/farst-design-v2-check.mjs'
+      - 'scripts/tracely-visual-bridge.mjs'
+      - 'tests/farst-design-v2.test.mjs'
+      - 'tests/tracely-visual-bridge.test.mjs'
+      - 'apps/vector-dj/public/studio-pro.css'
+      - 'apps/vector-dj/public/studio-pro-design.js'
+      - 'apps/vector-dj/public/i18n-bg.js'
+      - 'apps/vector-dj/tests/studio-pro-design.test.mjs'
       - 'scripts/browser-acceptance.mjs'
       - '.github/workflows/design-contract.yml'
   workflow_dispatch:
@@ -45,3 +61,7 @@ jobs:
         run: node scripts/validate-design.mjs
       - name: Run semantic token tests
         run: node --test apps/vector-dj/tests/design-contract.test.mjs
+      - name: Validate reusable components and local-only Tracely bridge
+        run: |
+          node scripts/farst-design-v2-check.mjs
+          node --test tests/farst-design-v2.test.mjs tests/tracely-visual-bridge.test.mjs

@@ -588,3 +588,101 @@ body[data-studio-contrast="high"][data-dj-skin="orbit"] .library tbody tr:hover{
    border-color:#a5b8cf;
  }
 }
+
+
+/* FarsT Design System 2.0: production-safe, semantic reusable components. */
+body:is([data-dj-skin="orbit"],[data-dj-skin="traktor"],[data-dj-skin="rekordbox"]) .farst-ui-button {
+  min-height:34px;
+  border-radius:var(--farst-radius-sm,3px);
+  transition:background-color .12s ease,border-color .12s ease,box-shadow .12s ease;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="traktor"],[data-dj-skin="rekordbox"]) .farst-ui-button:focus-visible {
+  outline:2px solid var(--farst-focus,#8dd5ff);
+  outline-offset:3px;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--farst-focus,#8dd5ff) 25%,transparent);
+}
+body[data-dj-skin="orbit"] .farst-ui-panel {
+  border-color:var(--farst-border,#364459);
+  box-shadow:inset 0 1px 0 #ffffff08;
+}
+body[data-dj-skin="orbit"] .farst-ui-field {
+  border-color:var(--farst-border,#364459);
+  border-radius:var(--farst-radius-md,6px);
+  color:var(--farst-ink,#f1f5ff);
+}
+body[data-dj-skin="orbit"] .farst-ui-field:focus-visible {
+  outline:2px solid var(--farst-focus,#8dd5ff);outline-offset:2px;
+}
+body:is([data-dj-skin="orbit"],[data-dj-skin="traktor"],[data-dj-skin="rekordbox"]) .farst-ui-chip {
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.045em;
+  border-radius:var(--farst-radius-sm,3px);
+}
+.farst-ui-meter {
+  display:block;
+  min-height:4px;
+  border-radius:var(--farst-radius-sm,3px);
+  background:var(--farst-border,#364459);
+  overflow:hidden;
+}
+.farst-ui-meter>span {
+  display:block;height:100%;max-width:100%;
+  background:var(--farst-accent,#ae7cfa);
+}
+@media (prefers-reduced-motion: reduce){
+  body:is([data-dj-skin="orbit"],[data-dj-skin="traktor"],[data-dj-skin="rekordbox"]) .farst-ui-button {
+    transition:none;
+  }
+}
+
+/* FarsT DS2 responsive studio toolbar: preserve controls instead of clipping the clock. */
+@media (min-width:1101px) and (max-width:1550px) {
+  body[data-dj-skin="orbit"] .topbar { flex-wrap:wrap; }
+  body[data-dj-skin="orbit"] .orbit-head-right { margin-left:auto; }
+}
+
+/* Stage 2 / three live DJ workspace presets: CSS only, all 4 decks stay mounted.
+   The workspace selector changes presentation, not playback, library or controller state. */
+.studio-pro-display #studio-workspace {
+  min-width:118px;
+  max-width:142px;
+  accent-color:var(--farst-accent,#ae7cfa);
+}
+body[data-studio-workspace="performance"] :is(.console,.mixer) {
+  border-color:var(--farst-border,#364459);
+}
+body[data-studio-workspace="performance"] .console .deck-display {
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--farst-accent,#ae7cfa) 24%,transparent);
+}
+body[data-studio-workspace="performance"] .console .waveform {
+  min-height:92px;
+}
+body[data-studio-workspace="performance"] .console :is(.play,.cue-button,.sync) {
+  min-height:39px;
+  font-variant-numeric:tabular-nums;
+}
+body[data-dj-skin][data-studio-workspace="performance"] .library .library-main .table-scroll {
+  max-height:220px;
+}
+body[data-studio-workspace="library"] .library {
+  border-color:var(--farst-border,#364459);
+  box-shadow:0 6px 26px #0005;
+}
+body[data-dj-skin][data-studio-workspace="library"] .library .library-main .table-scroll {
+  max-height:min(65vh,680px);
+}
+body[data-studio-workspace="library"] .library :is(th,td) {
+  font-variant-numeric:tabular-nums;
+}
+body[data-studio-workspace="library"] .library-toolbar {
+  border-bottom:1px solid var(--farst-border,#364459);
+}
+@media (max-width:760px){
+  .studio-pro-display {flex-wrap:wrap;}
+  .studio-pro-display #studio-workspace{max-width:140px;}
+  body[data-studio-workspace="performance"] .console .waveform{min-height:60px;}
+  body[data-studio-workspace="performance"] .library .table-scroll{max-height:300px;}
+}
+@media (prefers-reduced-motion: reduce){
+  body[data-studio-workspace] .studio-pro-display select{scroll-behavior:auto;}
+}

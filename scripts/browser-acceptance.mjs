@@ -190,6 +190,116 @@ async function main(){
           colors,distinctAccents,sameButtons,sameLibrary};
       });
     });
+
+    await check(report,'FarsT Design 2.0 renders three real responsive skins without replacing controls',async()=>{
+      const captures=[];
+      const baseline=await devtools.evaluate(async function(){
+        const select=document.querySelector('#dj-skin');
+        return {skin:select?.value||'orbit',
+          controls:[...'abcd'].map(ch=>document.querySelector('#deck-'+ch+' .play')?.id||'')};
+      });
+      try{
+        for(const viewport of [
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false},
+          {width:390,height:844,deviceScaleFactor:2,mobile:true}
+        ]){
+          await devtools.send('Emulation.setDeviceMetricsOverride',viewport);
+          for(const skinName of ['orbit','traktor','rekordbox']){
+            await devtools.send('Runtime.evaluate',{
+              expression:'(()=>{const chooser=document.querySelector("#dj-skin");chooser.value='+
+                JSON.stringify(skinName)+';chooser.dispatchEvent(new Event("change",{bubbles:true}));})()'
+            });
+            const observed=await devtools.evaluate(async function(){
+              const name=document.querySelector('#dj-skin').value;
+              const css=getComputedStyle(document.body);
+              const keys=['--farst-accent','--farst-ink','--farst-canvas','--farst-focus'];
+              return {skin:document.body.dataset.djSkin,
+                values:keys.map(key=>css.getPropertyValue(key).trim()),
+                components:document.querySelectorAll('.farst-ui-button').length,
+                decks:[...'abcd'].map(ch=>!!document.querySelector('#deck-'+ch+' .play')),
+                fullWidth:document.documentElement.scrollWidth,
+                viewport:document.documentElement.clientWidth,
+                offenders:[...document.querySelectorAll('body *')].map(el=>{
+                  const box=el.getBoundingClientRect();
+                  return {tag:el.tagName.toLowerCase(),id:el.id||'',
+                    cls:typeof el.className==='string'?el.className.slice(0,65):'',
+                    right:Math.round(box.right),width:Math.round(box.width)};
+                }).filter(x=>x.width>0&&x.right>document.documentElement.clientWidth+25)
+                  .sort((a,b)=>b.right-a.right).slice(0,7)};
+            });
+            await delay(100);
+            const png=await devtools.send('Page.captureScreenshot',
+              {format:'png',captureBeyondViewport:false,fromSurface:true});
+            const filename='farst-design-v2-'+skinName+'-'+viewport.width+'x'+viewport.height+'.png';
+            if(!png.data)throw Error('Missing FarsT design screenshot: '+skinName);
+            await writeFile(join(OUT,filename),Buffer.from(png.data,'base64'));
+            const valid=observed.skin===skinName&&observed.values.every(Boolean)&&
+              observed.components>=2&&observed.decks.every(Boolean)&&
+              observed.fullWidth<=observed.viewport+24;
+            captures.push({...observed,valid,screenshot:filename});
+          }
+        }
+      }finally{
+        await devtools.send('Emulation.setDeviceMetricsOverride',
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+        await devtools.send('Runtime.evaluate',{
+          expression:'(()=>{const chooser=document.querySelector("#dj-skin");if(chooser){chooser.value='+
+            JSON.stringify(baseline.skin)+';chooser.dispatchEvent(new Event("change",{bubbles:true}));}})()'
+        });
+      }
+      report.farstDesignV2=captures;
+      return {pass:captures.length===6&&captures.every(x=>x.valid),captures};
+    });
+
+    await check(report,'Stage 2 switches real performance/library workspaces without deck mutation',async()=>{
+      const modes=['balanced','performance','library'],items=[];
+      const original=await devtools.evaluate(async function(){
+        return {workspace:document.querySelector('#studio-workspace')?.value,
+          skin:document.querySelector('#dj-skin')?.value,
+          deckHandles:[...'abcd'].map(ch=>document.querySelector('#deck-'+ch+' .play')?.id||'')};
+      });
+      if(!original.workspace)return {pass:false,reason:'Studio workspace selector missing'};
+      try{
+        await devtools.send('Emulation.setDeviceMetricsOverride',
+          {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+        for(const mode of modes){
+          await devtools.send('Runtime.evaluate',{expression:
+            '(()=>{const sel=document.querySelector("#studio-workspace");sel.value='+
+              JSON.stringify(mode)+';sel.dispatchEvent(new Event("change",{bubbles:true}));})()'});
+          await delay(100);
+          const observed=await devtools.evaluate(async function(){
+            const table=document.querySelector('.library .table-scroll');
+            const wave=document.querySelector('#deck-a .waveform');
+            const select=document.querySelector('#studio-workspace');
+            return {workspace:document.body.dataset.studioWorkspace,
+              choice:select?.value,
+              persisted:window.localStorage.getItem('orbit.studio.workspace.v1'),
+              skins:[...'abcd'].map(ch=>!!document.querySelector('#deck-'+ch+' .play')),
+              tableHeight:table?getComputedStyle(table).maxHeight:'',
+              waveHeight:wave?getComputedStyle(wave).minHeight:'',
+              overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+24};
+          });
+          const captured=await devtools.send('Page.captureScreenshot',
+            {format:'png',captureBeyondViewport:false,fromSurface:true});
+          const filename='farst-stage2-'+mode+'-1440x900.png';
+          if(!captured.data)throw Error('No screenshot: '+mode);
+          await writeFile(join(OUT,filename),Buffer.from(captured.data,'base64'));
+          items.push({...observed,screenshot:filename,
+            valid:observed.workspace===mode&&observed.choice===mode&&
+              observed.persisted===mode&&observed.skins.every(Boolean)&&!observed.overflow});
+        }
+      }finally{
+        await devtools.send('Runtime.evaluate',{expression:
+          '(()=>{const sel=document.querySelector("#studio-workspace");if(sel){sel.value='+
+            JSON.stringify(original.workspace)+
+            ';sel.dispatchEvent(new Event("change",{bubbles:true}));}})()'});
+      }
+      report.farstStage2=items;
+      return {pass:items.length===3&&items.every(x=>x.valid)&&
+        items[1].waveHeight!==items[0].waveHeight&&
+        items[2].tableHeight!==items[0].tableHeight,
+        items};
+    });
     await check(report,'all browser DJ feature controls are present',async()=>{
       return devtools.evaluate(async function(){
         const ids=['sync-all','auto-sync','stem-stage','ai-separate','export-full-library',
@@ -209,12 +319,17 @@ async function main(){
         const status=document.querySelector('#midi-clock-status');
         const follow=document.querySelector('#midi-clock-follow');
         const connected=!!window.navigator.requestMIDIAccess;
+        // The localized UI must report disabled transport in either BG or EN.
+        const clockOff=/(?:\bOFF\b|ИЗКЛ\.)/i.test(status?.textContent||'');
+        const inboundIdle=/(?:listening only|само слушане)/i.test(inbound?.textContent||'');
         return {pass:!!panel&&!!start?.disabled&&!!stop?.disabled&&
           !!output?.disabled&&bpm?.value==='120'&&follow?.checked===false&&
-          status?.textContent?.includes('OFF')&&
-          inbound?.textContent?.includes('listening only'),
+          clockOff&&inboundIdle,
           panel:!!panel,connected,outputDisabled:output?.disabled,
-          clockOff:status?.textContent?.includes('OFF')};
+          clockOff,
+          clockText:status?.textContent?.slice(0,120),
+          inboundText:inbound?.textContent?.slice(0,120),
+          language:document.documentElement.lang};
       });
     });
     await check(report,'Official rekordbox Track Suggestion is local, ranked, and supports explicit Matching',async()=>{

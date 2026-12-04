@@ -55,3 +55,11 @@ Also use defined spacing tokens (`--farst-space-1` through `--farst-space-5`) an
 - [rekordbox-inspired](docs/design/DESIGN_REKORDBOX.md)
 - [Mobile](docs/design/DESIGN_MOBILE.md)
 - [Token mapping](docs/design/DESIGN_TOKENS.md)
+
+## Design System 2.0 component layer
+The first-party [component inventory](docs/design/COMPONENTS.md) defines reusable visual controls mounted onto existing functional DOM nodes. Shared component styling lives in the existing `studio-pro.css`; the original `design-tokens.css` remains the semantic palette. No extra PWA asset, software license or npm runtime dependency is introduced.
+
+QA includes hermetic contrast tests, deterministic real Chromium capture of all three skins at 1440×900 and 390×844, and an opt-in local-only Tracely OTLP bridge with redacted metadata. The screenshots are **diagnostic**, not pixel certification.
+
+## Phase 2 — live performance workspace presets
+The Studio Pro display area now exposes three instant presentation modes: **Balanced**, **Performance**, **Library focus**. Their preference is independently persisted in \`orbit.studio.workspace.v1\`, while the existing density/contrast settings remain backward-compatible. All modes preserve the same four live deck nodes, mixer, media, MIDI handlers and library. Controls have BG/EN labels and full keyboard access; nothing is simulated.

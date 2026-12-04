@@ -113,8 +113,8 @@ test('HUD modules and CSS are packaged offline across web/desktop and Android/iO
   assert.match(hud,/\.cue-button/);
   assert.match(kit,/SPDX-License-Identifier: Apache-2\.0/);
   const files=JSON.parse(manifest).files;
-  assert.equal(files.length,144);
-  assert.equal(new Set(files).size,144);
+  assert.equal(files.length,145);
+  assert.equal(new Set(files).size,145);
   for(const asset of ['estella-ui-kit.js','estella-performance-hud.js','estella-performance-hud.css']){
     assert.ok(files.includes(asset));assert.ok(worker.includes('"'+asset+'"'));
   }
