@@ -112,7 +112,7 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
       throw Error(follow?'Play a loaded SYNC MASTER deck at 40–300 BPM first.':'Choose a tempo from 40 to 300 BPM.');
     await port.open();
     clock.attach(port);clock.start(bpm);
-    if(follow)followTimer=window.setInterval(()=>{
+    if(follow&&clock.running)followTimer=window.setInterval(()=>{
       if(!clock.running){stopFollowing();return;}
       try{
         const live=Number(getMasterTempo());
