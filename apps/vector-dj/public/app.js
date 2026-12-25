@@ -760,7 +760,16 @@ decks.forEach((entry,index)=>{
       if(!await persist(track))throw Error('Cue changes could not be saved to browser storage. Keep a backup.');
     },notify,onError:fail});
 });
-samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail});
+samplerUI=mountSampler({engine,getTracks:()=>tracks,decodeTrack,notify,onError:fail,
+  getClock:()=>{
+    const index=decks.findIndex(d=>d.id===$('#sync-master').value);
+    const leader=decks[index],audioDeck=engine.decks[index];
+    if(!leader?.track?.bpm||!audioDeck?.playing||!engine.ctx)return null;
+    const now=engine.ctx.currentTime,position=audioDeck.positionAtTime(now),grid=trackGrid(leader.track,position);
+    const rate=audioDeck.rateAtTime(now),sourceBpm=grid.bpm||leader.track.bpm;
+    const downbeat=grid.anchor-(gridBeatInBar(leader.track,position)-1)*60/sourceBpm;
+    return {bpm:sourceBpm*rate,downbeatTime:now-(position-downbeat)/rate};
+  }});
 patternUI=mountPatternPlayer({document,engine,ensureAudio:()=>engine.init(),
   getMasterClock:()=>{
     const index=decks.findIndex(d=>d.id===$('#sync-master').value);
