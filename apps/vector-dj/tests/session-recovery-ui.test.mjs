@@ -36,3 +36,53 @@ test('Saved DJ session can be explicitly restored on startup with all decks paus
   assert.equal($('#deck-a .pfl').getAttribute('aria-pressed'),'true');
   assert.match($('#toast').textContent,/Restored 1 deck\(s\), paused/);
 });
+
+test('Partial restore preserves the original checkpoint across pagehide and allows retry',async t=>{
+  const {$,dom}=await domFixture(t);
+  dom.window.HTMLMediaElement.prototype.pause=()=>{}; // jsdom has no media backend
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
+  globalThis.AudioContext=SchedulingContext;
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'AudioContext',previous);else delete globalThis.AudioContext;});
+  const deck={trackId:'demo-1',position:2.5,rate:1.04,keyLocked:false,cueEnabled:false,
+    loop:null,controls:{high:0,mid:0,low:0,filter:100,volume:.7,fxEcho:0,fxRoom:0}};
+  const checkpoint=JSON.stringify({
+    version:1,savedAt:Date.now()-1000,decks:[deck,{...deck,trackId:'missing-audio'},null,null],
+    mixer:{master:.5,crossfade:.3,cueLevel:.4,cueMix:0,assignments:['thru','right','left','right'],syncLeader:'b'}
+  });
+  localStorage.setItem(SESSION_KEY,checkpoint);
+  await import(`../public/app.js?partial=${crypto.randomUUID()}`);
+  const button=$('#restore-session');
+  await button.onclick();
+  assert.equal($('#deck-a .deck-state').textContent,'READY');
+  assert.match($('#toast').textContent,/1 track\(s\) unavailable/);
+  assert.equal(button.disabled,false);
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+  assert.equal(localStorage.getItem(SESSION_KEY),checkpoint);
+  await button.onclick();
+  assert.equal(localStorage.getItem(SESSION_KEY),checkpoint);
+  assert.match($('#toast').textContent,/Restored 1 deck\(s\), paused/);
+});
+
+test('RESTORE SET and autosave wait for an in-flight deck load',async t=>{
+  const {$,dom}=await domFixture(t);
+  dom.window.HTMLMediaElement.prototype.pause=()=>{}; // jsdom has no media backend
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
+  globalThis.AudioContext=SchedulingContext;
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'AudioContext',previous);else delete globalThis.AudioContext;});
+  await import(`../public/app.js?loading=${crypto.randomUUID()}`);
+  await $('#tracks [data-deck="0"]').onclick();
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+  const checkpoint=localStorage.getItem(SESSION_KEY);
+  assert.ok(checkpoint);
+  const loading=$('#tracks [data-deck="1"]').onclick();
+  await Promise.resolve(); // action() dispatches the handler in a microtask
+  assert.equal($('#deck-b .deck-state').textContent,'LOADING');
+  await $('#restore-session').onclick();
+  assert.match($('#toast').textContent,/wait for track loading/);
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+  assert.equal(localStorage.getItem(SESSION_KEY),checkpoint);
+  await loading;
+  assert.equal($('#deck-b .deck-state').textContent,'READY');
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+  assert.ok(JSON.parse(localStorage.getItem(SESSION_KEY)).decks[1]);
+});

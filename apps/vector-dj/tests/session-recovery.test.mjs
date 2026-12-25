@@ -54,3 +54,13 @@ test('Captures transports without audio buffers, filesystem paths or autoplay fl
   assert.equal(captured.decks[0].buffer,undefined);
   assert.equal(captured.decks[0].playing,undefined);
 });
+
+test('A pending track decode never captures a partial recovery snapshot',()=>{
+  const audio={buffer:{duration:60},position:()=>12.5,rateAtTime:()=>1,keyLocked:false,cueEnabled:false,loop:null};
+  const root={querySelector:()=>null};
+  const engine={ctx:{currentTime:2},decks:[audio],masterLevel:.75,fade:.5,cueLevel:.6,cueMix:0,assignments:['left','right','left','right']};
+  const decks=[{id:'a',track:{id:'a1'},loading:false,root},{track:null,loading:true},{track:null},{track:null}];
+  assert.equal(captureSession(decks,engine,root),null);
+  decks[1].loading=false;
+  assert.equal(captureSession(decks,engine,root).decks[0].trackId,'a1');
+});
