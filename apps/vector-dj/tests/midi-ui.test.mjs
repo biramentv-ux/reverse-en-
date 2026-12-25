@@ -128,3 +128,34 @@ test('Failed first clock pulse never starts the SYNC MASTER follow interval',asy
     assert.equal($('#midi-clock-stop').disabled,true);
   }finally{window.setInterval=original;await $('#midi-disconnect').onclick();}
 });
+
+test('Pending Clock open is revoked by disconnect, hide, or Stop and cannot send transport',async t=>{
+  const {$,document,dom}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  let finish,opened=0,closed=0;const sent=[],errors=[];
+  const out={id:'out',state:'connected',name:'Clock receiver',
+    open(){opened++;return new Promise(resolve=>{finish=resolve;});},
+    async close(){closed++;},clear(){},send(data){sent.push(data[0]);}};
+  navigator.requestMIDIAccess=async()=>({inputs:new Map(),outputs:new Map([[out.id,out]])});
+  const ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e)});
+  const connect=async()=>{await $('#midi-connect').onclick();$('#midi-clock-output').value=out.id;$('#midi-clock-output').onchange();};
+  await connect();
+  let start=$('#midi-clock-start').onclick();await tick();
+  assert.equal(opened,1);assert.equal($('#midi-clock-start').disabled,true);
+  await $('#midi-clock-start').onclick();assert.equal(opened,1);
+  await $('#midi-disconnect').onclick();finish();await start;
+  assert.equal(ui.clock.running,false);assert.deepEqual(sent,[]);assert.equal(closed,1);
+  await connect();
+  start=$('#midi-clock-start').onclick();await tick();
+  Object.defineProperty(document,'hidden',{value:true,configurable:true});
+  document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  Object.defineProperty(document,'hidden',{value:false,configurable:true});
+  document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  finish();await start;
+  assert.equal(ui.clock.running,false);assert.deepEqual(sent,[]);assert.equal(closed,2);
+  start=$('#midi-clock-start').onclick();await tick();
+  $('#midi-clock-stop').onclick();finish();await start;
+  assert.equal(ui.clock.running,false);assert.deepEqual(sent,[]);assert.equal(closed,3);
+  start=$('#midi-clock-start').onclick();await tick();finish();await start;
+  assert.equal(ui.clock.running,true);assert.equal(sent[0],0xfa);assert.equal(errors.length,0);
+  await ui.disconnect();
+});
