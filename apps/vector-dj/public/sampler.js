@@ -42,9 +42,10 @@ export class Sampler{
     const rate=syncRate(leaderBpm,sourceBpm);if(rate===null)throw new Error('Tempo sync needs a leader within 16% of the sample BPM.');
     const original=slot.buffer,sr=original.sampleRate,beat=60/sourceBpm,beats=Math.floor(original.duration/beat+.02);
     if(beats<1)throw new Error('Tempo sync needs a sample of at least one beat.');
-    const length=Math.min(original.length,Math.round(beats*beat*sr)),fade=Math.max(2,Math.min(Math.round(sr*.005),Math.floor(length/2)));
+    // The loop is exactly `length` long; a slightly short sample is padded with silence so it cannot drift.
+    const length=Math.round(beats*beat*sr),audio=Math.min(length,original.length),fade=Math.max(2,Math.min(Math.round(sr*.005),Math.floor(audio/2)));
     const cut=this.context.createBuffer(original.numberOfChannels,length,sr);
-    for(let ch=0;ch<original.numberOfChannels;ch++){cut.copyToChannel(original.getChannelData(ch).subarray(0,length),ch);const data=cut.getChannelData(ch);for(let i=0;i<fade;i++){const scale=i/(fade-1);data[i]*=scale;data[length-1-i]*=scale;}}
+    for(let ch=0;ch<original.numberOfChannels;ch++){cut.copyToChannel(original.getChannelData(ch).subarray(0,audio),ch);const data=cut.getChannelData(ch);for(let i=0;i<fade;i++){const scale=i/(fade-1);data[i]*=scale;data[audio-1-i]*=scale;}}
     when=Math.max(when,this.context.currentTime+PITCH_PREROLL);this.stop(index,when);
     const processor=pitchNode(this.context,rate),source=this.context.createBufferSource(),gain=this.context.createGain();
     source.buffer=paddedPitchBuffer(this.context,cut);source.playbackRate.value=rate;source.loop=true;source.loopStart=PITCH_PREFIX;source.loopEnd=PITCH_PREFIX+length/sr;
