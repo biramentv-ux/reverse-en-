@@ -83,7 +83,8 @@ export class MidiClockOutput {
     this.running=true;
     try{
       this.pump();
-      this.timer=this.setTimer(()=>this.pump(),this.intervalMs);
+      // pump() can stop synchronously if the first pulse fails.
+      if(this.running)this.timer=this.setTimer(()=>this.pump(),this.intervalMs);
     }catch(error){this.stop();throw error;}
     this.onState(this.snapshot());
   }
@@ -93,8 +94,10 @@ export class MidiClockOutput {
     this.bpm=bpm;
     if(this.running){
       // Avoid stale future pulses when changing tempo. Rephase immediately.
-      this.port.clear();this.nextTick=this.now()+8;this.lastPump=this.now();
-      this.pump();
+      try{
+        this.port.clear();this.nextTick=this.now()+8;this.lastPump=this.now();
+        this.pump();
+      }catch(error){this.stop();this.onError(error);}
     }
     this.onState(this.snapshot());
   }
