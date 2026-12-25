@@ -82,3 +82,37 @@ test('Unplug removes the input handler and reconnect restores only the selected 
   const access={inputs:new Map(),onstatechange:null},port=fakePort('only',access);access.inputs.set('only',port);const reset=[];const c=new MidiConnection({requestAccess:async()=>access,onReset:id=>reset.push(id)});await c.connect();port.state='disconnected';access.onstatechange({port});assert.equal(port.onmidimessage,null);assert.deepEqual(reset,['only']);
   port.state='connected';access.onstatechange({port});await new Promise(resolve=>setTimeout(resolve,0));assert.equal(c.port,port);assert.equal(port.opens,2);await c.disconnect();
 });
+
+test('Superseded MIDI open cannot close the newer selection of the same input',async()=>{
+  const access={inputs:new Map(),onstatechange:null},a=fakePort('a',access),b=fakePort('b',access);
+  access.inputs.set('a',a);access.inputs.set('b',b);
+  let finishFirst,firstStarted;
+  const started=new Promise(resolve=>{firstStarted=resolve;});
+  let physicalOpen=false;
+  a.open=async function(){this.opens++;if(this.opens===1){firstStarted();await new Promise(resolve=>{finishFirst=resolve;});}physicalOpen=true;};
+  a.close=async function(){this.closes++;physicalOpen=false;};
+  const messages=[],c=new MidiConnection({requestAccess:async()=>access,onMessage:(input,data)=>messages.push([input.id,data])});
+  await c.connect();const first=c.select('a');await started;
+  const second=c.select('a');
+  finishFirst();await Promise.all([first,second]);
+  assert.equal(c.port,a);assert.equal(physicalOpen,true);assert.equal(a.opens,2);assert.equal(a.closes,1);
+  a.onmidimessage({data:[0x90,60,127]});assert.equal(messages.length,1);
+  await c.disconnect();assert.equal(physicalOpen,false);
+});
+
+test('Disconnect during open and reconnect preserve only the newest MIDI handler',async()=>{
+  const access={inputs:new Map(),onstatechange:null},a=fakePort('a',access),b=fakePort('b',access);
+  access.inputs.set('a',a);access.inputs.set('b',b);
+  let finishFirst,firstStarted;const started=new Promise(resolve=>{firstStarted=resolve;});
+  let physicalOpen=false;
+  a.open=async function(){this.opens++;if(this.opens===1){firstStarted();await new Promise(resolve=>{finishFirst=resolve;});}physicalOpen=true;};
+  a.close=async function(){this.closes++;physicalOpen=false;};
+  let messageCount=0;const c=new MidiConnection({requestAccess:async()=>access,onMessage:()=>messageCount++});
+  await c.connect();const pending=c.select('a');await started;await c.disconnect();
+  await c.connect();const newest=c.select('a');finishFirst();await Promise.all([pending,newest]);
+  assert.equal(c.port,a);assert.equal(physicalOpen,true);
+  const oldHandler=a.onmidimessage;await c.select('a');
+  oldHandler({data:[0x90,60,127]});assert.equal(messageCount,0);
+  a.onmidimessage({data:[0x90,60,127]});assert.equal(messageCount,1);
+  await c.disconnect();assert.equal(physicalOpen,false);
+});
