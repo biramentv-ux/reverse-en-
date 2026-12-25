@@ -66,7 +66,9 @@ function readControl(root,name,defaultValue) {
 }
 // Capture current transport values, not mutable references to engine internals.
 export function captureSession(decks,engine,root=document) {
-  if(!engine.ctx) return null;
+  // A pending decode is not an empty deck. Keep the last complete recovery
+  // point until every load settles (including pagehide during a decode).
+  if(!engine.ctx || decks.some(entry=>entry.loading)) return null;
   const saved=decks.map((entry,index)=>{
     if(!entry.track || entry.loading)return null;
     const audio=engine.decks[index],panel=entry.root;

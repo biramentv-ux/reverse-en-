@@ -667,8 +667,8 @@ function saveRecoveryPoint(){
   }
 }
 restoreSessionButton.onclick=action(async()=>{
-  if(restoringSession||recorder||recordingStarting||engine.decks.some(deck=>deck.playing)){
-    notify('Pause all decks and stop recording before restoring a saved set.');return;
+  if(restoringSession||recorder||recordingStarting||engine.decks.some(deck=>deck.playing) || decks.some(deck=>deck.loading)){
+    notify('Pause all decks, wait for track loading and stop recording before restoring a saved set.');return;
   }
   const snapshot=sessionRecovery.read();
   if(!snapshot){notify('No valid saved session is available.');restoreSessionButton.disabled=true;return;}
@@ -720,7 +720,10 @@ restoreSessionButton.onclick=action(async()=>{
     }
   }finally {
     restoringSession=false;
-    if(restored){sessionDirty=true;lastRecoveryFingerprint='';saveRecoveryPoint();}
+    // A partial restore must not replace the only complete checkpoint.
+    // Retry remains available; loading a new track explicitly starts a new set.
+    if(restored && !unavailable){sessionDirty=true;lastRecoveryFingerprint='';saveRecoveryPoint();}
+    else if(unavailable){sessionDirty=false;lastRecoveryFingerprint='';}
     restoreSessionButton.disabled=!sessionRecovery.read();
   }
   notify(`Restored ${restored} deck(s), paused. ${unavailable?unavailable+' track(s) unavailable or failed to load.':'Press Play when ready.'}`);
