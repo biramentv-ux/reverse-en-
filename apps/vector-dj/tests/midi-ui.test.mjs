@@ -110,3 +110,21 @@ test('SYNC MASTER tempo follow is optional, uses live BPM and stops if deck tran
   assert.equal($('#midi-clock-stop').disabled,true);
   await $('#midi-disconnect').onclick();
 });
+
+test('Failed first clock pulse never starts the SYNC MASTER follow interval',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const sent=[],errors=[],out={id:'out',state:'connected',name:'Clock receiver',
+    async open(){},async close(){},clear(){},send(data){if(data[0]===0xf8)throw Error('pulse failed');sent.push(data[0]);}};
+  navigator.requestMIDIAccess=async()=>({inputs:new Map(),outputs:new Map([[out.id,out]])});
+  const ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e),getMasterTempo:()=>126});
+  await $('#midi-connect').onclick();$('#midi-clock-output').value=out.id;$('#midi-clock-output').onchange();
+  $('#midi-clock-follow').checked=true;$('#midi-clock-follow').onchange();
+  const original=window.setInterval;let starts=0;
+  window.setInterval=(...args)=>{starts++;return original.apply(window,args);};
+  try{
+    await $('#midi-clock-start').onclick();
+    assert.equal(ui.clock.running,false);assert.equal(starts,0);
+    assert.deepEqual(sent,[0xfa,0xfc]);assert.ok(errors.some(e=>e.message==='pulse failed'));
+    assert.equal($('#midi-clock-stop').disabled,true);
+  }finally{window.setInterval=original;await $('#midi-disconnect').onclick();}
+});

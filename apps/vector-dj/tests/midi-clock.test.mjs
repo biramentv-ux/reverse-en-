@@ -102,3 +102,26 @@ test('Incoming passive monitor does not auto-start outbound clock or modify audi
   assert.equal(clock.clock.running,false);
   assert.equal(clock.sent.length,0);
 });
+
+
+test('First pulse failure stops clock without leaving a scheduler timer',()=>{
+  const t=rig();t.clock.attach(t.port);
+  const send=t.port.send.bind(t.port);
+  t.port.send=(data,at)=>{if(data[0]===MIDI_CLOCK.pulse)throw Error('pulse failed');send(data,at);};
+  t.clock.start(120);
+  assert.equal(t.clock.running,false);assert.equal(t.timer,null);
+  assert.deepEqual(t.sent.map(s=>s.message),[MIDI_CLOCK.start,MIDI_CLOCK.stop]);
+  assert.ok(t.notifications.includes('pulse failed'));
+  t.port.send=send;t.clock.start(120);
+  assert.equal(t.clock.running,true);assert.ok(t.timer);t.clock.stop();
+});
+test('Tempo change clear failure stops timer and sends Stop without queuing new pulses',()=>{
+  const t=rig();t.clock.attach(t.port);t.clock.start(120);
+  const count=t.sent.length;let calls=0;
+  t.port.clear=()=>{calls++;throw Error('clear failed');};
+  t.clock.setTempo(150);
+  assert.equal(t.clock.running,false);assert.equal(t.timer,null);
+  assert.equal(calls,2);assert.ok(t.notifications.includes('clear failed'));
+  assert.deepEqual(t.sent.slice(count).map(s=>s.message),[MIDI_CLOCK.stop]);
+  t.at(1500);assert.equal(t.sent.length,count+1);
+});

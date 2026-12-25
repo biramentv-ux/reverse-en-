@@ -62,3 +62,7 @@ node scripts/build-pages.mjs
 Официални технически източници: [W3C Web MIDI](https://www.w3.org/TR/webmidi/), [MDN MIDIAccess statechange](https://developer.mozilla.org/en-US/docs/Web/API/MIDIAccess/statechange_event), [rekordbox 7 MIDI LEARN](https://cdn.rekordbox.com/files/20241203210623/rekordbox7.0.5_midi_learn_operation_guide_EN.pdf).
 
 Няма промени по DNS, произволно сканиране на USB/локална мрежа или автоматични изходящи MIDI команди.
+
+### MIDI Clock — възстановяване при грешка
+
+VECTOR прекратява активния scheduler и опитва да изпрати MIDI Stop при грешка в първия clock pulse или при неуспешно изчистване на опашката при смяна на темпото. След неуспешен старт не създава нито pulse scheduler, нито SYNC MASTER follow timer; потребителят може да опита отново след възстановяване на устройството. Това е проверено със синтетични портове, а не с физически измервания на синхронизация или latency.
