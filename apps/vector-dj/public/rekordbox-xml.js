@@ -97,9 +97,11 @@ export function exportRekordboxXml(tracks, playlists = []) {
     ids.set(track.id,String(index+1));locations.add(track.location);
     const attrs={...track.rekordbox?.attributes,TrackID:String(index+1),Name:track.title,Artist:track.artist||'',Location:track.location,TotalTime:String(Math.floor(track.duration)),AverageBpm:String(track.bpm||0),Album:track.album??track.rekordbox?.attributes?.Album??'',Genre:track.genre??track.rekordbox?.attributes?.Genre??'',Label:track.label??track.rekordbox?.attributes?.Label??'',Comments:track.comments??track.rekordbox?.attributes?.Comments??'',Year:String(track.year??track.rekordbox?.attributes?.Year??''),Rating:String(track.rating!=null?Math.round(track.rating*51):track.rekordbox?.attributes?.Rating??'')};
     if(typeof track.musicalKey==='string'){if(track.musicalKey.length>32||/[\x00-\x1f\x7f]/.test(track.musicalKey))throw new Error('Invalid musical key.');attrs.Tonality=track.musicalKey;}
-    const sourceTempos=track.rekordbox?.tempos||[];
+    const sourceTempos=track.flexGrid?.length?track.flexGrid:track.rekordbox?.tempos||[];
     const tempos=sourceTempos.map(t=>({...t}));
-    if(track.gridOverride) {
+    if(track.flexGrid?.length) {
+      // Manual tempo markers are exported as they are.
+    } else if(track.gridOverride) {
       if(!Number.isFinite(track.bpm)||track.bpm<=0||!Number.isFinite(track.gridAnchor)||track.gridAnchor<0||track.gridAnchor>track.duration)throw new Error('An edited beatgrid needs a valid BPM and anchor for export.');
       const beat=track.gridBeat??1;if(!Number.isInteger(beat)||beat<1||beat>4)throw new Error('An edited beatgrid needs a valid beat number.');
       tempos.splice(0,tempos.length,{Inizio:String(track.gridAnchor),Bpm:String(track.bpm),Metro:'4/4',Battito:String(beat)});

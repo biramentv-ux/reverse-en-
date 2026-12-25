@@ -34,3 +34,9 @@ test('A sample without BPM plays as a plain loop and says why',async t=>{
   const {engine,ui,notices}=await setup(t,{id:'song',title:'Sample',duration:10});
   await ui.trigger(0);assert.equal(engine.sampler.slots[0].voice.sourceBpm,undefined);assert.equal(engine.sampler.slots[0].voice.source.loop,true);assert.match(notices.join(' '),/no BPM/);
 });
+test('A sample just short of a beat loops at the exact beat length',async t=>{
+  const {ctx,engine}=await setup(t,{id:'song',title:'Sample',duration:10,bpm:120});
+  engine.sampler.assign(0,ctx.createBuffer(1,480000,48000),{start:0,duration:.495});
+  const voice=engine.sampler.triggerSynced(0,0,{sourceBpm:120,leaderBpm:120});
+  assert.ok(Math.abs(voice.source.loopEnd-voice.source.loopStart-.5)<1e-9);
+});
