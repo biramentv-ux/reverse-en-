@@ -89,3 +89,43 @@ test('Preview Deck CSS and scripts are part of strict offline shell v15',async()
   assert.equal(files.length,new Set(files).size);
   assert.match(worker,/vector-studio-shell-v44/);
 });
+test('Preview refresh revokes stale same-ID audio and preserves playback for metadata-only edits',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const {engine,ctx}=fixture(),firstFile={},secondFile={};
+  let tracks=[{id:'local',title:'Original',blob:firstFile,duration:1}],decodes=0;
+  const ui=mountPreviewDeck({document,engine,getTracks:()=>tracks,
+    decodeTrack:async()=>ctx.createBuffer(1,48000*(++decodes),48000),
+    ensureAudio:async()=>{engine.preview??=new PreviewDeck(engine);}});
+  await $('#preview-play').onclick();
+  const voice=engine.preview.voice;
+  tracks=[{...tracks[0],title:'New metadata'}];ui.refresh();
+  assert.equal(engine.preview.voice,voice);
+  assert.equal(engine.preview.playing,true);
+  tracks[0].blob=secondFile;ui.refresh();
+  assert.equal(engine.preview.playing,false);
+  assert.match($('#preview-status').textContent,/audio changed/);
+  $('#preview-position').value='500';$('#preview-position').onchange();
+  assert.equal(engine.preview.position(),0);
+  await $('#preview-play').onclick();
+  assert.equal(decodes,2);assert.equal(engine.preview.buffer.duration,2);
+  assert.equal(engine.preview.playing,true);
+  tracks=[];ui.refresh();assert.equal(engine.preview.playing,false);
+  ui.destroy();
+});
+test('Preview refresh cancels pending decode for removed or relinked audio and suppresses stale errors',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const {engine,ctx}=fixture();let tracks=[{id:'local',title:'Original',blob:{},duration:1}];
+  let resolveDecode,rejectDecode,errors=0;
+  const ui=mountPreviewDeck({document,engine,getTracks:()=>tracks,
+    decodeTrack:()=>new Promise((resolve,reject)=>{resolveDecode=resolve;rejectDecode=reject;}),
+    ensureAudio:async()=>{engine.preview??=new PreviewDeck(engine);},onError:()=>errors++});
+  const first=$('#preview-play').onclick();await tick();
+  tracks[0].blob={};ui.refresh();
+  resolveDecode(ctx.createBuffer(1,48000,48000));await first;
+  assert.equal(engine.preview.buffer,null);assert.equal(engine.preview.playing,false);
+  const second=$('#preview-play').onclick();await tick();
+  tracks=[];ui.refresh();rejectDecode(Error('stale decode'));await second;
+  assert.equal(errors,0);assert.equal(engine.preview.playing,false);
+  assert.equal($('#preview-play').disabled,true);
+  ui.destroy();
+});
