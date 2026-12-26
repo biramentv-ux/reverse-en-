@@ -100,7 +100,7 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
     const rawBpm = tempo ? numeric(tempo, 'BPM') : 0, bpm = rawBpm >= 40 && rawBpm <= 300 ? rawBpm : null;
     if (rawBpm && !bpm) warnings.push(`Track ${index + 1}: BPM outside the engine range; set it manually.`);
     const cues = Array(8).fill(null), hotLoops = Array(8).fill(null), managedHotLoops = Array(8).fill(false), marks = [], grids = [];
-    let loadCue = null;
+    let loadCue = null, fadeIn = null, fadeOut = null;
     const keyNode = first(node, 'MUSICAL_KEY'), keyValue = keyNode ? Number(attr(keyNode, 'VALUE', '-1')) : -1;
     const keyName = Number.isInteger(keyValue) && keyValue >= 0 && keyValue < 24 ? NML_KEYS[keyValue % 12] + (keyValue >= 12 ? 'm' : '') : read(info, 'KEY').slice(0, 32);
     for (const cue of children(node, 'CUE_V2')) {
@@ -110,7 +110,9 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
       if (!Number.isFinite(start) || duration && start > duration) continue;
       if (type === '4') grids.push(start);
       if (type === '3') loadCue = start;
-      if (!Number.isInteger(slot) || slot < 0 || slot > 7) { if (type !== '4' && type !== '3') warnings.push(`Track ${index + 1}: memory cues and loops without a hot cue slot were not imported.`); continue; }
+      if (type === '1') fadeIn = start;
+      if (type === '2') fadeOut = start;
+      if (!Number.isInteger(slot) || slot < 0 || slot > 7) { if (!['1','2','3','4'].includes(type)) warnings.push(`Track ${index + 1}: memory cues and loops without a hot cue slot were not imported.`); continue; }
       const loop = type === '5' && length > 0;
       marks.push({Name: attr(cue, 'NAME'), Type: loop ? '4' : '0', Start: String(start), ...(loop ? {End: String(start + length)} : {}), Num: String(slot)});
       cues[slot] = start;
@@ -121,7 +123,7 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
     const year = Number(read(info, 'RELEASE_DATE').split('/')[0]) || null;
     keys.set(volume + read(place, 'DIR') + file, tracks.length);
     locations.add(location);
-    tracks.push({sourceId: String(index + 1), location, title: attr(node, 'TITLE') || file, artist: attr(node, 'ARTIST'), bpm, duration, cues, hotLoops, managedHotLoops, gridAnchor, loadCue, ...(keyName ? {musicalKey: keyName} : {}),
+    tracks.push({sourceId: String(index + 1), location, title: attr(node, 'TITLE') || file, artist: attr(node, 'ARTIST'), bpm, duration, cues, hotLoops, managedHotLoops, gridAnchor, loadCue, fadeIn, fadeOut, ...(keyName ? {musicalKey: keyName} : {}),
       album: read(first(node, 'ALBUM'), 'TITLE'), genre: read(info, 'GENRE'), label: read(info, 'LABEL'), comments: read(info, 'COMMENT'), year,
       rating: read(info, 'RANKING') ? Math.min(5, Math.round(numeric(info, 'RANKING') / 51)) : null,
       rekordbox: {attributes: bpm ? {AverageBpm: String(bpm)} : {}, tempos: bpm ? [{Inizio: String(gridAnchor), Bpm: String(bpm), Metro: '4/4', Battito: '1'}] : [], marks}});
@@ -160,6 +162,8 @@ export function exportTraktorNml(tracks, playlists = []) {
     const cue = (type, slot, start, length = 0, name = '') => element('CUE_V2', {NAME: name, TYPE: String(type), START: ms(start), LEN: ms(length), REPEATS: '-1', HOTCUE: String(slot)});
     let marks = track.bpm ? cue(4, -1, track.gridAnchor || 0, 0, 'AutoGrid') : '';
     if (track.loadCue > 0) marks += cue(3, -1, track.loadCue);
+    if (track.fadeIn > 0) marks += cue(1, -1, track.fadeIn);
+    if (track.fadeOut > 0) marks += cue(2, -1, track.fadeOut);
     for (let slot = 0; slot < 8; slot++) {
       const position = track.cues?.[slot]; if (position === null || position === undefined) continue;
       const loop = track.hotLoops?.[slot];

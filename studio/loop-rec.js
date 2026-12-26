@@ -17,3 +17,22 @@ export async function recordMasterLoop(engine,{beats,bpm,downbeatTime}){
     const buffer=ctx.createBuffer(2,frames,ctx.sampleRate);data.forEach((channel,i)=>buffer.copyToChannel(channel,i));return buffer;
   }finally{engine.master.disconnect(node);node.disconnect();mute.disconnect();node.port.close();}
 }
+
+// Recorded pads survive a reload as raw float PCM in this browser.
+const STORE='vector-loops',url=pad=>`https://loops.vector.invalid/${pad}`;
+export async function saveRecording(pad,buffer,name,storage=globalThis.caches){
+  if(!storage)return false;
+  const channels=buffer.numberOfChannels,data=new Float32Array(buffer.length*channels);
+  for(let c=0;c<channels;c++)data.set(buffer.getChannelData(c),c*buffer.length);
+  await (await storage.open(STORE)).put(url(pad),new Response(data,{headers:{'x-channels':String(channels),'x-rate':String(buffer.sampleRate),'x-name':encodeURIComponent(name)}}));
+  return true;
+}
+export async function loadRecording(pad,ctx,storage=globalThis.caches){
+  const hit=storage&&await (await storage.open(STORE)).match(url(pad));if(!hit)return null;
+  const channels=Number(hit.headers.get('x-channels')),rate=Number(hit.headers.get('x-rate')),data=new Float32Array(await hit.arrayBuffer());
+  if(![1,2].includes(channels)||!(rate>0)||!data.length||data.length%channels)return null;
+  const length=data.length/channels,buffer=ctx.createBuffer(channels,length,rate);
+  for(let c=0;c<channels;c++)buffer.copyToChannel(data.subarray(c*length,(c+1)*length),c);
+  return {buffer,name:decodeURIComponent(hit.headers.get('x-name')||'Loop rec')};
+}
+export async function deleteRecording(pad,storage=globalThis.caches){if(storage)await (await storage.open(STORE)).delete(url(pad));}

@@ -33,6 +33,7 @@ import {mountStemStage} from './stem-stage-ui.js';
 import {mountDeckStems} from './deck-stems-ui.js';
 import {midiTargets} from './midi-targets.js';
 import {recordMasterLoop} from './loop-rec.js';
+import {Cruise} from './cruise.js';
 import {decodeAudio as decodeStemAudio} from './audio-decode.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
@@ -140,7 +141,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -329,8 +330,13 @@ function refreshTrackBpm(track) { decks.forEach((d,i)=>{if(d.track===track){ $('
 function applyDeckFx(index){const d=decks[index];if(!d.track)return;const deck=engine.decks[index],fx=deck.fx;fx.setAmounts(d.track.bpm?Number($('.fx-echo',d.root).value):0,Number($('.fx-room',d.root).value));const beats=Number($('.fx-division',d.root).value);if(beats!==fx.beats){fx.setTiming(deck.bpm*deck.rateAtTime(engine.ctx.currentTime),beats,Math.max(engine.ctx.currentTime,deck.started));if(deck.scheduledRates.length)deck.refreshScheduledEcho();}$('.fx-room-value',d.root).textContent=`${Math.round(fx.room*100)}%`;}
 function refreshGrid(track) { decks.filter(d=>d.track===track).forEach(d=>{ $('.grid-anchor',d.root).textContent=`${(track.gridAnchor||0).toFixed(3)}s`;$('.quantize',d.root).classList.toggle('active',!!track.quantize);$('.quantize',d.root).setAttribute('aria-pressed',String(!!track.quantize)); }); }
 function disableLoopsForTrack(track) { decks.forEach((d, i) => { if (d.track === track) { engine.decks[i].setLoop(0, 120); d.loops = 0; } }); }
+function setTempoRange(d,range){
+  const slider=$('.tempo',d.root);slider.min=String(-range);slider.max=String(range);
+  const select=$('.tempo-range',d.root);if(select)select.value=String(range);
+}
 function setTempo(index, percent) {
-  const d = decks[index]; percent = Math.max(-16, Math.min(16, percent));
+  const d = decks[index],limit=engine.decks[index]?.keyLocked?16:50; percent = Math.max(-limit, Math.min(limit, percent));
+  if(Math.abs(percent)>Number($('.tempo',d.root).max))setTempoRange(d,Math.abs(percent)>16?50:16);
   engine.decks[index].setRate(1 + percent / 100);
   // Preserve internal audio rate precision; normalize only display controls.
   const shown = Number(percent.toFixed(2));
@@ -714,6 +720,40 @@ function mountMic(){
   window.addEventListener('pagehide',stop);
 }
 mountMic();
+function mountTempoRanges(){
+  decks.forEach((d,index)=>{
+    const select=document.createElement('select');select.className='tempo-range';
+    select.setAttribute('aria-label',`Deck ${d.id.toUpperCase()} tempo range`);select.title='±50% works only with KEY off';
+    for(const range of [8,16,50]){const option=document.createElement('option');option.value=String(range);option.textContent=`±${range}%`;select.append(option);}
+    select.value='16';$('.tempo-row',d.root).append(select);
+    select.onchange=action(async()=>{
+      const range=Number(select.value),deck=engine.decks[index];
+      if(range>16&&deck?.keyLocked){select.value='16';throw new Error('Turn off KEY before using the ±50% range.');}
+      const current=Number($('.tempo',d.root).value);setTempoRange(d,range);
+      if(deck&&Math.abs(current)>range)setTempo(index,current);
+    });
+  });
+}
+function mountCruise(){
+  const anchor=$('#center-fade');if(!anchor)return;
+  const playable=()=>tracks.filter(t=>t.seed||t.blob);
+  const cruise=new Cruise({
+    playing:i=>!!engine.decks[i]?.playing,track:i=>decks[i].track,position:i=>engine.decks[i].position(),duration:i=>engine.decks[i].buffer?.duration??0,
+    nextTrack:current=>{const list=playable();return list.length?list[(list.findIndex(t=>t.id===current?.id)+1)%list.length]:null;},
+    load:(i,track)=>loadTrack(track,i),play:i=>engine.decks[i].play(),pause:i=>engine.decks[i].pause(),seek:(i,at)=>engine.decks[i].seek(at),
+    now:()=>engine.ctx.currentTime,
+    crossfade:value=>{const slider=$('#crossfade');slider.value=String(value);engine.setCrossfade(value);}
+  });
+  const button=document.createElement('button');button.type='button';button.id='cruise-toggle';
+  button.title='Plays the library on decks A and B with automatic crossfades';
+  const show=()=>{button.textContent=cruise.on?'CRUISE ON':'CRUISE OFF';button.setAttribute('aria-pressed',String(cruise.on));button.classList.toggle('active',cruise.on);};
+  anchor.after(button);show();
+  button.onclick=action(async()=>{
+    if(cruise.on)cruise.stop();else{button.disabled=true;try{await engine.init();await cruise.start();}finally{button.disabled=false;}}
+    show();
+  });
+  window.setInterval(()=>cruise.tick().then(show,error=>{cruise.stop();show();fail(error);}),200);
+}
 function mountLoopRecorder(){
   const anchor=$('#sampler-stop');if(!anchor)return;
   const panel=document.createElement('span');panel.className='loop-rec';
@@ -829,12 +869,15 @@ window.addEventListener('pagehide',saveRecoveryPoint);
 window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
+mountTempoRanges();
+mountCruise();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
   getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail,
-  onLoadCue:async clear=>{
+  onLoadCue:async(clear,field='loadCue')=>{
     const deck=engine.decks[index],track=entry.track;if(!track||!deck?.buffer)return null;
-    track.loadCue=clear?null:deck.position();await persist(track);
-    return clear?'Load cue cleared.':`Load cue saved at ${track.loadCue.toFixed(2)}s.`;
+    const name={loadCue:'Load cue',fadeIn:'Fade-in',fadeOut:'Fade-out'}[field];
+    track[field]=clear?null:deck.position();await persist(track);
+    return clear?`${name} cleared.`:`${name} saved at ${track[field].toFixed(2)}s.`;
   },
   getRoll:beats=>{const deck=engine.decks[index];return entry.track&&deck?.buffer?beatLoopForTrack(entry.track,deck.position(),beats,deck.buffer.duration,{quantize:!!entry.track.quantize}):null;}}));
 let cueEditStore;try{cueEditStore=new CueEditStore(localStorage);}catch{cueEditStore=new CueEditStore();}

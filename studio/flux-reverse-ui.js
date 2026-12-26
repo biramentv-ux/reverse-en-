@@ -16,6 +16,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     '<button type="button" class="auto-gain" aria-pressed="false" title="Level tracks automatically on load">AUTO GAIN</button>'+
     '<label>KEY SHIFT <select class="key-shift" aria-label="Deck '+letter+' key shift in semitones">'+[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(n=>'<option value="'+n+'"'+(n?'':' selected')+'>'+(n>0?'+':'')+n+'</option>').join('')+'</select></label>'+
     '<button type="button" class="load-cue-set" title="Start this track here every time it is loaded">SET LOAD CUE</button><button type="button" class="load-cue-clear">CLEAR LOAD CUE</button>'+
+    '<button type="button" class="fade-in-set" title="Cruise starts this track here">SET FADE IN</button><button type="button" class="fade-out-set" title="Cruise starts mixing out here">SET FADE OUT</button><button type="button" class="fade-clear">CLEAR FADES</button>'+
     '<output class="flux-status" role="status" aria-live="polite">Load and play a track first.</output>';
   const parent=root.querySelector('.transport');if(!parent)throw Error('Deck transport is missing');
   parent.after(panel);
@@ -99,6 +100,10 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   for(const [selector,clear] of [['.load-cue-set',false],['.load-cue-clear',true]])$(selector).onclick=async()=>{
     try{const message=await onLoadCue?.(clear);status(message||'Load a track first.');}catch(error){status(error.message);onError(error);}
   };
+  const marker=async(clear,field)=>{const message=await onLoadCue?.(clear,field);status(message||'Load a track first.');};
+  $('.fade-in-set').onclick=()=>marker(false,'fadeIn').catch(onError);
+  $('.fade-out-set').onclick=()=>marker(false,'fadeOut').catch(onError);
+  $('.fade-clear').onclick=()=>marker(true,'fadeIn').then(()=>marker(true,'fadeOut')).catch(onError);
   const onBlur=()=>release();
   const onHidden=()=>{if(doc.hidden)release();};
   doc.defaultView?.addEventListener('blur',onBlur);

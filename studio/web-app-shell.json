@@ -106,6 +106,7 @@
     "deck-stems-ui.js",
     "ai-stems-worker.js",
     "loop-rec.js",
+    "cruise.js",
     "loop-rec-worklet.js",
     "sampler.js",
     "serato-cue-edits-ui.js",
