@@ -1,5 +1,5 @@
-// Per-deck stem controls. Files stay in this session only.
-import {DECK_MODEL,DECK_MAX_SECONDS,installedModel,installModel,resampleToModelRate} from './ai-stems-onnx.js';
+// Per-deck stem controls. AI results are cached in this browser; chosen files are not.
+import {DECK_MODEL,DECK_MAX_SECONDS,installedModel,installModel,resampleToModelRate,stemKey,saveStems,loadStems} from './ai-stems-onnx.js';
 export const STEM_NAMES=['vocals','drums','bass','other'];
 // Match by file name when all four roles are named; otherwise keep the chosen order.
 export function orderStemFiles(files){
@@ -62,14 +62,21 @@ export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,on
     const window=document.defaultView;await ensureAudio();const buffer=getDeck()?.buffer;
     if(!buffer)throw new Error('Load a track first.');
     if(buffer.duration>DECK_MAX_SECONDS)throw new Error(`AI stems support tracks up to ${DECK_MAX_SECONDS/60} minutes.`);
-    if(!await installedModel()){
-      if(!window.confirm(`Install the AI model (${Math.round(DECK_MODEL.bytes/1e6)} MB) from ${DECK_MODEL.page}?\nThe model card declares an MIT licence. It is stored in this browser.`))return;
-      await installModel({onProgress:part=>{ai.textContent=`MODEL ${Math.floor(part*100)}%`;}});notify('AI model installed in this browser.');
-    }
-    ai.textContent='AI: PREPARING';
     const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-    const audio=await resampleToModelRate(buffer,Offline,DECK_MAX_SECONDS);
-    const stems=await runWorker(audio,p=>{ai.textContent=`AI ${p.done}/${p.total} ${p.provider==='webgpu'?'GPU':'CPU'}`;});
+    ai.textContent='AI: CHECKING';
+    // The cache is an optimisation: any failure falls back to a fresh separation.
+    const key=await stemKey(buffer).catch(()=>null);
+    let stems=key?await loadStems(key).catch(()=>null):null;
+    if(!stems){
+      if(!await installedModel()){
+        if(!window.confirm(`Install the AI model (${Math.round(DECK_MODEL.bytes/1e6)} MB) from ${DECK_MODEL.page}?\nThe model card declares an MIT licence. It is stored in this browser.`))return;
+        await installModel({onProgress:part=>{ai.textContent=`MODEL ${Math.floor(part*100)}%`;}});notify('AI model installed in this browser.');
+      }
+      ai.textContent='AI: PREPARING';
+      const audio=await resampleToModelRate(buffer,Offline,DECK_MAX_SECONDS);
+      stems=await runWorker(audio,p=>{ai.textContent=`AI ${p.done}/${p.total} ${p.provider==='webgpu'?'GPU':'CPU'}`;});
+      if(key)await saveStems(key,stems).catch(()=>notify('The stems could not be cached (browser storage is full or unavailable).'));
+    }
     ready={buffer,stems:await toDeckStems(stems,buffer,Offline)};attach();
   }
   ai.onclick=async()=>{

@@ -170,3 +170,32 @@ export async function installModel({model=DECK_MODEL,storage=globalThis.caches,f
   if(hash!==model.sha256)throw Error('The downloaded model failed the SHA-256 check and was not installed.');
   await (await storage.open(MODEL_CACHE)).put(model.url,new Response(bytes));
 }
+
+// Separated stems are kept per decoded audio content, as 16-bit PCM with one gain per channel.
+const STEM_CACHE='vector-ai-stems',STEM_CACHE_LIMIT=10,STEM_ROLES=['vocals','drums','bass','other'];
+const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+export async function stemKey(buffer,{digest=globalThis.crypto?.subtle,model=DECK_MODEL}={}){
+  const parts=[model.sha256,buffer.sampleRate,buffer.length];
+  for(let c=0;c<buffer.numberOfChannels;c++)parts.push(hex(await digest.digest('SHA-256',buffer.getChannelData(c))));
+  return 'https://stems.vector.invalid/'+hex(await digest.digest('SHA-256',new TextEncoder().encode(parts.join('|'))));
+}
+export async function saveStems(key,stems,{storage=globalThis.caches,limit=STEM_CACHE_LIMIT}={}){
+  const channels=STEM_ROLES.flatMap(role=>stems[role]),length=channels[0].length,data=new Int16Array(length*channels.length);
+  const gains=channels.map((channel,c)=>{
+    let peak=1;for(const v of channel)if(Math.abs(v)>peak)peak=Math.abs(v);
+    for(let i=0;i<length;i++)data[c*length+i]=Math.round(channel[i]/peak*32767);
+    return peak;
+  });
+  const cache=await storage.open(STEM_CACHE);await cache.delete(key);
+  const keys=await cache.keys();for(const old of keys.slice(0,Math.max(0,keys.length-limit+1)))await cache.delete(old);
+  await cache.put(key,new Response(data,{headers:{'x-stem-gains':gains.join(','),'x-stem-length':String(length)}}));
+}
+export async function loadStems(key,{storage=globalThis.caches}={}){
+  const hit=await (await storage.open(STEM_CACHE)).match(key);if(!hit)return null;
+  const gains=(hit.headers.get('x-stem-gains')||'').split(',').map(Number),length=Number(hit.headers.get('x-stem-length'));
+  const data=new Int16Array(await hit.arrayBuffer());
+  if(gains.length!==8||!(length>0)||data.length!==length*8||!gains.every(g=>g>=1))return null;
+  return Object.fromEntries(STEM_ROLES.map((role,r)=>[role,[0,1].map(side=>{
+    const c=r*2+side,out=new Float32Array(length);for(let i=0;i<length;i++)out[i]=data[c*length+i]/32767*gains[c];return out;
+  })]));
+}
