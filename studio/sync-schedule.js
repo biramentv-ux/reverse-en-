@@ -1,4 +1,4 @@
-import {beatPhase,trackGrid,syncPlan} from './beatgrid.js';
+import {beatPhase,trackGrid,tempoMarkers,syncPlan} from './beatgrid.js';
 
 // Plans beat-aligned tempo changes in audio-clock time. It does not start or
 // alter a deck; callers must invalidate a plan after transport changes.
@@ -6,7 +6,7 @@ export function planTempoFollow({leader,follower,leaderPosition,followerPosition
   if(![leaderPosition,followerPosition,leaderRate,startTime,horizon].every(Number.isFinite)||leaderPosition<0||followerPosition<0||leaderRate<=0||startTime<0||horizon<=0||horizon>3600)throw new Error('Invalid sync schedule input.');
   if(!Number.isFinite(leader?.duration)||!Number.isFinite(follower?.duration)||leaderPosition>=leader.duration||followerPosition>=follower.duration)throw new Error('Both tracks need valid remaining audio.');
   const end=startTime+horizon,events=[];let time=startTime,lp=leaderPosition,fp=followerPosition;
-  const markers=track=>{const grid=trackGrid(track,0),source=track.rekordbox?.tempos||[];if(!grid.dynamic&&!track.gridOverride&&source.length>1)throw new Error('Unsupported variable beatgrid.');return grid.dynamic?source.map(m=>Number(String(m.Inizio).replace(',','.'))):[];};
+  const markers=track=>{const grid=trackGrid(track,0),source=tempoMarkers(track);if(!grid.dynamic&&!track.gridOverride&&source.length>1)throw new Error('Unsupported variable beatgrid.');return grid.dynamic?source.map(m=>Number(String(m.Inizio).replace(',','.'))):[];};
   const lm=markers(leader),fm=markers(follower);
   for(let step=0;step<10000&&time<end-1e-9;step++){
     const lg=trackGrid(leader,lp+1e-9),fg=trackGrid(follower,fp+1e-9);

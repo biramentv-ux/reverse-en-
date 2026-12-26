@@ -1,16 +1,18 @@
 const EPSILON = 1e-9;
 const validBeat=value=>{const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=4?n:1;};
+const NO_MARKERS=Object.freeze([]);
+export const tempoMarkers=track=>track.flexGrid?.length?track.flexGrid:track.rekordbox?.tempos||NO_MARKERS;
 export function gridBeatInBar(track,position){
-  if(track.gridOverride)return validBeat(track.gridBeat);
-  const grid=trackGrid(track,position),markers=track.rekordbox?.tempos||[];
+  if(track.gridOverride&&!track.flexGrid)return validBeat(track.gridBeat);
+  const grid=trackGrid(track,position),markers=tempoMarkers(track);
   const marker=grid.dynamic?markers.find(m=>Number(String(m.Inizio??'').replace(',','.'))===grid.anchor):markers.length===1&&markers[0].Metro==='4/4'&&Number(String(markers[0].Inizio??'').replace(',','.'))===grid.anchor&&Number(String(markers[0].Bpm??'').replace(',','.'))===grid.bpm?markers[0]:null;
   return validBeat(marker?.Battito);
 }
 // Only ordered, supported XML tempo markers are eligible; otherwise retain the
 // existing single-grid behavior. Each marker anchors its own beat segment.
 export function trackGrid(track,position) {
-  const markers=track.rekordbox?.tempos||[];
-  if(markers.length<2||track.gridOverride)return {bpm:track.bpm,anchor:track.gridAnchor||0,dynamic:false};
+  const markers=tempoMarkers(track);
+  if(markers.length<2||track.gridOverride&&!track.flexGrid)return {bpm:track.bpm,anchor:track.gridAnchor||0,dynamic:false};
   const parsed=markers.map(m=>({start:Number(String(m.Inizio??'').replace(',','.')),bpm:Number(String(m.Bpm??'').replace(',','.')),metro:m.Metro}));
   if(parsed.some((m,i)=>!String(markers[i].Inizio??'').trim()||!String(markers[i].Bpm??'').trim()||!Number.isFinite(m.start)||m.start<0||(Number.isFinite(track.duration)&&track.duration>0&&m.start>=track.duration)||!Number.isFinite(m.bpm)||m.bpm<40||m.bpm>300||m.metro!=='4/4'||i>0&&m.start<=parsed[i-1].start))return {bpm:track.bpm,anchor:track.gridAnchor||0,dynamic:false};
   let chosen=parsed[0];for(const marker of parsed){if(marker.start>position)break;chosen=marker;}
@@ -31,7 +33,7 @@ export function sourceGridSettings(track) {
 export function quantizeTrackPosition(track,position,duration) {
   const grid=trackGrid(track,position);
   if(!grid.dynamic)return quantizePosition(position,grid.bpm,grid.anchor,duration);
-  const markers=track.rekordbox.tempos.map(m=>Number(String(m.Inizio).replace(',','.')));
+  const markers=tempoMarkers(track).map(m=>Number(String(m.Inizio).replace(',','.')));
   const next=markers.find(n=>n>position);
   const local=quantizePosition(position,grid.bpm,grid.anchor,next===undefined?duration:Math.min(duration,next));
   // The following marker is itself a beat, even if the previous tempo does not land on it.
@@ -39,7 +41,7 @@ export function quantizeTrackPosition(track,position,duration) {
 }
 export function waveformGridLines(track,duration,limit=5000) {
   if(!Number.isFinite(duration)||duration<=0||!track.bpm)return [];
-  const base=trackGrid(track,0),segments=base.dynamic?track.rekordbox.tempos.map(m=>({anchor:Number(String(m.Inizio).replace(',','.')),bpm:Number(String(m.Bpm).replace(',','.')),beatInBar:validBeat(m.Battito)})):[{anchor:base.anchor,bpm:base.bpm,beatInBar:gridBeatInBar(track,0)}];
+  const base=trackGrid(track,0),segments=base.dynamic?tempoMarkers(track).map(m=>({anchor:Number(String(m.Inizio).replace(',','.')),bpm:Number(String(m.Bpm).replace(',','.')),beatInBar:validBeat(m.Battito)})):[{anchor:base.anchor,bpm:base.bpm,beatInBar:gridBeatInBar(track,0)}];
   if(!Number.isInteger(limit)||limit<=0)return [];
   const ranges=[];let total=0;
   for(let i=0;i<segments.length;i++){
@@ -59,7 +61,7 @@ export function waveformGridLines(track,duration,limit=5000) {
 export function waveformGridWindow(track,duration,start,end) {
   if(![duration,start,end].every(Number.isFinite)||duration<=0||end<start||!track.bpm)return [];
   const low=Math.max(0,start),high=Math.min(duration,end);if(high<low)return [];
-  const grid=trackGrid(track,low),segments=grid.dynamic?track.rekordbox.tempos.map(m=>({anchor:Number(String(m.Inizio).replace(',','.')),bpm:Number(String(m.Bpm).replace(',','.')),beatInBar:validBeat(m.Battito)})):[{anchor:grid.anchor,bpm:grid.bpm,beatInBar:gridBeatInBar(track,low)}];
+  const grid=trackGrid(track,low),segments=grid.dynamic?tempoMarkers(track).map(m=>({anchor:Number(String(m.Inizio).replace(',','.')),bpm:Number(String(m.Bpm).replace(',','.')),beatInBar:validBeat(m.Battito)})):[{anchor:grid.anchor,bpm:grid.bpm,beatInBar:gridBeatInBar(track,low)}];
   const lines=[];
   for(let i=0;i<segments.length;i++){
     const {anchor,bpm,beatInBar}=segments[i],beat=beatLength(bpm),segmentLow=i===0?0:anchor,segmentHigh=i+1<segments.length?segments[i+1].anchor:duration;
@@ -107,7 +109,7 @@ export function beatLoopForTrack(track,position,beats,duration,options) {
   if(!grid.dynamic)return beatLoop(position,grid.bpm,grid.anchor,beats,duration);
   if(!Number.isFinite(beats)||beats<=0||beats>1024||!Number.isFinite(position)||!Number.isFinite(duration)||position<0||position>duration)return null;
   const beat=beatLength(grid.bpm),first=Math.ceil(-grid.anchor/beat-EPSILON),n=Math.max(first,Math.floor((position-grid.anchor)/beat+EPSILON));
-  const start=Math.max(0,grid.anchor+n*beat),markers=track.rekordbox.tempos.map(m=>Number(String(m.Inizio).replace(',','.')));let end=start;
+  const start=Math.max(0,grid.anchor+n*beat),markers=tempoMarkers(track).map(m=>Number(String(m.Inizio).replace(',','.')));let end=start;
   let remaining=beats;while(remaining>EPSILON){
     const current=trackGrid(track,end+EPSILON),next=end+beatLength(current.bpm),transition=markers.find(t=>t>end+EPSILON&&t<next-EPSILON);
     const boundary=transition===undefined?next:transition,portion=Math.min(1,remaining);end+=(boundary-end)*portion;remaining-=portion;if(end>duration+EPSILON)return null;
@@ -118,7 +120,7 @@ export function beatLoopForTrack(track,position,beats,duration,options) {
 // The fractional position within a beat is retained when the grid is continuous.
 export function beatJumpPosition(track,position,beats,duration) {
   if(!Number.isFinite(position)||!Number.isFinite(duration)||duration<=0||position<0||position>duration||!Number.isFinite(beats)||!beats||Math.abs(beats)>1024)throw new Error('Invalid beat jump.');
-  const direction=Math.sign(beats),markers=trackGrid(track,position).dynamic?track.rekordbox.tempos.map(m=>Number(String(m.Inizio).replace(',','.'))):[];
+  const direction=Math.sign(beats),markers=trackGrid(track,position).dynamic?tempoMarkers(track).map(m=>Number(String(m.Inizio).replace(',','.'))):[];
   let current=position,remaining=Math.abs(beats);
   for(let i=0;i<=markers.length+1;i++){
     const grid=trackGrid(track,direction<0?Math.max(0,current-EPSILON):current+EPSILON),seconds=beatLength(grid.bpm);
@@ -145,4 +147,30 @@ export function syncPlan({ followerPosition, followerBpm, followerAnchor = 0, du
   if (first > last) throw new Error('Not enough audio left to align this beat.');
   const n = Math.max(first, Math.min(last, Math.round((followerPosition - followerAnchor) / beat - phase)));
   return { position: followerAnchor + (n + phase) * beat, rate: masterRate * beat / masterBeat, phase };
+}
+
+// Manual (flexible) grid. Each marker starts a tempo segment; the first one is seeded from the current grid.
+const number=value=>Number(String(value).replace(',','.'));
+const marker=(start,bpm,beat)=>({Inizio:String(Math.round(start*1e6)/1e6),Bpm:String(bpm),Metro:'4/4',Battito:String(beat)});
+const segmentIndex=(markers,position)=>{let index=0;markers.forEach((m,i)=>{if(number(m.Inizio)<=position+EPSILON)index=i;});return index;};
+export function addFlexMarker(track,position) {
+  const grid=trackGrid(track,position);
+  if(!Number.isFinite(grid.bpm)||grid.bpm<40||grid.bpm>300)throw new Error('Set a BPM between 40 and 300 before adding a tempo marker.');
+  if(!Number.isFinite(position)||position<0||position>=track.duration)throw new Error('Place the playhead inside the track.');
+  let markers=grid.dynamic?tempoMarkers(track).map(m=>({...m})):null;
+  if(!markers){
+    const beat=60/grid.bpm,first=((grid.anchor%beat)+beat)%beat,offset=Math.round((first-grid.anchor)/beat);
+    markers=[marker(first,grid.bpm,((gridBeatInBar(track,grid.anchor)-1+offset)%4+4)%4+1)];
+  }
+  if(markers.some(m=>Math.abs(number(m.Inizio)-position)<.05))throw new Error('A tempo marker is already here.');
+  markers.push(marker(position,grid.bpm,1));
+  return markers.sort((a,b)=>number(a.Inizio)-number(b.Inizio));
+}
+// Changes the segment under `position`; its start stays between the neighbouring markers.
+export function updateFlexMarker(track,position,{bpm,anchor,beat}={}) {
+  const markers=track.flexGrid.map(m=>({...m})),i=segmentIndex(markers,position),current=markers[i];
+  const low=i?number(markers[i-1].Inizio)+.05:0,high=i+1<markers.length?number(markers[i+1].Inizio)-.05:track.duration-.001;
+  if(bpm!==undefined&&!(bpm>=40&&bpm<=300))throw new Error('BPM must be between 40 and 300.');
+  markers[i]=marker(anchor===undefined?number(current.Inizio):Math.max(low,Math.min(high,anchor)),bpm??number(current.Bpm),beat??number(current.Battito));
+  return markers;
 }

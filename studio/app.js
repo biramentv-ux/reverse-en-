@@ -3,7 +3,7 @@ import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
 import { AudioEngine } from './engine.js';
 import { waveformBufferAsync, analyzeBpmAsync, synthesize } from './dsp.js';
-import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings } from './beatgrid.js';
+import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings, tempoMarkers, addFlexMarker, updateFlexMarker} from './beatgrid.js';
 import {mountSampler} from './sampler-ui.js';
 import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
@@ -136,7 +136,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -184,7 +184,8 @@ function renderDecks() {
     }
     root.querySelector('.memory-panel').before(memoryNav);
     const restoreGrid=document.createElement('button');restoreGrid.type='button';restoreGrid.className='grid-restore';restoreGrid.textContent='RESTORE XML GRID';restoreGrid.title='Restore the original supported grid from the imported XML';restoreGrid.disabled=true;$('.grid-controls',root).append(restoreGrid);
-    restoreGrid.onclick=action(async()=>{const settings=sourceGridSettings(d.track);Object.assign(d.track,settings);disableLoopsForTrack(d.track);refreshGrid(d.track);refreshTrackBpm(d.track);renderLibrary();if(await persist(d.track))notify('Original XML beatgrid restored.');});
+    for(const [name,label,title] of [['grid-marker','+ MARKER','Start a new tempo segment at the playhead (first beat of a bar)'],['grid-flex-clear','✕ FLEX','Remove all manual tempo markers']]){const button=document.createElement('button');button.type='button';button.className=name;button.textContent=label;button.title=title;button.setAttribute('aria-label',`Deck ${letter} ${title}`);button.disabled=true;$('.grid-controls',root).append(button);}
+    restoreGrid.onclick=action(async()=>{const settings=sourceGridSettings(d.track);Object.assign(d.track,settings,{flexGrid:null});disableLoopsForTrack(d.track);refreshGrid(d.track);refreshTrackBpm(d.track);renderLibrary();if(await persist(d.track))notify('Original XML beatgrid restored.');});
     function transferHeldSource(previous){const deck=engine.decks[index];if(!previous||!deck.playing||!deck.source)return;for(const hold of [d.cueHold,d.hotCueGate])if(hold?.track===d.track&&hold.source===previous)hold.source=deck.source;}
     d.manualLoop=mountManualLoop(root.querySelector('.loop-row'),{getDeck:()=>engine.decks[index],getTrack:()=>d.track,onChange:previous=>{transferHeldSource(previous);d.loops=0;},onError:fail});
     $('.play', root).onclick = action(() => toggle(index));
@@ -218,7 +219,7 @@ function renderDecks() {
     $('.seek', root).oninput = e => { engine.decks[index].seek(Number(e.target.value)); d.loops = engine.decks[index].loop ? d.loops : 0; };
     $('.detail-wave',root).onclick=e=>{if(!d.track||d.loading)return;const deck=engine.decks[index],rect=e.target.getBoundingClientRect();if(!rect.width)return;const target=deck.position()-4+(e.clientX-rect.left)/rect.width*8;if(target>=0&&target<deck.buffer.duration){deck.seek(target);if(!deck.loop)d.loops=0;}};
     $('.waveform', root).onclick = e => { if (d.track && !d.loading) { const rect = e.target.getBoundingClientRect(); engine.decks[index].seek((e.clientX - rect.left) / rect.width * d.track.duration); d.loops = engine.decks[index].loop ? d.loops : 0; } };
-    function setGridBpm(bpm){const position=engine.decks[index].position(),current=trackGrid(d.track,position);d.track.gridAnchor=current.anchor;d.track.gridBeat=gridBeatInBar(d.track,position);d.track.bpm=bpm;d.track.gridOverride=true;d.track.estimated=false;disableLoopsForTrack(d.track);}
+    function setGridBpm(bpm){const position=engine.decks[index].position();if(d.track.flexGrid){d.track.flexGrid=updateFlexMarker(d.track,position,{bpm});d.track.estimated=false;disableLoopsForTrack(d.track);return;}const current=trackGrid(d.track,position);d.track.gridAnchor=current.anchor;d.track.gridBeat=gridBeatInBar(d.track,position);d.track.bpm=bpm;d.track.gridOverride=true;d.track.estimated=false;disableLoopsForTrack(d.track);}
     const clearKeySuggestion=()=>{d.keySuggestion=null;$('.key-suggestion',root).textContent='';$('.key-apply',root).hidden=true;};
     async function setMusicalKey(value){d.track.musicalKey=value;decks.filter(other=>other.track===d.track).forEach(other=>{$('.musical-key',other.root).value=value;other.keySuggestion=null;$('.key-suggestion',other.root).textContent='';$('.key-apply',other.root).hidden=true;});renderLibrary();await persist(d.track);}
     $('.musical-key',root).onchange=action(async e=>{const value=e.target.value.trim();if(value.length>32||/[\x00-\x1f\x7f]/.test(value)){e.target.value=musicalKey(d.track);notify('Use up to 32 printable characters for the musical key.');return;}await setMusicalKey(value);});
@@ -257,7 +258,11 @@ function renderDecks() {
       await engine.init();engine.startTempoFollow(index,d.track,leader.track,leaderIndex);
       notify(`Deck ${letter} follows deck ${leader.id.toUpperCase()} tempo. Transport or grid changes stop follow.`);
     });
+    async function saveGrid(){disableLoopsForTrack(d.track);refreshGrid(d.track);refreshTrackBpm(d.track);renderLibrary();await persist(d.track);}
+    $('.grid-marker',root).onclick=action(async()=>{d.track.flexGrid=addFlexMarker(d.track,engine.decks[index].position());d.track.gridOverride=false;await saveGrid();notify('Tempo marker added. Set the BPM of this section with the BPM box or TAP.');});
+    $('.grid-flex-clear',root).onclick=action(async()=>{if(!d.track.flexGrid)return notify('This track has no manual tempo markers.');const first=d.track.flexGrid[0];Object.assign(d.track,{flexGrid:null,gridOverride:true,bpm:Number(first.Bpm),gridAnchor:Number(first.Inizio),gridBeat:Number(first.Battito)});await saveGrid();});
     async function editGrid(anchor,beat) {
+      if(d.track.flexGrid){d.track.flexGrid=updateFlexMarker(d.track,engine.decks[index].position(),{anchor,beat});return saveGrid();}
       const current=trackGrid(d.track,engine.decks[index].position());if(current.dynamic)d.track.bpm=current.bpm;
       d.track.gridAnchor=Math.max(0,Math.min(d.track.duration-.001,anchor));d.track.gridBeat=beat;d.track.gridOverride=true;
       disableLoopsForTrack(d.track);refreshGrid(d.track);refreshTrackBpm(d.track);renderLibrary();await persist(d.track);
@@ -445,7 +450,7 @@ function drawWave(d, index, audioTime=engine.ctx?.currentTime||0) {
   const deck = engine.decks[index], pos = deck.positionAtTime(audioTime), fraction = pos / d.track.duration, peaks = d.track.peaks || [];
   if(d.track.bpm){
     const key=[d.track.bpm,d.track.gridAnchor,d.track.gridBeat,d.track.gridOverride,d.track.duration];
-    if(!d.gridCache||key.some((v,i)=>v!==d.gridCache.key[i])||d.gridCache.tempos!==d.track.rekordbox?.tempos)d.gridCache={key,tempos:d.track.rekordbox?.tempos,lines:waveformGridLines(d.track,d.track.duration)};
+    if(!d.gridCache||key.some((v,i)=>v!==d.gridCache.key[i])||d.gridCache.tempos!==tempoMarkers(d.track))d.gridCache={key,tempos:tempoMarkers(d.track),lines:waveformGridLines(d.track,d.track.duration)};
     for(const line of d.gridCache.lines){const x=line.time/d.track.duration*width;c.strokeStyle=line.major?'#6d7b8a':'#303b46';c.beginPath();c.moveTo(x,0);c.lineTo(x,height);c.stroke();}
   }
   if (deck.loop) { c.fillStyle = color+'18'; c.fillRect(deck.loop.start/d.track.duration*width,0,(deck.loop.end-deck.loop.start)/d.track.duration*width,height); }

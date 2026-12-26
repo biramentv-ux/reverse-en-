@@ -1,5 +1,5 @@
 import { positionAt } from './dsp.js';
-import { beatLoop, syncPlan, trackGrid } from './beatgrid.js';
+import { beatLoop, syncPlan, trackGrid,tempoMarkers} from './beatgrid.js';
 import { planTempoFollow, planFourDeckAlignment } from './sync-schedule.js';
 import {registerPitch,paddedPitchBuffer,pitchNode,pitchLatency,PITCH_PREROLL,PITCH_PREFIX} from './pitch.js';
 import {DeckEffects,echoSeconds} from './effects.js';
@@ -204,7 +204,7 @@ export class AudioEngine {
     if (!master.loop && master.positionAtTime(when) >= master.buffer.duration - .001) throw new Error('The other deck is ending.');
     const followerPosition=follower.positionAtTime(when),masterPosition=master.positionAtTime(when);
     const followerSegment=trackGrid(followerGrid,followerPosition),masterSegment=trackGrid(masterGrid,masterPosition);
-    let segment=null;if(followerSegment.dynamic){const markers=followerGrid.rekordbox.tempos.map(m=>Number(String(m.Inizio).replace(',','.'))),next=markers.find(t=>t>followerPosition);segment={start:followerSegment.anchor===markers[0]?0:followerSegment.anchor,end:next??follower.buffer.duration};}
+    let segment=null;if(followerSegment.dynamic){const markers=tempoMarkers(followerGrid).map(m=>Number(String(m.Inizio).replace(',','.'))),next=markers.find(t=>t>followerPosition);segment={start:followerSegment.anchor===markers[0]?0:followerSegment.anchor,end:next??follower.buffer.duration};}
     const plan = syncPlan({followerPosition,followerBpm:followerSegment.bpm,
       followerAnchor:followerSegment.anchor,duration:follower.buffer.duration,loop:follower.loop,segment,
       masterPosition,masterBpm:masterSegment.bpm,masterAnchor:masterSegment.anchor,masterRate:master.rateAtTime(when)});
