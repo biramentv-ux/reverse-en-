@@ -287,15 +287,16 @@ function renderDecks() {
     const updateSmartCue=()=>{smartCue.classList.toggle('active',smartEnabled);smartCue.setAttribute('aria-pressed',String(smartEnabled));};updateSmartCue();
     smartCue.onclick=()=>{smartEnabled=!smartEnabled;updateSmartCue();try{localStorage.setItem(smartKey,smartEnabled?'1':'0');}catch{notify('Smart Cue preference is active for this session only.');}};
     function recallHotCue(deck,track,i){if(playHotCue(deck,track,i)||!deck.loop)d.loops=0;if(smartEnabled)d.cuePoint=track.cues[i];}
-    function beginHotCueGate(i,token){const deck=engine.decks[index],track=d.track,point=track?.cues[i];if(!track||d.loading||point==null)return false;if(point>=deck.buffer.duration-.001)throw new Error('Hot cue is at the end of the track.');if(d.hotCueGate)releaseHotCueGate();if(deck.playing)return false;recallHotCue(deck,track,i);d.hotCueGate={token,track,point,source:deck.source};return true;}
-    function releaseHotCueGate(token){const gate=d.hotCueGate;if(!gate||(token!==undefined&&gate.token!==token))return false;d.hotCueGate=null;const deck=engine.decks[index];if(d.track===gate.track&&((deck.playing&&deck.source===gate.source)||(!deck.playing&&deck.endedSource===gate.source))){deck.pause();deck.seek(gate.point);if(!deck.loop)d.loops=0;}return true;}
+    function beginHotCueGate(i,token){const deck=engine.decks[index],track=d.track,point=track?.cues[i];if(!track||d.loading||point==null)return false;if(point>=deck.buffer.duration-.001)throw new Error('Hot cue is at the end of the track.');if(d.hotCueGate)releaseHotCueGate();if(deck.playing){if(track.hotLoops?.[i]||!fluxUI[index]?.holdCue(point,token))return false;d.hotCueGate={token,flux:true};return true;}if(hotCueMode()!=='gate')return false;recallHotCue(deck,track,i);d.hotCueGate={token,track,point,source:deck.source};return true;}
+    function releaseHotCueGate(token){const gate=d.hotCueGate;if(!gate||(token!==undefined&&gate.token!==token))return false;d.hotCueGate=null;if(gate.flux){fluxUI[index]?.release(token??gate.token);return true;}const deck=engine.decks[index];if(d.track===gate.track&&((deck.playing&&deck.source===gate.source)||(!deck.playing&&deck.endedSource===gate.source))){deck.pause();deck.seek(gate.point);if(!deck.loop)d.loops=0;}return true;}
     d.releaseHotCue=releaseHotCueGate;
+    const momentaryPads=()=>hotCueMode()==='gate'||!!fluxUI[index]?.controller.flux;
     $$('.pad',root).forEach(pad=>{const i=Number(pad.dataset.cue);let suppressPointerClick=false;
-      pad.onpointerdown=e=>{suppressPointerClick=false;if(e.button!==0||e.shiftKey||hotCueMode()!=='gate')return;try{if(beginHotCueGate(i,`pointer:${e.pointerId}`)){suppressPointerClick=true;pad.setPointerCapture?.(e.pointerId);}}catch(error){fail(error);}};
+      pad.onpointerdown=e=>{suppressPointerClick=false;if(e.button!==0||e.shiftKey||!momentaryPads())return;try{if(beginHotCueGate(i,`pointer:${e.pointerId}`)){suppressPointerClick=true;pad.setPointerCapture?.(e.pointerId);}}catch(error){fail(error);}};
       pad.onpointerup=e=>releaseHotCueGate(`pointer:${e.pointerId}`);pad.onpointercancel=e=>{if(releaseHotCueGate(`pointer:${e.pointerId}`))suppressPointerClick=false;};pad.onlostpointercapture=e=>releaseHotCueGate(`pointer:${e.pointerId}`);
-      pad.onkeydown=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();if(e.repeat)return;try{if(!e.shiftKey&&hotCueMode()==='gate'&&beginHotCueGate(i,'keyboard'))return;pad.onclick({shiftKey:!!e.shiftKey});}catch(error){fail(error);}};
+      pad.onkeydown=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();if(e.repeat)return;try{if(!e.shiftKey&&momentaryPads()&&beginHotCueGate(i,'keyboard'))return;pad.onclick({shiftKey:!!e.shiftKey});}catch(error){fail(error);}};
       pad.onkeyup=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();releaseHotCueGate('keyboard');};pad.onblur=()=>releaseHotCueGate('keyboard');
-      pad.addEventListener('hotcue-start',e=>{try{if(hotCueMode()==='gate'&&beginHotCueGate(i,`midi:${e.detail}`))return;pad.click();}catch(error){fail(error);}});pad.addEventListener('hotcue-end',e=>releaseHotCueGate(`midi:${e.detail}`));
+      pad.addEventListener('hotcue-start',e=>{try{if(momentaryPads()&&beginHotCueGate(i,`midi:${e.detail}`))return;pad.click();}catch(error){fail(error);}});pad.addEventListener('hotcue-end',e=>releaseHotCueGate(`midi:${e.detail}`));
       pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i,deck.loop);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
     });
     $('.hot-cue-mode',root).onchange=()=>releaseHotCueGate();
@@ -498,6 +499,7 @@ function frame() {
     drawWave(d,i,audioTime);drawDetail(d,i,audioTime); if (!d.track) return;
     const deck=engine.decks[i], root=d.root, pos=deck.positionAtTime(audioTime);
     d.stemsUI?.render();
+    fluxUI[i]?.controller.sync();
     const grid=trackGrid(d.track,pos);
     if(grid.bpm&&deck.bpm!==grid.bpm)deck.setBpm(grid.bpm);
     $('.fx-echo',root).disabled=!d.track.bpm||d.loading;$('.fx-division',root).disabled=!d.track.bpm||d.loading;$('.fx-time',root).textContent=d.track.bpm?`${Math.round(deck.fx.delay.delayTime.value*1000)}ms`:'SET BPM';$('.fx-echo',root).title=`Echo ${Math.round(deck.fx.echo*100)}%`;

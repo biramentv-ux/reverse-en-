@@ -27,17 +27,35 @@ export function reverseSlice(ctx,buffer,position,seconds=8){
 export class FluxReverseController{
   constructor(getDeck){
     if(typeof getDeck!=='function')throw Error('A live deck resolver is required');
-    this.getDeck=getDeck;this.flux=false;this.held=null;
+    this.getDeck=getDeck;this.flux=false;this.held=null;this.timeline=null;this.looping=false;
   }
-  enable(enabled){this.flux=!!enabled;return this.flux;}
+  enable(enabled){this.flux=!!enabled;this.timeline=null;this.looping=false;return this.flux;}
+  // Call once per frame: follows where the track would be, and returns there when a loop ends.
+  sync(){
+    const deck=this.getDeck();
+    if(!this.flux||!deck?.buffer||!deck.playing){this.timeline=null;this.looping=false;return false;}
+    if(this.held)return false;
+    const now=deck.ctx.currentTime,last=this.timeline?.buffer===deck.buffer?this.timeline:null;
+    if(!last)this.looping=false;
+    const virtual=last?fluxReturnPosition(last.position,Math.max(0,now-last.at),last.rate,deck.buffer.duration):null;
+    const ended=this.looping&&!deck.loop;
+    this.looping=!!deck.loop;
+    const position=deck.loop?virtual??deck.position():ended?Math.min(virtual,deck.buffer.duration-.01):deck.position();
+    this.timeline={buffer:deck.buffer,at:now,position,rate:deck.rateAtTime(now)};
+    if(ended)deck.seek(position);
+    return ended;
+  }
   beginCue(target,owner='ui'){
     const deck=this.getDeck();
     if(!this.flux||!deck?.buffer||!deck.playing||this.held)return false;
     finite(target,'cue position');
     if(target<0||target>=deck.buffer.duration-.005)throw RangeError('Cue is outside this track');
     const now=deck.ctx.currentTime;
-    this.held={type:'cue',owner,buffer:deck.buffer,at:now,
-      origin:deck.position(),rate:deck.rateAtTime(now)};
+    this.sync();
+    const origin=deck.loop&&this.timeline?this.timeline.position:deck.position();
+    if(deck.loop)deck.setLoopRegion(null);
+    this.looping=false;this.timeline=null;
+    this.held={type:'cue',owner,buffer:deck.buffer,at:now,origin,rate:deck.rateAtTime(now)};
     try{deck.seek(target);}catch(error){this.held=null;throw error;}
     return true;
   }
