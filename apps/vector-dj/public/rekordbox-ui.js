@@ -1,10 +1,10 @@
-import {parseRekordboxXml, materializeLibrary, exportRekordboxXml, XML_LIMIT} from './rekordbox-xml.js';
+import {parseRekordboxXml, materializeLibrary, exportRekordboxXml, parseTraktorNml, XML_LIMIT, NML_LIMIT} from './rekordbox-xml.js';
 
 export function mountRekordbox({getTracks, importLibrary, linkAudio, getPlaylists = () => []}) {
   const panel = document.createElement('section');
   panel.className = 'rekordbox-panel';
-  panel.innerHTML = `<div><p class="eyebrow">LIBRARY EXCHANGE</p><h2>Bring your prepared sets.</h2><p>Import a Rekordbox XML collection, then link your audio files. Files stay on this device.</p></div>
-    <div class="rb-actions"><label class="import-button">Choose XML<input id="rb-file" type="file" accept=".xml,application/xml,text/xml"></label><button id="rb-toggle">Paste XML</button></div>
+  panel.innerHTML = `<div><p class="eyebrow">LIBRARY EXCHANGE</p><h2>Bring your prepared sets.</h2><p>Import a Rekordbox XML or Traktor collection.nml, then link your audio files. Files stay on this device.</p></div>
+    <div class="rb-actions"><label class="import-button">Choose XML / NML<input id="rb-file" type="file" accept=".xml,.nml,application/xml,text/xml"></label><button id="rb-toggle">Paste XML</button></div>
     <div id="rb-paste" hidden><label for="rb-text">Rekordbox XML</label><textarea id="rb-text" spellcheck="false" placeholder="Paste your DJ_PLAYLISTS export"></textarea><button id="rb-preview">Preview XML</button></div>
     <div id="rb-summary" role="status">No XML selected.</div><ul id="rb-warnings"></ul><div class="rb-actions"><button id="rb-import" class="import-button" disabled>Import collection & playlists</button><button id="rb-export" disabled>Export XML tracks</button></div><p id="rb-export-status" role="status"></p>
     <div class="rb-link"><label for="rb-track">Audio to link</label><select id="rb-track"><option value="">No missing audio</option></select><label class="import-button">Choose matching audio<input id="rb-audio" type="file" accept="audio/*,.wav,.mp3,.flac,.aiff,.m4a"></label><p id="rb-location">XML contains locations, not audio. Select the matching song explicitly.</p><p id="rb-link-status" role="status"></p></div>`;
@@ -32,7 +32,7 @@ export function mountRekordbox({getTracks, importLibrary, linkAudio, getPlaylist
   function preview(text) {
     pending = null; $('#rb-import').disabled = true; $('#rb-warnings').replaceChildren();
     try {
-      pending = parseRekordboxXml(text);
+      pending = /<NML[\s>]/.test(text.slice(0, 2000)) ? parseTraktorNml(text) : parseRekordboxXml(text);
       message(`${pending.tracks.length} tracks · ${pending.playlists.length} playlists · ${pending.warnings.length} notices. Existing tracks will be kept. Playlist folders become named crates.`);
       for (const warning of pending.warnings.slice(0, 20)) { const li = document.createElement('li'); li.textContent = warning; $('#rb-warnings').append(li); }
       $('#rb-import').disabled = false;
@@ -43,7 +43,7 @@ export function mountRekordbox({getTracks, importLibrary, linkAudio, getPlaylist
   $('#rb-file').onchange = async event => {
     const file = event.target.files[0]; if (!file) return;
     setBusy(true); pending = null;
-    try { if (file.size > XML_LIMIT) throw new Error('XML must be under 10 MB.'); preview(await file.text()); }
+    try { if (file.size > (/\.nml$/i.test(file.name) ? NML_LIMIT : XML_LIMIT)) throw new Error('XML must be under 10 MB and NML under 50 MB.'); preview(await file.text()); }
     catch (e) { message(e.message); }
     finally { setBusy(false); event.target.value = ''; }
   };

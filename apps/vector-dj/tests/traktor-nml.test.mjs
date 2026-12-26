@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {parseTraktorNml} from '../public/rekordbox-xml.js';
+
+const Parser=new JSDOM('').window.DOMParser;
+const nml=`<?xml version="1.0"?><NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="T" ARTIST="A">
+<LOCATION DIR="/:Users/:dj/:" FILE="a b.wav" VOLUME="Macintosh HD"/><INFO PLAYTIME="100"/><TEMPO BPM="126"/>
+<CUE_V2 TYPE="4" START="250" HOTCUE="-1"/><CUE_V2 TYPE="5" START="8000" LEN="2000" HOTCUE="3"/><CUE_V2 TYPE="0" START="9000" HOTCUE="-1"/>
+</ENTRY></COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES><NODE TYPE="FOLDER" NAME="Club"><SUBNODES>
+<NODE TYPE="PLAYLIST" NAME="Set"><PLAYLIST><ENTRY><PRIMARYKEY KEY="Macintosh HD/:Users/:dj/:a b.wav"/></ENTRY><ENTRY><PRIMARYKEY KEY="gone"/></ENTRY></PLAYLIST></NODE>
+</SUBNODES></NODE></SUBNODES></NODE></PLAYLISTS></NML>`;
+
+test('Traktor NML maps tracks, grid, loops and nested playlists',()=>{
+  const {tracks,playlists,warnings}=parseTraktorNml(nml,Parser),[track]=tracks;
+  assert.equal(track.location,'file://localhost/Users/dj/a%20b.wav');
+  assert.equal(track.bpm,126);assert.equal(track.gridAnchor,.25);assert.equal(track.cues[3],8);
+  assert.deepEqual([track.hotLoops[3].start,track.hotLoops[3].end],[8,10]);
+  assert.deepEqual(playlists,[{name:'Club / Set',indexes:[0]}]);
+  assert.equal(warnings.length,2);
+});
+test('Other XML and DTDs are rejected',()=>{
+  assert.throws(()=>parseTraktorNml('<DJ_PLAYLISTS/>',Parser),/collection\.nml/);
+  assert.throws(()=>parseTraktorNml('<!DOCTYPE NML><NML/>',Parser),/DTD/);
+});

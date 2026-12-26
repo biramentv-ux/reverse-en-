@@ -125,3 +125,7 @@ The Electron desktop static server now allows same-origin microphone only, still
 - Тракове до 8 минути; едно разделяне едновременно; нужна е много памет.
 - Ако декът свири, когато stem-овете са готови, спри го и натисни `LOAD AI STEMS`.
 - Не работи в desktop обвивката: нейният CSP блокира runtime-а и свалянето.
+
+## Импорт на Traktor collection.nml
+
+В Library Exchange избери `collection.nml`. Влизат заглавия, изпълнители, BPM, първият grid anchor, hot cue 1–8, hot loops и плейлистите. Аудиото се свързва ръчно, както при Rekordbox XML. Не се импортират тонални ключове, cue без hot cue слот и допълнителни grid markers. Лимити: 50 MB, 5000 песни, 100 плейлиста.
