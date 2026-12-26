@@ -132,6 +132,44 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
   for (const container of children(doc.documentElement, 'PLAYLISTS')) for (const node of children(container, 'NODE')) visit(node, [], 0);
   return {tracks, playlists, warnings: [...new Set(warnings)]};
 }
+// Writes a collection.nml with the fields this app can also import. Traktor identifies files by volume + folders + name.
+export function exportTraktorNml(tracks, playlists = []) {
+  if (!Array.isArray(tracks) || tracks.length > 5000 || !Array.isArray(playlists) || playlists.length > 100) throw new Error('Export supports 5000 tracks and 100 playlists.');
+  const keys = new Map(), ms = seconds => (seconds * 1000).toFixed(6);
+  const entries = tracks.map(track => {
+    let uri; try { uri = new URL(track.location); } catch { throw new Error('Invalid export file location.'); }
+    if (uri.protocol !== 'file:' || uri.pathname.endsWith('/')) throw new Error('Export requires file URIs.');
+    const parts = uri.pathname.split('/').filter(Boolean).map(decodeURIComponent), file = parts.pop();
+    let volume = '';
+    if (/^[A-Za-z]:$/.test(parts[0])) volume = parts.shift();
+    else if (parts[0] === 'Volumes' && parts.length > 1) volume = parts.splice(0, 2)[1];
+    else volume = 'Macintosh HD';
+    const dir = parts.map(part => '/:' + part).join('') + '/:';
+    keys.set(track.id, volume + dir + file);
+    const cue = (type, slot, start, length = 0, name = '') => element('CUE_V2', {NAME: name, TYPE: String(type), START: ms(start), LEN: ms(length), REPEATS: '-1', HOTCUE: String(slot)});
+    let marks = track.bpm ? cue(4, -1, track.gridAnchor || 0, 0, 'AutoGrid') : '';
+    for (let slot = 0; slot < 8; slot++) {
+      const position = track.cues?.[slot]; if (position === null || position === undefined) continue;
+      const loop = track.hotLoops?.[slot];
+      marks += loop ? cue(5, slot, loop.start, loop.end - loop.start) : cue(0, slot, position);
+    }
+    const info = {PLAYTIME: String(Math.floor(track.duration || 0)), PLAYTIME_FLOAT: (track.duration || 0).toFixed(6), GENRE: track.genre || '', LABEL: track.label || '', COMMENT: track.comments || ''};
+    if (track.rating != null) info.RANKING = String(Math.round(track.rating * 51));
+    if (track.year) info.RELEASE_DATE = `${track.year}/1/1`;
+    return element('ENTRY', {TITLE: track.title, ARTIST: track.artist || ''},
+      element('LOCATION', {DIR: dir, FILE: file, VOLUME: volume}) + element('ALBUM', {TITLE: track.album || ''}) + element('INFO', info) +
+      (track.bpm ? element('TEMPO', {BPM: Number(track.bpm).toFixed(6), BPM_QUALITY: '100'}) : '') + marks);
+  }).join('');
+  const nodes = playlists.map(playlist => {
+    const references = playlist.trackIds.filter(id => keys.has(id)).map(id => element('ENTRY', {}, element('PRIMARYKEY', {TYPE: 'TRACK', KEY: keys.get(id)})));
+    return element('NODE', {TYPE: 'PLAYLIST', NAME: playlist.name}, element('PLAYLIST', {ENTRIES: String(references.length), TYPE: 'LIST'}, references.join('')));
+  }).join('');
+  const result = '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n' + element('NML', {VERSION: '19'},
+    element('HEAD', {COMPANY: 'www.native-instruments.com', PROGRAM: 'Traktor'}) + element('COLLECTION', {ENTRIES: String(tracks.length)}, entries) +
+    element('PLAYLISTS', {}, element('NODE', {TYPE: 'FOLDER', NAME: '$ROOT'}, element('SUBNODES', {COUNT: String(playlists.length)}, nodes)))) + '\n';
+  if (new TextEncoder().encode(result).length > NML_LIMIT) throw new Error('Export NML exceeds 50 MB.');
+  return result;
+}
 export async function materializeLibrary(parsed) {
   const tracks = await Promise.all(parsed.tracks.map(async t => {
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t.location));
