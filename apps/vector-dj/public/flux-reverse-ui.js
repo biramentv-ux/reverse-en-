@@ -82,6 +82,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     button.addEventListener('keydown',e=>{if(![' ','Enter'].includes(e.key))return;e.preventDefault();e.stopPropagation();if(!e.repeat)start('keyboard');});
     button.addEventListener('keyup',e=>{if(![' ','Enter'].includes(e.key))return;e.preventDefault();e.stopPropagation();release('keyboard');});
     button.addEventListener('blur',()=>release('keyboard'));
+    button.addEventListener('roll-start',e=>start('midi:'+e.detail));button.addEventListener('roll-end',e=>release('midi:'+e.detail));
   }
   for(const [selector,direction] of [['.loop-back',-1],['.loop-forward',1]])$(selector).onclick=()=>{
     const deck=getDeck(),loop=deck?.loop;if(!loop){status('Set a loop first.');return;}
