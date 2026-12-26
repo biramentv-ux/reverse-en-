@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountM3ULibrary} from '../public/m3u-library-ui.js';
+import {domFixture,setFiles,tick} from './helpers/dom.mjs';
+const a='#EXTM3U\n/music/a.mp3',b='#EXTM3U\n/music/b.mp3';
+const tracks=[{id:'a',location:'/music/a.mp3',title:'A'},{id:'b',location:'/music/b.mp3',title:'B'}];
+test('M3U re-preview invalidates earlier approval and stale read failures do not replace newer results',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  const errors=[],imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>tracks,importPlaylist:p=>imports.push(p),onError:e=>errors.push(e)});
+  let reject;const file={size:10,text:()=>new Promise((_,r)=>{reject=r;})};
+  setFiles($('.m3u-file'),[file]);$('.m3u-file').onchange();
+  await ui.inspect(a);assert.deepEqual(ui.getPreview().trackIds,['a']);
+  const pending=$('.m3u-preview').onclick();await tick();
+  assert.equal($('.m3u-commit').disabled,true);assert.equal(await ui.commit(),false);
+  setFiles($('.m3u-file'),[{size:10,text:async()=>b}]);$('.m3u-file').onchange();
+  await $('.m3u-preview').onclick();
+  reject(Error('stale read'));await pending;
+  assert.deepEqual(ui.getPreview().trackIds,['b']);assert.equal(errors.length,0);
+  await ui.commit();assert.deepEqual(imports[0].trackIds,['b']);
+});
+test('M3U selection change during async crate creation cannot turn successful import into an error',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  let finish;const imports=[],errors=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>tracks,importPlaylist:p=>{imports.push(p);return new Promise(r=>{finish=r;});},onError:e=>errors.push(e)});
+  await ui.inspect(a);
+  const pending=ui.commit();await tick();
+  setFiles($('.m3u-file'),[{size:10,text:async()=>b}]);$('.m3u-file').onchange();
+  finish();assert.equal(await pending,true);
+  assert.deepEqual(imports[0].trackIds,['a']);assert.equal(errors.length,0);
+  assert.match($('.m3u-status').textContent,/selection changed/);
+  await $('.m3u-preview').onclick();
+  assert.deepEqual(ui.getPreview().trackIds,['b']);
+});

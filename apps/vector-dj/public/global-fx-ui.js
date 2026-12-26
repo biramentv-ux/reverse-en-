@@ -116,10 +116,11 @@ export function mountGlobalFxUnits({document,engine,notify=()=>{},onError=()=>{}
     engine.globalFx.setState(next);
     state=next;
     try{globalThis.localStorage?.setItem(GLOBAL_FX_STORAGE_KEY,serializeGlobalFxState(next));}
-    catch(error){setStatus('FX active but cannot persist: '+error.message);return;}
+    catch(error){setStatus('FX active but cannot persist: '+error.message);return false;}
     const active=next.units.map((u,i)=>u.decks.some(Boolean)?i+1:0).filter(Boolean);
     setStatus('FX routing applied · active assigned units: '+(active.join(', ')||'none')+'.');
-  }).catch(error=>{setStatus(error.message);onError(error);});
+    return true;
+  }).catch(error=>{setStatus(error.message);onError(error);return false;});
   return pending;};
   root.addEventListener('change',event=>{
     if(event.target?.closest('.gfu-unit')){
@@ -154,8 +155,9 @@ export function mountGlobalFxUnits({document,engine,notify=()=>{},onError=()=>{}
       if(file.size>65536||file.size<2)throw Error('FX preset must be 2–65536 bytes');
       const next=parseGlobalFxPreset(await file.text());
       draw(next);
-      await update();
-      setStatus('Imported and applied four-unit FX preset.');
+      // update handles engine and storage failures; do not overwrite its
+      // error or durability warning with an unconditional success message.
+      if(await update())setStatus('Imported and applied four-unit FX preset.');
     }catch(error){setStatus(error.message);onError(error);}
   });
   draw(state);
