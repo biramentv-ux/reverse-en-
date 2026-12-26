@@ -31,6 +31,7 @@ import {SessionRecovery,captureSession} from './session-recovery.js';
 import {mountFullBackup} from './full-backup-ui.js';
 import {mountStemStage} from './stem-stage-ui.js';
 import {mountDeckStems} from './deck-stems-ui.js';
+import {midiTargets} from './midi-targets.js';
 import {decodeAudio as decodeStemAudio} from './audio-decode.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
@@ -659,9 +660,25 @@ $('#search').oninput=renderLibrary;$('#sort-title').onclick=()=>{sort=sort==='ti
 $$('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;sort='default';renderLibrary();});
 document.addEventListener('keydown',action(async e=>{
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]'))return;
-  if(['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){e.preventDefault();await toggle(Number(e.code.slice(-1))-1);}
+  if(!e.shiftKey&&['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){e.preventDefault();await toggle(Number(e.code.slice(-1))-1);}
   if(e.code==='Space'){e.preventDefault();engine.decks.forEach(d=>d.pause());samplerUI?.stopAll();patternUI?.stopAll();previewUI?.stop();remixUI?.stopAll();fluxUI.forEach(ui=>ui.release());}
 }));
+// Deck shortcuts act on the selected deck (Shift+1…4) through the same targets as MIDI Learn.
+const DECK_KEYS={KeyQ:'cue1',KeyW:'cue2',KeyE:'cue3',KeyR:'cue4',KeyA:'cue5',KeyS:'cue6',KeyD:'cue7',KeyF:'cue8',KeyU:'cue',KeyY:'sync',KeyP:'play',
+  KeyG:'flux',KeyT:'rollHalf',KeyO:'loop4',KeyI:'loopOff',KeyN:'loopHalve',KeyM:'loopDouble',KeyJ:'jumpBack4',KeyL:'jumpForward4',Comma:'loopBack',Period:'loopForward',
+  Minus:'keyDown',Equal:'keyUp',BracketLeft:'nudgeBack',BracketRight:'nudgeForward'};
+const heldDeckKeys=new Map();let keyDeck='a',keyTargets=null;
+document.addEventListener('keydown',action(async e=>{
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]'))return;
+  const picked=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code);
+  if(e.shiftKey){if(picked>=0){e.preventDefault();keyDeck=decks[picked].id;notify(`Keyboard controls deck ${keyDeck.toUpperCase()}.`);}return;}
+  const name=DECK_KEYS[e.code];if(!name)return;
+  keyTargets??=new Map(midiTargets(document).map(t=>[t.id,t]));
+  const target=keyTargets.get(`deck.${keyDeck}.${name}`);if(!target?.available())return;
+  e.preventDefault();if(target.release)heldDeckKeys.set(e.code,target);target.run('key:'+e.code);
+}));
+document.addEventListener('keyup',e=>{const target=heldDeckKeys.get(e.code);if(target&&heldDeckKeys.delete(e.code))target.release('key:'+e.code);});
+window.addEventListener('blur',()=>{for(const [code,target] of heldDeckKeys)target.release('key:'+code);heldDeckKeys.clear();});
 const heldSamplerKeys=new Set();
 document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i<0||e.repeat||e.ctrlKey||e.altKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]'))return;e.preventDefault();heldSamplerKeys.add(e.code);samplerUI?.trigger(i,'keyboard').catch(fail);});
 document.addEventListener('keyup',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i>=0&&heldSamplerKeys.delete(e.code))samplerUI?.release(i,'keyboard');});
