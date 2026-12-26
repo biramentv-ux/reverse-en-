@@ -39,11 +39,13 @@ export function validateSession(data) {
 export class SessionRecovery {
   constructor(storage,{key=SESSION_KEY,now=()=>Date.now()}={}) {this.storage=storage;this.key=key;this.now=now;}
   read() {
-    const values=[];
+    // The primary key is written last. Wall-clock time can move backward
+    // (manual changes, NTP), so timestamps cannot establish write order.
+    // Only fall back to the backup if the primary is missing or invalid.
     for(const key of [this.key,this.key+':backup']) {
-      try{const raw=this.storage?.getItem(key);if(!raw)continue;const parsed=validateSession(JSON.parse(raw));if(parsed)values.push(parsed);}catch{}
+      try{const raw=this.storage?.getItem(key);if(!raw)continue;const parsed=validateSession(JSON.parse(raw));if(parsed)return parsed;}catch{}
     }
-    return values.sort((a,b)=>b.savedAt-a.savedAt)[0]||null;
+    return null;
   }
   save(data) {
     const safe=validateSession({...data,version:1,savedAt:this.now()});
