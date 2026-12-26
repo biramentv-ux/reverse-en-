@@ -128,7 +128,7 @@ The Electron desktop static server now allows same-origin microphone only, still
 
 ## Импорт на Traktor collection.nml
 
-В Library Exchange избери `collection.nml`. Влизат заглавия, изпълнители, BPM, първият grid anchor, hot cue 1–8, hot loops и плейлистите. Аудиото се свързва ръчно, както при Rekordbox XML. Не се импортират тонални ключове, cue без hot cue слот и допълнителни grid markers. Лимити: 50 MB, 5000 песни, 100 плейлиста.
+В Library Exchange избери `collection.nml`. Влизат заглавия, изпълнители, BPM, първият grid anchor, hot cue 1–8, hot loops и плейлистите. Аудиото се свързва ръчно, както при Rekordbox XML. `Export Traktor NML` прави `collection.nml` със същите полета за траковете, които имат файлов път. Импортирай го от Traktor, не презаписвай своя файл. Не се импортират тонални ключове, cue без hot cue слот и допълнителни grid markers. Лимити: 50 MB, 5000 песни, 100 плейлиста.
 
 ## FLUX режим
 

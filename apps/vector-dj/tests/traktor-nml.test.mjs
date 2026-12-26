@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-import {parseTraktorNml} from '../public/rekordbox-xml.js';
+import {parseTraktorNml,exportTraktorNml} from '../public/rekordbox-xml.js';
 
 const Parser=new JSDOM('').window.DOMParser;
 const nml=`<?xml version="1.0"?><NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="T" ARTIST="A">
@@ -22,4 +22,13 @@ test('Traktor NML maps tracks, grid, loops and nested playlists',()=>{
 test('Other XML and DTDs are rejected',()=>{
   assert.throws(()=>parseTraktorNml('<DJ_PLAYLISTS/>',Parser),/collection\.nml/);
   assert.throws(()=>parseTraktorNml('<!DOCTYPE NML><NML/>',Parser),/DTD/);
+});
+
+test('Exported NML imports back with the same data',()=>{
+  const track={id:'x',location:'file://localhost/C:/Music/a%20%231.mp3',title:'T <&>',artist:'A',bpm:128,duration:200,gridAnchor:.5,
+    cues:[1,null,4],hotLoops:[null,null,{start:4,end:6}],rating:4,year:2020,album:'LP'};
+  const out=parseTraktorNml(exportTraktorNml([track],[{name:'Set',trackIds:['x','missing']}]),Parser),[back]=out.tracks;
+  for(const key of ['location','title','bpm','gridAnchor','rating','year','album'])assert.equal(back[key],track[key],key);
+  assert.deepEqual(back.cues.slice(0,3),[1,null,4]);assert.deepEqual([back.hotLoops[2].start,back.hotLoops[2].end],[4,6]);
+  assert.deepEqual(out.playlists,[{name:'Set',indexes:[0]}]);
 });
