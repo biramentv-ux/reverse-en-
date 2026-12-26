@@ -202,3 +202,28 @@ test('Cue Edit transport indicators reflect actual arm, playback, stop and track
   track={id:'replacement',duration:9,bpm:120,cues:[1]};ui.refresh();assertState(false,false);
   ui.destroy();
 });
+
+test('Scratch Bank preserves previous deck when post-decode Key Lock fails',async t=>{
+  const {$,document}=await domFixture(t,'<section class="library"></section>');
+  const engine=makeEngine(),deck=engine.decks[0];
+  const original={id:'original',title:'Original',seed:1,duration:8,cues:[]};
+  const scratch={id:'scratch',title:'Scratch',seed:1,duration:8,cues:[1]};
+  let current=original;const errors=[];
+  deck.load(engine.ctx.createBuffer(1,48000*8,48000));deck.seek(.75);
+  deck.setKeyLock=async()=>{throw Error('key lock unavailable');};
+  const ui=mountScratchBanks({document,getTracks:()=>[original,scratch],
+    getDeckTrack:()=>current,getDeck:()=>deck,onError:e=>errors.push(e),
+    loadTrack:async track=>{deck.load(engine.ctx.createBuffer(1,48000*8,48000));current=track;return true;}});
+  ui.store.set(0,0,{trackId:scratch.id,cueIndex:0,keyLock:!deck.keyLocked,repeat:true});
+  ui.refresh();
+  assert.equal(await ui.load(0,0),false);
+  assert.equal(current.id,scratch.id);
+  assert.match($('#scratch-status').textContent,/audio loaded, but setup was incomplete/);
+  assert.equal(errors.length,1);
+  assert.deepEqual(ui.session.restore(0),{trackId:original.id,position:.75});
+  assert.equal(ui.onDeckEnded(0),false,'Failed setup does not arm repeat');
+  assert.equal(await ui.restore(0),true);
+  assert.equal(current.id,original.id);
+  assert.ok(Math.abs(deck.position()-.75)<.001);
+  ui.destroy();
+});
