@@ -3,7 +3,7 @@ import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
 import { AudioEngine } from './engine.js';
 import { waveformBufferAsync, analyzeBpmAsync, synthesize } from './dsp.js';
-import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings, tempoMarkers, addFlexMarker, updateFlexMarker, detectTempoMarkers} from './beatgrid.js';
+import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings, tempoMarkers, addFlexMarker, updateFlexMarker, detectTempoMarkers,estimatePhrases} from './beatgrid.js';
 import {mountSampler} from './sampler-ui.js';
 import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
@@ -141,7 +141,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -375,6 +375,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     $('.seek', d.root).max = buffer.duration; $('.seek', d.root).value = 0;
     fluxUI[index]?.refresh();
     if(track.loadCue>0&&track.loadCue<buffer.duration)engine.decks[index].seek(track.loadCue);
+    showTrackLabels(d,track,buffer);
     setTempo(index, 0); refreshTrackBpm(track); refreshGrid(track); updatePads(d); refreshMemory(d);
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
@@ -399,9 +400,38 @@ async function toggle(index) {
   if(d.cueHold&&d.cueHold.track===d.track&&deck.playing&&deck.source===d.cueHold.source){d.cueHold=null;history.add(d.track.id);if(view==='history')renderLibrary();return;}
   if (deck.playing) deck.pause(); else { deck.play(); history.add(d.track.id); if (view === 'history') renderLibrary(); }
 }
+const TRACK_COLORS={pink:'🩷',red:'🔴',orange:'🟠',yellow:'🟡',green:'🟢',aqua:'🩵',blue:'🔵',purple:'🟣'};
+const PHRASE_COLORS={intro:'#4b7bd1',verse:'#6a6f78',build:'#d9a520',drop:'#e0524a',break:'#3fa96b',outro:'#7a5fc0'};
+function mountTrackLabels(){
+  decks.forEach((d,index)=>{
+    const panel=document.createElement('div');panel.className='track-labels';const letter=d.id.toUpperCase();
+    panel.innerHTML=`<label>COLOR <select class="track-color-pick" aria-label="Deck ${letter} track color"><option value="">none</option>${Object.keys(TRACK_COLORS).map(name=>`<option value="${name}">${TRACK_COLORS[name]} ${name}</option>`).join('')}</select></label>
+      <label>MY TAGS <input class="track-tags" maxlength="200" placeholder="warmup, vocal" aria-label="Deck ${letter} tags, separated by commas"></label>
+      <button type="button" class="active-loop-set" title="Engage this loop automatically when playback reaches it">SAVE ACTIVE LOOP</button><button type="button" class="active-loop-clear">CLEAR ACTIVE LOOP</button><output class="phrase-readout" title="Estimated from loudness"></output>`;
+    d.root.append(panel);
+    const save=action(async()=>{
+      const track=d.track;if(!track){notify('Load a track first.');return;}
+      track.color=panel.querySelector('.track-color-pick').value;
+      track.tags=[...new Set(panel.querySelector('.track-tags').value.split(',').map(t=>t.trim().slice(0,32)).filter(Boolean))].slice(0,10);
+      await persist(track);renderLibrary();
+    });
+    panel.querySelector('.track-color-pick').onchange=save;panel.querySelector('.track-tags').onchange=save;
+    for(const [selector,clear] of [['.active-loop-set',false],['.active-loop-clear',true]])panel.querySelector(selector).onclick=action(async()=>{
+      const track=d.track,loop=engine.decks[index]?.loop;if(!track){notify('Load a track first.');return;}
+      if(!clear&&!loop){notify('Set a loop first, then save it as the active loop.');return;}
+      track.activeLoop=clear?null:{start:loop.start,end:loop.end};d.activeDone=true;await persist(track);notify(clear?'Active loop cleared.':'Active loop saved.');
+    });
+  });
+}
+function showTrackLabels(d,track,buffer){
+  const panel=$('.track-labels',d.root);if(!panel)return;
+  panel.querySelector('.track-color-pick').value=track.color||'';panel.querySelector('.track-tags').value=(track.tags||[]).join(', ');
+  d.activeDone=false;d.lastPosition=0;
+  d.phrases=track.bpm&&buffer.getChannelData?estimatePhrases(buffer.getChannelData(0),buffer.sampleRate,track.bpm,track.gridAnchor||0):[];
+}
 function renderLibrary() {
   const crate=crateUI?.current();if(view.startsWith('crate:')&&!crate)view='all';
-  let filtered = (crate?crateUI.ordered(crate):tracks.filter(t => view === 'all' || view === 'favorites' && t.favorite || view === 'demo' && t.seed || view === 'history' && history.has(t.id))).filter(t=>`${t.title} ${t.artist} ${musicalKey(t)} ${t.genre||''} ${t.album||''} ${t.label||''}`.toLowerCase().includes($('#search').value.toLowerCase()));
+  let filtered = (crate?crateUI.ordered(crate):tracks.filter(t => view === 'all' || view === 'favorites' && t.favorite || view === 'demo' && t.seed || view === 'history' && history.has(t.id))).filter(t=>`${t.title} ${t.artist} ${musicalKey(t)} ${t.genre||''} ${t.album||''} ${t.label||''} ${(t.tags||[]).join(' ')} ${t.color||''}`.toLowerCase().includes($('#search').value.toLowerCase()));
   const leader=decks.find(deck=>deck.id===$('#sync-master').value),leaderKey=leader?.track?musicalKey(leader.track):'';
   if(harmonicFilter&&!parseMusicalKey(leaderKey)){harmonicFilter=false;notify('Set a recognized musical key on the sync leader to filter matches.');}
   if(harmonicFilter)filtered=filtered.filter(track=>isKeyMatch(leaderKey,musicalKey(track)));
@@ -415,7 +445,7 @@ function renderLibrary() {
   $('#view-title').textContent=smartUI?.active()?.name||crate?.name||{all:'All tracks',favorites:'Favorites',demo:'Demo collection',history:'Played this session'}[view];
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
   $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
-  $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">◉</div><div><b>${escape(t.title)}</b><small>${escape(t.artist)}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
+  $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">◉</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
   $('#empty-state').hidden = filtered.length !== 0;
   $('#empty-state').textContent=crate?'No matching songs in this crate. Select songs in All tracks, then use Add selected.':'No tracks here yet. Import music or try another search.';
   $('#track-count').textContent = String(tracks.length).padStart(2,'0'); $('#all-count').textContent = tracks.length;
@@ -469,6 +499,7 @@ function drawWave(d, index, audioTime=engine.ctx?.currentTime||0) {
   c.beginPath();c.moveTo(0,height/2);c.lineTo(width,height/2);c.stroke();
   if (!d.track) return;
   const deck = engine.decks[index], pos = deck.positionAtTime(audioTime), fraction = pos / d.track.duration, peaks = d.track.peaks || [];
+  for(const phrase of d.phrases||[]){c.fillStyle=PHRASE_COLORS[phrase.name];c.fillRect(phrase.start/d.track.duration*width,height-4,Math.max(1,(phrase.end-phrase.start)/d.track.duration*width-1),4);}
   if(d.track.bpm){
     const key=[d.track.bpm,d.track.gridAnchor,d.track.gridBeat,d.track.gridOverride,d.track.duration];
     if(!d.gridCache||key.some((v,i)=>v!==d.gridCache.key[i])||d.gridCache.tempos!==tempoMarkers(d.track))d.gridCache={key,tempos:tempoMarkers(d.track),lines:waveformGridLines(d.track,d.track.duration)};
@@ -510,6 +541,11 @@ function frame() {
     const deck=engine.decks[i], root=d.root, pos=deck.positionAtTime(audioTime);
     d.stemsUI?.render();
     fluxUI[i]?.controller.sync();
+    const active=d.track.activeLoop;
+    if(active&&!d.activeDone&&deck.playing&&!deck.loop&&d.lastPosition<active.start+.05&&pos>=active.start&&pos<active.end){d.activeDone=true;deck.setLoopRegion(active);}
+    d.lastPosition=pos;
+    const phrase=d.phrases?.find(p=>pos>=p.start&&pos<p.end),readout=$('.phrase-readout',root);
+    if(readout)readout.textContent=phrase?`PHRASE ~ ${phrase.name.toUpperCase()}`:'';
     const grid=trackGrid(d.track,pos);
     if(grid.bpm&&deck.bpm!==grid.bpm)deck.setBpm(grid.bpm);
     $('.fx-echo',root).disabled=!d.track.bpm||d.loading;$('.fx-division',root).disabled=!d.track.bpm||d.loading;$('.fx-time',root).textContent=d.track.bpm?`${Math.round(deck.fx.delay.delayTime.value*1000)}ms`:'SET BPM';$('.fx-echo',root).title=`Echo ${Math.round(deck.fx.echo*100)}%`;
@@ -878,6 +914,7 @@ window.addEventListener('pagehide',saveRecoveryPoint);
 window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
+mountTrackLabels();
 mountTempoRanges();
 mountCruise();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),

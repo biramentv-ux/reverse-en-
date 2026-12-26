@@ -221,3 +221,26 @@ export function detectTempoMarkers(samples,sampleRate) {
     return marker(Math.max(0,my-slope*mx),bpm,from%4+1);
   });
 }
+
+// Rough song structure from loudness per 8 bars. An estimate, not musical analysis.
+export function estimatePhrases(samples,sampleRate,bpm,anchor=0){
+  if(!samples?.length||!(sampleRate>0)||!(bpm>0))return [];
+  const duration=samples.length/sampleRate,size=60/bpm*32;let start=((anchor%size)+size)%size;
+  const edges=[0];for(let t=start||size;t<duration-1;t+=size)edges.push(t);edges.push(duration);
+  const levels=edges.slice(0,-1).map((from,i)=>{
+    let sum=0,count=0;for(let n=Math.floor(from*sampleRate),end=Math.floor(edges[i+1]*sampleRate);n<end;n+=8){sum+=samples[n]*samples[n];count++;}
+    return Math.sqrt(sum/Math.max(1,count));
+  });
+  const top=Math.max(...levels)||1;
+  const names=levels.map((level,i)=>{
+    const loud=level/top;
+    if(i===0&&loud<.75)return 'intro';
+    if(i===levels.length-1&&loud<.75)return 'outro';
+    if(loud>=.8)return 'drop';
+    if(loud<.5)return 'break';
+    return (levels[i+1]??0)/top>=.8?'build':'verse';
+  });
+  const out=[];
+  names.forEach((name,i)=>{const last=out.at(-1);if(last?.name===name)last.end=edges[i+1];else out.push({name,start:edges[i],end:edges[i+1]});});
+  return out;
+}

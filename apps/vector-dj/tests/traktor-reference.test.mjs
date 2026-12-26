@@ -107,7 +107,7 @@ test('web, desktop, Android bundle and iOS web shell all share the reference des
   for(const color of ['#4b97ff','#ff9639','#3ce1e3','#fa5967'])
     assert.ok(css.includes(color),'Reference deck color '+color);
   assert.match(script,/\['orbit','traktor','rekordbox'\]\.includes\(doc\.body\.dataset\.djSkin\)/);
-  assert.match(worker,/vector-studio-shell-v60/);
+  assert.match(worker,/vector-studio-shell-v61/);
   const manifest=JSON.parse(shell);
   assert.equal(manifest.files.length,149);
   assert.ok(manifest.files.includes('traktor-reference.css'));

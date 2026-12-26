@@ -162,3 +162,9 @@ The Electron desktop static server now allows same-origin microphone only, still
 - **SLICER 1–8:** държиш, за да въртиш един beat от текущата двутактова фраза; пускаш и песента продължава в тайминг.
 - **KEYBOARD CUE:** свири избрания hot cue на ±5 полутона. Изисква включен KEY.
 - **VINYL BRAKE / ECHO OUT / BACKSPIN:** спират дека с ефект.
+
+## My Tag, цветове, active loop и phrases
+
+- **COLOR / MY TAGS:** на заредения трак; търсачката в библиотеката намира и по тях.
+- **SAVE ACTIVE LOOP:** записва текущия loop; при следващо свирене декът влиза в него сам, когато стигне до началото му.
+- **PHRASE:** цветна лента под waveform-а (intro, verse, build, drop, break, outro). Приблизителна оценка по силата на звука на всеки 8 такта, не истински музикален анализ.
