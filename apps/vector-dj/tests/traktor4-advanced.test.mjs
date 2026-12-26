@@ -205,3 +205,19 @@ test('Explicit manual pause during Reverse is respected even when reverse is rel
   assert.equal(reverse.release(),true);
   assert.equal(deck.playing,false);
 });
+
+test('Smart numeric playlists reject missing bounds and do not treat absent tags as zero',()=>{
+  const tracks=[
+    {title:'zero',rating:0},{title:'zero string',rating:'0'},
+    {title:'one',rating:1},{title:'blank',rating:' '},{title:'missing'},
+    {title:'null',rating:null},{title:'boolean',rating:false},{title:'array',rating:[]},
+    {title:'invalid',rating:'unknown'}
+  ];
+  const playlist={id:'rating_zero',name:'Unrated',match:'all',
+    rules:[{field:'rating',op:'equals',value:'0'}]};
+  assert.deepEqual(smartPlaylistTracks(tracks,playlist).map(t=>t.title),['zero','zero string']);
+  assert.deepEqual(smartPlaylistTracks(tracks,{...playlist,rules:[{field:'rating',op:'between',value:' 0 : 1 '}]}).map(t=>t.title),
+    ['zero','zero string','one']);
+  for(const value of [':5',' : 5','0:','0:   ',':'])
+    assert.throws(()=>validateSmartRule({field:'rating',op:'between',value}),/Invalid numeric/);
+});
