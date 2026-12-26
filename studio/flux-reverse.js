@@ -32,6 +32,7 @@ export class FluxReverseController{
   enable(enabled){this.flux=!!enabled;this.timeline=null;this.looping=false;return this.flux;}
   // Call once per frame: follows where the track would be, and returns there when a loop ends.
   sync(){
+    if(this.held?.type==='roll')return false;
     const deck=this.getDeck();
     if(!this.flux||!deck?.buffer||!deck.playing){this.timeline=null;this.looping=false;return false;}
     if(this.held)return false;
@@ -68,7 +69,7 @@ export class FluxReverseController{
     const reversed=reverseSlice(deck.ctx,deck.buffer,position);
     const source=deck.ctx.createBufferSource(),gain=deck.ctx.createGain();
     source.buffer=reversed;source.playbackRate.value=deck.rateAtTime(now);
-    source.connect(gain);gain.connect(deck.low);
+    source.connect(gain);gain.connect(deck.trim??deck.low);
     const start=now+.008;
     gain.gain.setValueAtTime(0,now);gain.gain.setValueAtTime(0,start);
     gain.gain.linearRampToValueAtTime(1,start+.007);
@@ -84,6 +85,15 @@ export class FluxReverseController{
       if(this.held===active)this.release(owner);
     };
     source.start(start);source.stop(start+reversed.duration/source.playbackRate.value);
+    return true;
+  }
+  // Loop roll: loops while held, then returns to where the track would have been.
+  beginRoll(region,owner='ui'){
+    const deck=this.getDeck();
+    if(!region||!deck?.buffer||!deck.playing||this.held)return false;
+    const now=deck.ctx.currentTime,origin=deck.position(),previous=deck.loop?{...deck.loop}:null;
+    this.held={type:'roll',owner,buffer:deck.buffer,at:now,origin,rate:deck.rateAtTime(now),previous};
+    if(!deck.setLoopRegion(region,{restart:true})){this.held=null;return false;}
     return true;
   }
   release(owner=null){
@@ -104,6 +114,11 @@ export class FluxReverseController{
       }
     }
     if(deck?.buffer!==state.buffer)return true;
+    if(state.type==='roll'){
+      deck.setLoopRegion(null);this.looping=false;this.timeline=null;
+      if(deck.playing)deck.seek(Math.min(deck.buffer.duration-.01,fluxReturnPosition(state.origin,Math.max(0,now-state.at),state.rate,deck.buffer.duration)));
+      return true;
+    }
     // Natural source end sets endedSource, while user pause() clears it.
     // A near-end temporary cue must not silence a still-running virtual playhead.
     // Natural end is distinguishable from manual pause by endedSource.
