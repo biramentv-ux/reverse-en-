@@ -68,7 +68,13 @@ export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
   const onHidden=()=>{if(doc.hidden)release();};
   doc.defaultView?.addEventListener('blur',onBlur);
   doc.addEventListener('visibilitychange',onHidden);
-  return{element:panel,controller,release,reset:()=>{release();controller.enable(false);$('.flux-enable').textContent='FLUX OFF';},
+  // Hot cue pads are momentary while Flux is on.
+  const holdCue=(position,owner)=>{
+    const ok=controller.flux&&controller.beginCue(position,owner);
+    if(ok)status('Hot Cue held in Flux; release to return.');
+    return ok;
+  };
+  return{element:panel,controller,release,holdCue,reset:()=>{release();controller.enable(false);$('.flux-enable').textContent='FLUX OFF';},
     destroy:()=>{
       release();doc.defaultView?.removeEventListener('blur',onBlur);
       doc.removeEventListener('visibilitychange',onHidden);

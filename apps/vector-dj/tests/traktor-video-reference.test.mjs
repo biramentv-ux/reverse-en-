@@ -137,5 +137,5 @@ test('recording layout keeps video-grounded CSS in the actual web/desktop/offlin
     assert.ok(parsed.files.includes(name));
     assert.ok(worker.includes('"'+name+'"'));
   }
-  assert.match(worker,/vector-studio-shell-v50/);
+  assert.match(worker,/vector-studio-shell-v51/);
 });
