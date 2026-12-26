@@ -133,3 +133,10 @@ The Electron desktop static server now allows same-origin microphone only, still
 ## FLUX режим
 
 С `FLUX ON` песента пази виртуална позиция: след изход от loop декът прескача там, където щеше да е, а hot cue pad-овете (без hot loop) действат докато ги държиш. Beat jump не се връща.
+
+## Loop roll, loop move, gain и key shift
+
+- **ROLL ⅛–1:** loop докато държиш бутона, после декът продължава от мястото, където щеше да е.
+- **◀ LOOP / LOOP ▶:** мести активния loop с една негова дължина.
+- **GAIN / AUTO GAIN:** ±12 dB; AUTO изравнява трака към около -14 dBFS RMS при зареждане, без да минава пиковете над 0 dBFS.
+- **KEY SHIFT:** ±6 полутона, само при включен KEY (key lock).

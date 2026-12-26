@@ -1,5 +1,5 @@
 import {FluxReverseController} from './flux-reverse.js';
-export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
+export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onError=()=>{}}){
   if(!root||!getDeck||!getCues)throw Error('Flux requires a real live deck');
   const doc=root.ownerDocument,controller=new FluxReverseController(getDeck);
   const panel=doc.createElement('div');panel.className='flux-transport';
@@ -9,6 +9,12 @@ export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
     Array.from({length:16},(_,i)=>'<option value="'+i+'">HOT CUE '+String(i+1).padStart(2,'0')+'</option>').join('')+'</select></label>'+
     '<button type="button" class="flux-hold" title="Hold to jump to selected cue, release to resume virtual playhead">HOLD CUE</button>'+
     '<button type="button" class="reverse-hold" title="Hold for actual reversed audio; release to resume">HOLD REVERSE</button>'+
+    '<span class="roll-row">ROLL '+[[.125,'⅛'],[.25,'¼'],[.5,'½'],[1,'1']].map(([beats,label])=>'<button type="button" class="roll-hold" data-roll="'+beats+'" aria-label="Deck '+letter+' hold loop roll '+beats+' beats">'+label+'</button>').join('')+'</span>'+
+    '<button type="button" class="loop-back" title="Move the active loop back by its length">◀ LOOP</button>'+
+    '<button type="button" class="loop-forward" title="Move the active loop forward by its length">LOOP ▶</button>'+
+    '<label>GAIN <input type="range" class="deck-gain" min="-12" max="12" step="0.5" value="0" aria-label="Deck '+letter+' gain in dB"><output class="deck-gain-value">0.0 dB</output></label>'+
+    '<button type="button" class="auto-gain" aria-pressed="false" title="Level tracks automatically on load">AUTO GAIN</button>'+
+    '<label>KEY SHIFT <select class="key-shift" aria-label="Deck '+letter+' key shift in semitones">'+[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(n=>'<option value="'+n+'"'+(n?'':' selected')+'>'+(n>0?'+':'')+n+'</option>').join('')+'</select></label>'+
     '<output class="flux-status" role="status" aria-live="polite">Load and play a track first.</output>';
   const parent=root.querySelector('.transport');if(!parent)throw Error('Deck transport is missing');
   parent.after(panel);
@@ -16,6 +22,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
   const release=owner=>{
     const ok=controller.release(owner);
     if(ok){
+      panel.querySelectorAll('.roll-hold').forEach(b=>b.classList.remove('active'));
       $('.flux-hold').classList.remove('active');$('.reverse-hold').classList.remove('active');
       status('Returned to '+(controller.flux?'virtual Flux timeline.':'normal audio playback.'));
     }
@@ -64,6 +71,29 @@ export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
     });
     button.addEventListener('blur',()=>release('keyboard'));
   }
+  for(const button of panel.querySelectorAll('.roll-hold')){
+    const start=owner=>{
+      try{const ok=controller.beginRoll(getRoll(Number(button.dataset.roll)),owner);
+        if(ok){button.classList.add('active');status('Loop roll; release to return.');}else status('PLAY a track to use loop roll.');return ok;
+      }catch(error){status(error.message);onError(error);return false;}
+    };
+    button.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();if(start('pointer:'+e.pointerId))button.setPointerCapture?.(e.pointerId);});
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,e=>release('pointer:'+e.pointerId));
+    button.addEventListener('keydown',e=>{if(![' ','Enter'].includes(e.key))return;e.preventDefault();e.stopPropagation();if(!e.repeat)start('keyboard');});
+    button.addEventListener('keyup',e=>{if(![' ','Enter'].includes(e.key))return;e.preventDefault();e.stopPropagation();release('keyboard');});
+    button.addEventListener('blur',()=>release('keyboard'));
+  }
+  for(const [selector,direction] of [['.loop-back',-1],['.loop-forward',1]])$(selector).onclick=()=>{
+    const deck=getDeck(),loop=deck?.loop;if(!loop){status('Set a loop first.');return;}
+    const length=loop.end-loop.start,start=loop.start+direction*length;
+    if(start<0||start+length>deck.buffer.duration){status('The loop is at the edge of the track.');return;}
+    deck.setLoopRegion({start,end:start+length},{wrap:true});status('Loop moved.');
+  };
+  const showGain=()=>{const deck=getDeck(),db=deck?.gainDb??0;$('.deck-gain').value=String(db);$('.deck-gain-value').textContent=db.toFixed(1)+' dB';
+    $('.auto-gain').setAttribute('aria-pressed',String(!!deck?.autoGain));$('.auto-gain').classList.toggle('active',!!deck?.autoGain);$('.key-shift').value=String(deck?.keyShift??0);};
+  $('.deck-gain').oninput=()=>{const deck=getDeck();if(!deck){showGain();return;}deck.autoGain=false;deck.setGainDb(Number($('.deck-gain').value));showGain();};
+  $('.auto-gain').onclick=()=>{const deck=getDeck();if(!deck){status('Load a track first.');return;}deck.setAutoGain(!deck.autoGain);showGain();};
+  $('.key-shift').onchange=()=>{try{getDeck()?.setKeyShift(Number($('.key-shift').value));}catch(error){status(error.message);}showGain();};
   const onBlur=()=>release();
   const onHidden=()=>{if(doc.hidden)release();};
   doc.defaultView?.addEventListener('blur',onBlur);
@@ -74,7 +104,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,onError=()=>{}}){
     if(ok)status('Hot Cue held in Flux; release to return.');
     return ok;
   };
-  return{element:panel,controller,release,holdCue,reset:()=>{release();controller.enable(false);$('.flux-enable').textContent='FLUX OFF';},
+  return{element:panel,controller,release,holdCue,refresh:showGain,reset:()=>{release();controller.enable(false);$('.flux-enable').textContent='FLUX OFF';},
     destroy:()=>{
       release();doc.defaultView?.removeEventListener('blur',onBlur);
       doc.removeEventListener('visibilitychange',onHidden);

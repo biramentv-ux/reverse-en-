@@ -221,8 +221,10 @@ export class Deck {
     this.playing = false; this.offset = 0; this.started = 0; this.rate = 1; this.loop = null; this.lastLoop = null; this.endedSource = null;
     this.keyLocked=false;this.pitchBuffer=null;this.voice=null;this.voices=new Set();
     this.bpm=120;this.scheduledRates=[];this.nudge=null;
+    this.keyShift=0;this.autoGain=false;this.gainDb=0;
     this.timeline=[{at:0,offset:0,rate:1,loop:null,playing:false}];
     const c = this.ctx;
+    this.trim = c.createGain();
     this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 250;
     this.mid = c.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 1000; this.mid.Q.value = 0.7;
     this.midHigh = c.createBiquadFilter();this.midHigh.type='peaking';this.midHigh.frequency.value=2400;this.midHigh.Q.value=1;this.midHigh.gain.value=0;
@@ -233,7 +235,7 @@ export class Deck {
     this.level = c.createGain(); this.level.gain.value = 0.8;
     this.cueSend = c.createGain(); this.cueSend.gain.value = 0; this.cueEnabled = false;
     this.blend = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 256;
-    this.low.connect(this.mid);this.mid.connect(this.midHigh);this.midHigh.connect(this.high);
+    this.trim.connect(this.low);this.low.connect(this.mid);this.mid.connect(this.midHigh);this.midHigh.connect(this.high);
     this.high.connect(this.filter);
     this.fx=new DeckEffects(c);this.traktorFx=new BrowserFxRack(c);this.rekordboxFx=new RekordboxInspiredFx(c);
     this.filter.connect(this.modeFilter1);this.modeFilter1.connect(this.modeFilter2);
@@ -248,7 +250,30 @@ export class Deck {
   rateAtTime(when){return this.stateAt(when).rate;}
   positionAtTime(when) { const state=this.stateAt(when);return this.buffer ? positionAt(state.offset,state.playing?when-state.at:0,state.rate,this.buffer.duration,state.loop) : 0; }
   position() { return this.positionAtTime(this.ctx.currentTime); }
-  load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer;this.stems=null; this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
+  load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer;this.stems=null;this.keyShift=0;this.peakRms=null;this.setGainDb(this.autoGain?this.autoGainDb():0); this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
+  setGainDb(db){
+    if(!Number.isFinite(db)||db<-12||db>12)throw new Error('Gain must be between -12 and +12 dB.');
+    this.gainDb=db;this.trim.gain.setTargetAtTime(10**(db/20),this.ctx.currentTime,.01);
+  }
+  // Brings the track to about -14 dBFS RMS without pushing its sample peak past full scale.
+  autoGainDb(){
+    if(!this.buffer?.getChannelData)return 0;
+    if(!this.peakRms){
+      let peak=0,sum=0,count=0;
+      for(let c=0;c<this.buffer.numberOfChannels;c++){const data=this.buffer.getChannelData(c);for(let i=0;i<data.length;i+=4){const v=Math.abs(data[i]);if(v>peak)peak=v;sum+=v*v;count++;}}
+      this.peakRms={peak,rms:Math.sqrt(sum/Math.max(1,count))};
+    }
+    const {peak,rms}=this.peakRms;if(rms<1e-5)return 0;
+    return Math.max(-12,Math.min(12,-14-20*Math.log10(rms),-20*Math.log10(Math.max(peak,1e-5))));
+  }
+  setAutoGain(enabled){this.autoGain=!!enabled;this.setGainDb(this.autoGain?this.autoGainDb():0);}
+  // Semitone transpose; runs in the key lock processor, so key lock must be on.
+  setKeyShift(semitones){
+    if(!Number.isInteger(semitones)||semitones<-6||semitones>6)throw new Error('Key shift must be -6 to +6 semitones.');
+    if(semitones&&!this.keyLocked)throw new Error('Turn on KEY (key lock) before shifting the key.');
+    this.keyShift=semitones;
+    for(const voice of this.voices)voice.processor?.parameters.get('pitchSemitones').setValueAtTime(semitones,this.ctx.currentTime);
+  }
   setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();this.traktorFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));this.rekordboxFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));}
   refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));this.traktorFx.setTempo(this.bpm*this.rateAtTime(now));this.rekordboxFx.setTempo(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);
     const index=this.engine.decks.indexOf(this);
@@ -259,7 +284,7 @@ export class Deck {
     if(enabled)await registerPitch(this.ctx);
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(!this.buffer)throw new Error('Load a track first.');
-    this.pitchBuffer=enabled?paddedPitchBuffer(this.ctx,this.stems?.buffer??this.buffer):null;this.keyLocked=!!enabled;
+    this.pitchBuffer=enabled?paddedPitchBuffer(this.ctx,this.stems?.buffer??this.buffer):null;this.keyLocked=!!enabled;if(!enabled)this.keyShift=0;
   }
   // Four pre-separated stems travel as one 8-channel buffer (L/R per stem), so every transport
   // feature (cue, loop, sync, key lock) moves them together. The track buffer stays as the reference.
@@ -308,12 +333,13 @@ export class Deck {
     const s = this.ctx.createBufferSource(), gain = this.ctx.createGain();
     const latency=this.keyLocked?pitchLatency(this.rate):0,preroll=this.keyLocked?PITCH_PREROLL:0;
     const processor=this.keyLocked?pitchNode(this.ctx,this.rate):null;
+    if(processor&&this.keyShift)processor.parameters.get('pitchSemitones').value=this.keyShift;
     s.buffer = this.keyLocked?this.pitchBuffer:this.stems?.buffer??this.buffer; s.playbackRate.value = this.rate;
     const prefix=this.keyLocked?PITCH_PREFIX:0;
     if (this.loop) { s.loop = true; s.loopStart = prefix+this.loop.start; s.loopEnd = prefix+this.loop.end; }
     const mix=this.stems?this.stemMix(s):null,output=mix?.output??s;
     if(processor){output.connect(processor);processor.connect(gain);}else output.connect(gain);
-    gain.connect(this.low);
+    gain.connect(this.trim);
     when = Math.max(when, this.ctx.currentTime+preroll);
     this.fx.setTiming(this.bpm*this.rate,this.fx.beats,when);
     gain.gain.setValueAtTime(0, this.ctx.currentTime); gain.gain.setValueAtTime(0, when); gain.gain.linearRampToValueAtTime(1, when + 0.008);

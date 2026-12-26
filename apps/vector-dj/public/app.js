@@ -365,6 +365,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     $('.deck-title', d.root).textContent = track.title; $('.track-meta', d.root).textContent = track.artist;
     $('.waveform-empty', d.root).hidden = true;
     $('.seek', d.root).max = buffer.duration; $('.seek', d.root).value = 0;
+    fluxUI[index]?.refresh();
     setTempo(index, 0); refreshTrackBpm(track); refreshGrid(track); updatePads(d); refreshMemory(d);
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
@@ -758,7 +759,8 @@ window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
-  getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail}));
+  getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail,
+  getRoll:beats=>{const deck=engine.decks[index];return entry.track&&deck?.buffer?beatLoopForTrack(entry.track,deck.position(),beats,deck.buffer.duration,{quantize:!!entry.track.quantize}):null;}}));
 let cueEditStore;try{cueEditStore=new CueEditStore(localStorage);}catch{cueEditStore=new CueEditStore();}
 flipUI=decks.map((entry,index)=>mountCueEdits({root:entry.root,letter:entry.id.toUpperCase(),
   getDeck:()=>engine.decks[index],getTrack:()=>entry.track,store:cueEditStore,onError:fail}));
