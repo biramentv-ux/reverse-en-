@@ -27,6 +27,11 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
   anchor.after(panel);
   const $=s=>panel.querySelector(s),status=msg=>{$('.flip-status').textContent=String(msg);};
   let previousTrackId=null;
+  function renderTransportState(){
+    $('.flip-record').classList.toggle('recording',!!automation.recording);
+    $('.flip-on').classList.toggle('active',!!automation.playback);
+    $('.flip-on').setAttribute('aria-pressed',String(!!automation.playback));
+  }
   function refresh(preferredId=null){
     const track=getTrack(),id=track?.id||null;
     const select=$('.flip-select'),before=preferredId||select.value;
@@ -48,6 +53,7 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
     $('.flip-on').disabled=!id||edits.length===0;
     $('.flip-delete').disabled=!id||edits.length===0;
     $('.flip-save').disabled=!id||(!automation.draft&&!chosen);
+    renderTransportState();
     return edits.length;
   }
   function captureCue(track,cueIndex,activeLoop=null){
@@ -68,10 +74,9 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
     try{
       if(automation.recording){
         automation.stopRecord({snap:$('.flip-snap').checked});
-        $('.flip-record').classList.remove('recording');
         status('Cue Edit capture stopped. Save the recorded cue sequence.');
       }else{
-        automation.arm();$('.flip-record').classList.add('recording');
+        automation.arm();
         status('ARMED: use a saved Hot Cue pad while the deck is playing.');
       }
       refresh();
@@ -80,7 +85,6 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
   $('.flip-stop').onclick=()=>{
     if(automation.recording){
       const draft=automation.stopRecord({snap:$('.flip-snap').checked});
-      $('.flip-record').classList.remove('recording');
       status(draft?'Recorded '+draft.events.length+' actions across '+draft.length.toFixed(2)+'s. Click SAVE.':
         'No Hot Cue actions were recorded.');
     }else{automation.stop();status('Cue Edit automation disabled. Original deck playback continues.');}
@@ -107,15 +111,13 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
   $('.flip-start').onclick=()=>{
     try{
       const selected=$('.flip-select').value;
-      automation.start(selected);$('.flip-on').setAttribute('aria-pressed','true');
-      $('.flip-on').classList.add('active');
+      automation.start(selected);renderTransportState();
       status('Cue Edit playback started. Press STOP EDIT to disable automation.');
-    }catch(error){status(error.message);onError(error);}
+    }catch(error){renderTransportState();status(error.message);onError(error);}
   };
   $('.flip-on').onclick=()=>{
     if(automation.playback){
-      automation.stop();$('.flip-on').classList.remove('active');
-      $('.flip-on').setAttribute('aria-pressed','false');status('Cue Edit automation OFF.');
+      automation.stop();renderTransportState();status('Cue Edit automation OFF.');
     }else $('.flip-start').click();
   };
   $('.flip-delete').onclick=()=>{
@@ -142,16 +144,14 @@ export function mountCueEdits({root,letter,getDeck,getTrack,store,onError=()=>{}
     try{
       const played=automation.tick();
       if(!automation.playback&&$('.flip-on').getAttribute('aria-pressed')==='true'){
-        $('.flip-on').setAttribute('aria-pressed','false');
-        $('.flip-on').classList.remove('active');
+        renderTransportState();
         status('Cue Edit automation completed.');
       }
       return played;
-    }catch(error){automation.stop();status(error.message);onError(error);return false;}
+    }catch(error){automation.stop();renderTransportState();status(error.message);onError(error);return false;}
   }
   function reset(){
-    automation.reset();$('.flip-record').classList.remove('recording');
-    $('.flip-on').classList.remove('active');$('.flip-on').setAttribute('aria-pressed','false');
+    automation.reset();
     previousTrackId=null;refresh();
   }
   refresh();
