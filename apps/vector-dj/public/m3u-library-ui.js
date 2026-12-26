@@ -15,11 +15,11 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
     '<output class="m3u-status" role="status" aria-live="polite">Select an exported local playlist; no library changes until confirmation.</output>'+
     '<ol class="m3u-preview-list"></ol>';
   anchor.before(panel);
-  const $=s=>panel.querySelector(s);let preview=null,busy=false,generation=0;
+  const $=s=>panel.querySelector(s);let preview=null,busy=false,reading=false,generation=0;
   function status(message){$('.m3u-status').textContent=String(message);}
   function render(){
-    $('.m3u-preview').disabled=busy;
-    $('.m3u-commit').disabled=busy||!preview?.trackIds.length;
+    $('.m3u-preview').disabled=busy||reading;
+    $('.m3u-commit').disabled=busy||reading||!preview?.trackIds.length;
   }
   const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{
     status(error.message||String(error));onError(error);
@@ -44,34 +44,46 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
     }finally{busy=false;render();}
   }
   $('.m3u-file').onchange=()=>{
-    generation++;preview=null;$('.m3u-preview-list').replaceChildren();
+    generation++;reading=false;preview=null;$('.m3u-preview-list').replaceChildren();
     status('Playlist selection changed. Preview the current file before importing.');render();
   };
   $('.m3u-preview').onclick=safe(async()=>{
+    if(busy||reading)return;
+    preview=null;$('.m3u-preview-list').replaceChildren();render();
     const file=$('.m3u-file').files?.[0];
     if(!file)throw Error('Choose a local .m3u or .m3u8 file');
     if(file.size>M3U_MAX_BYTES)throw Error('M3U file exceeds 1 MiB');
     // file.text() can resolve after the user has selected a new file.
     // A monotonic generation and identity check prevents importing stale A.
     const token=++generation;
-    const text=await file.text();
-    if(token!==generation||file!==$('.m3u-file').files?.[0])return;
-    await inspect(text,token);
+    reading=true;status('Reading playlist…');render();
+    try{
+      const text=await file.text();
+      if(token!==generation||file!==$('.m3u-file').files?.[0])return;
+      await inspect(text,token);
+    }catch(error){
+      if(token===generation)throw error;
+    }finally{
+      if(token===generation){reading=false;render();}
+    }
   });
   async function commit(){
-    if(busy||!preview?.trackIds.length)return false;
+    if(busy||reading||!preview?.trackIds.length)return false;
+    const approved=preview,token=generation;
     busy=true;render();
     try{
       const name=validateM3UPlaylistName($('.m3u-name').value);
       // If the local library changed since preview, regenerate matches before
       // applying. Never create a misleading crate with stale track IDs.
       const known=new Set(getTracks().map(x=>x.id));
-      if(preview.trackIds.some(id=>!known.has(id)))
+      if(approved.trackIds.some(id=>!known.has(id)))
         throw Error('Local library changed since preview; preview M3U again');
-      await importPlaylist({name,trackIds:preview.trackIds.slice()});
-      status('Created VECTOR crate "'+name+'" with '+preview.trackIds.length+
-        ' matched entries. Original M3U and audio were not modified.');
-      preview=null;return true;
+      await importPlaylist({name,trackIds:approved.trackIds.slice()});
+      const message='Created VECTOR crate "'+name+'" with '+approved.trackIds.length+
+        ' matched entries. Original M3U and audio were not modified.';
+      if(token===generation){status(message);preview=null;}
+      else if(panel.isConnected)status(message+' Playlist selection changed; preview the current file before importing.');
+      return true;
     }finally{busy=false;render();}
   }
   $('.m3u-commit').onclick=safe(commit);
