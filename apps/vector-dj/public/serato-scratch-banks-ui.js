@@ -120,11 +120,21 @@ export function mountScratchBanks({document:doc=document,getTracks,getDeckTrack,
       if(!deck||deck.playing){status('Pause deck '+(index===0?'A':'B')+' before Scratch Bank loading.');return false;}
       const loaded=await loadTrack(track,index,{scratchBank:true});
       if(loaded!==true)throw Error('Scratch track was not loaded, source deck is unchanged');
-      // Explicitly apply the persisted key lock and cue start only after decode.
-      if(deck.keyLocked!==assignment.keyLock)
-        await deck.setKeyLock(assignment.keyLock);
-      deck.seek(start);
-      session.load(index,assignment,was?{trackId:was.id,position:previousPosition}:null);
+      // Decode has already replaced the deck. Preserve its restore point
+      // before optional key-lock work can fail, but do not arm repeat yet.
+      session.load(index,{...assignment,repeat:false},was?{trackId:was.id,position:previousPosition}:null);
+      try{
+        if(deck.keyLocked!==assignment.keyLock)
+          await deck.setKeyLock(assignment.keyLock);
+        if(!session.activeFor(index,getDeckTrack(index)?.id)||deck.playing)
+          throw Error('Deck changed or started playing during Scratch Bank setup');
+        deck.seek(start);
+        session.load(index,assignment,null);
+      }catch(error){
+        status('Scratch audio loaded, but setup was incomplete: '+error.message+
+          '. Pause the deck to restore its previous track.');
+        onError(error);return false;
+      }
       status('Loaded '+track.title+' into deck '+(index===0?'A':'B')+
         ' at '+start.toFixed(2)+'s. Press PLAY to scratch.');
       return true;
