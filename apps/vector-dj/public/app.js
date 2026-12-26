@@ -32,6 +32,7 @@ import {mountFullBackup} from './full-backup-ui.js';
 import {mountStemStage} from './stem-stage-ui.js';
 import {mountDeckStems} from './deck-stems-ui.js';
 import {midiTargets} from './midi-targets.js';
+import {recordMasterLoop} from './loop-rec.js';
 import {decodeAudio as decodeStemAudio} from './audio-decode.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
@@ -139,7 +140,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -367,6 +368,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     $('.waveform-empty', d.root).hidden = true;
     $('.seek', d.root).max = buffer.duration; $('.seek', d.root).value = 0;
     fluxUI[index]?.refresh();
+    if(track.loadCue>0&&track.loadCue<buffer.duration)engine.decks[index].seek(track.loadCue);
     setTempo(index, 0); refreshTrackBpm(track); refreshGrid(track); updatePads(d); refreshMemory(d);
     if(harmonicFilter)renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
@@ -683,11 +685,11 @@ window.addEventListener('blur',()=>{for(const [code,target] of heldDeckKeys)targ
 function mountMic(){
   const mixer=$('.mixer');if(!mixer)return;
   const panel=document.createElement('div');panel.className='mic-input';
-  panel.innerHTML='<button type="button" id="mic-toggle" aria-pressed="false" title="Mix your microphone into the master and the recording. Use headphones to avoid feedback.">MIC OFF</button><label>MIC LEVEL <input id="mic-level" type="range" min="0" max="1.5" step="0.01" value="0.8" aria-label="Microphone level"></label>';
+  panel.innerHTML='<button type="button" id="mic-toggle" aria-pressed="false" title="Mix your microphone into the master and the recording. Use headphones to avoid feedback.">MIC OFF</button><label>MIC LEVEL <input id="mic-level" type="range" min="0" max="1.5" step="0.01" value="0.8" aria-label="Microphone level"></label><label><input id="mic-talkover" type="checkbox"> TALKOVER</label>';
   mixer.append(panel);
-  const button=panel.querySelector('#mic-toggle'),level=panel.querySelector('#mic-level');let live=null,starting=false;
+  const button=panel.querySelector('#mic-toggle'),level=panel.querySelector('#mic-level'),talkover=panel.querySelector('#mic-talkover');let live=null,starting=false;
   const show=()=>{button.textContent=live?'MIC ON':'MIC OFF';button.setAttribute('aria-pressed',String(!!live));button.classList.toggle('active',!!live);};
-  const stop=()=>{if(!live)return;live.stream.getTracks().forEach(track=>track.stop());live.source.disconnect();live.gain.disconnect();live=null;show();};
+  const stop=()=>{if(!live)return;clearInterval(live.timer);engine.setDucked(false);live.stream.getTracks().forEach(track=>track.stop());live.source.disconnect();live.gain.disconnect();live=null;show();};
   button.onclick=action(async()=>{
     if(starting)return;if(live){stop();return;}
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone input needs HTTPS or localhost and browser support.');
@@ -697,7 +699,14 @@ function mountMic(){
       const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
       const source=engine.ctx.createMediaStreamSource(stream),gain=engine.ctx.createGain();
       gain.gain.value=Number(level.value);source.connect(gain);gain.connect(engine.master);
-      live={stream,source,gain};stream.getAudioTracks().forEach(track=>track.addEventListener('ended',stop));show();
+      const meter=engine.ctx.createAnalyser();meter.fftSize=1024;source.connect(meter);
+      const samples=new Float32Array(meter.fftSize);let heard=0,ducked=false;
+      const timer=setInterval(()=>{
+        meter.getFloatTimeDomainData(samples);let sum=0;for(const v of samples)sum+=v*v;
+        if(Math.sqrt(sum/samples.length)>.02)heard=engine.ctx.currentTime;
+        const next=talkover.checked&&heard>0&&engine.ctx.currentTime-heard<.6;if(next!==ducked){ducked=next;engine.setDucked(next);}
+      },50);
+      live={stream,source,gain,timer};stream.getAudioTracks().forEach(track=>track.addEventListener('ended',stop));show();
       notify('Microphone is on the master. Use headphones to avoid feedback.');
     }finally{starting=false;}
   });
@@ -705,6 +714,25 @@ function mountMic(){
   window.addEventListener('pagehide',stop);
 }
 mountMic();
+function mountLoopRecorder(){
+  const anchor=$('#sampler-stop');if(!anchor)return;
+  const panel=document.createElement('span');panel.className='loop-rec';
+  panel.innerHTML='<label>REC BARS <select id="loop-rec-bars" aria-label="Loop recorder length in bars"><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></label><button type="button" id="loop-rec" title="Record the master from the next bar into the selected sample pad">LOOP REC</button>';
+  anchor.before(panel);
+  const button=panel.querySelector('#loop-rec');
+  button.onclick=action(async()=>{
+    await engine.init();
+    const leader=decks.findIndex(d=>d.id===$('#sync-master').value),entry=decks[leader],audio=engine.decks[leader];
+    if(!entry?.track?.bpm||!audio?.playing)throw new Error('Play a SYNC LEADER with a BPM before loop recording.');
+    const grid=trackGrid(entry.track,audio.position()),rate=audio.rateAtTime(engine.ctx.currentTime),bpm=grid.bpm*rate,bar=240/grid.bpm;
+    const into=((audio.position()-grid.anchor)%bar+bar)%bar,downbeatTime=engine.ctx.currentTime-into/rate;
+    const pad=Number($('#sample-target').value),beats=4*Number(panel.querySelector('#loop-rec-bars').value);
+    button.disabled=true;button.textContent='RECORDING…';
+    try{const buffer=await recordMasterLoop(engine,{beats,bpm,downbeatTime});samplerUI.addRecording(pad,buffer,`Loop rec ${beats/4} bar`);notify(`Loop recorded into pad ${pad+1}.`);}
+    finally{button.disabled=false;button.textContent='LOOP REC';}
+  });
+}
+mountLoopRecorder();
 const heldSamplerKeys=new Set();
 document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i<0||e.repeat||e.ctrlKey||e.altKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]'))return;e.preventDefault();heldSamplerKeys.add(e.code);samplerUI?.trigger(i,'keyboard').catch(fail);});
 document.addEventListener('keyup',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i>=0&&heldSamplerKeys.delete(e.code))samplerUI?.release(i,'keyboard');});
@@ -803,6 +831,11 @@ window.addEventListener('beforeunload',saveRecoveryPoint);
 renderDecks();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
   getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail,
+  onLoadCue:async clear=>{
+    const deck=engine.decks[index],track=entry.track;if(!track||!deck?.buffer)return null;
+    track.loadCue=clear?null:deck.position();await persist(track);
+    return clear?'Load cue cleared.':`Load cue saved at ${track.loadCue.toFixed(2)}s.`;
+  },
   getRoll:beats=>{const deck=engine.decks[index];return entry.track&&deck?.buffer?beatLoopForTrack(entry.track,deck.position(),beats,deck.buffer.duration,{quantize:!!entry.track.quantize}):null;}}));
 let cueEditStore;try{cueEditStore=new CueEditStore(localStorage);}catch{cueEditStore=new CueEditStore();}
 flipUI=decks.map((entry,index)=>mountCueEdits({root:entry.root,letter:entry.id.toUpperCase(),

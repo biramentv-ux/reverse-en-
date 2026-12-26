@@ -124,6 +124,8 @@ export class AudioEngine {
   setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
   setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
   setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
+  // Talkover lowers the decks (not the microphone or sampler) while active.
+  setDucked(ducked){for(const deck of this.decks)deck.duck?.gain.setTargetAtTime(ducked?.25:1,this.ctx.currentTime,ducked?.03:.25);}
   setMaster(value) { this.masterLevel = levelValue(value); if(this.maximizer)this.maximizer.apply();else if(this.master)this.master.gain.setTargetAtTime(this.masterLevel,this.ctx.currentTime,.015); }
   // Follow only while both transports remain unchanged. This deliberately
   // rejects unsupported transitions before changing either deck.
@@ -241,7 +243,8 @@ export class Deck {
     this.filter.connect(this.modeFilter1);this.modeFilter1.connect(this.modeFilter2);
     this.modeFilter2.connect(this.fx.input);this.fx.output.connect(this.traktorFx.input);
     this.traktorFx.output.connect(this.rekordboxFx.input);this.rekordboxFx.output.connect(this.level);
-    this.level.connect(this.meter);this.meter.connect(this.blend);this.blend.connect(engine.master);
+    this.duck=c.createGain();
+    this.level.connect(this.meter);this.meter.connect(this.duck);this.duck.connect(this.blend);this.blend.connect(engine.master);
     this.rekordboxFx.output.connect(this.cueSend); this.cueSend.connect(engine.cueBus);
   }
   setCue(enabled) { this.cueEnabled = !!enabled; this.cueSend.gain.setTargetAtTime(enabled ? 1 : 0, this.ctx.currentTime, .015); }

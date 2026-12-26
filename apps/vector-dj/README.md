@@ -144,3 +144,10 @@ The Electron desktop static server now allows same-origin microphone only, still
 ## Микрофон
 
 `MIC ON` в миксера пуска микрофона към master-а, така че влиза и в записа. Ползвай слушалки, за да няма микрофония. Няма talkover (автоматично приглушаване на деките).
+
+## Talkover, loop recorder, load cue и тонални ключове
+
+- **TALKOVER:** при включен микрофон деките се свалят с около 12 dB, докато говориш.
+- **LOOP REC:** записва 1, 2 или 4 такта от master-а от следващия такт на SYNC LEADER в избрания sample pad. Записът живее само в текущата сесия.
+- **SET LOAD CUE:** тракът стартира от тази точка при всяко зареждане. Пренася се в NML (cue тип load).
+- **NML тонални ключове:** импорт и експорт на `MUSICAL_KEY`. Fade-in и fade-out маркери не се поддържат.
