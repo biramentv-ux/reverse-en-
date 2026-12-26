@@ -140,3 +140,7 @@ The Electron desktop static server now allows same-origin microphone only, still
 - **◀ LOOP / LOOP ▶:** мести активния loop с една негова дължина.
 - **GAIN / AUTO GAIN:** ±12 dB; AUTO изравнява трака към около -14 dBFS RMS при зареждане, без да минава пиковете над 0 dBFS.
 - **KEY SHIFT:** ±6 полутона, само при включен KEY (key lock).
+
+## Микрофон
+
+`MIC ON` в миксера пуска микрофона към master-а, така че влиза и в записа. Ползвай слушалки, за да няма микрофония. Няма talkover (автоматично приглушаване на деките).

@@ -679,6 +679,32 @@ document.addEventListener('keydown',action(async e=>{
 }));
 document.addEventListener('keyup',e=>{const target=heldDeckKeys.get(e.code);if(target&&heldDeckKeys.delete(e.code))target.release('key:'+e.code);});
 window.addEventListener('blur',()=>{for(const [code,target] of heldDeckKeys)target.release('key:'+code);heldDeckKeys.clear();});
+// Microphone into the master bus, so it is heard and recorded with the mix.
+function mountMic(){
+  const mixer=$('.mixer');if(!mixer)return;
+  const panel=document.createElement('div');panel.className='mic-input';
+  panel.innerHTML='<button type="button" id="mic-toggle" aria-pressed="false" title="Mix your microphone into the master and the recording. Use headphones to avoid feedback.">MIC OFF</button><label>MIC LEVEL <input id="mic-level" type="range" min="0" max="1.5" step="0.01" value="0.8" aria-label="Microphone level"></label>';
+  mixer.append(panel);
+  const button=panel.querySelector('#mic-toggle'),level=panel.querySelector('#mic-level');let live=null,starting=false;
+  const show=()=>{button.textContent=live?'MIC ON':'MIC OFF';button.setAttribute('aria-pressed',String(!!live));button.classList.toggle('active',!!live);};
+  const stop=()=>{if(!live)return;live.stream.getTracks().forEach(track=>track.stop());live.source.disconnect();live.gain.disconnect();live=null;show();};
+  button.onclick=action(async()=>{
+    if(starting)return;if(live){stop();return;}
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone input needs HTTPS or localhost and browser support.');
+    starting=true;
+    try{
+      await engine.init();
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      const source=engine.ctx.createMediaStreamSource(stream),gain=engine.ctx.createGain();
+      gain.gain.value=Number(level.value);source.connect(gain);gain.connect(engine.master);
+      live={stream,source,gain};stream.getAudioTracks().forEach(track=>track.addEventListener('ended',stop));show();
+      notify('Microphone is on the master. Use headphones to avoid feedback.');
+    }finally{starting=false;}
+  });
+  level.oninput=()=>{if(live)live.gain.gain.setTargetAtTime(Number(level.value),engine.ctx.currentTime,.015);};
+  window.addEventListener('pagehide',stop);
+}
+mountMic();
 const heldSamplerKeys=new Set();
 document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i<0||e.repeat||e.ctrlKey||e.altKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]'))return;e.preventDefault();heldSamplerKeys.add(e.code);samplerUI?.trigger(i,'keyboard').catch(fail);});
 document.addEventListener('keyup',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i>=0&&heldSamplerKeys.delete(e.code))samplerUI?.release(i,'keyboard');});
