@@ -1,5 +1,5 @@
-import {FluxReverseController} from './flux-reverse.js';
-export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onLoadCue=null,onError=()=>{}}){
+import {FluxReverseController,releaseFx} from './flux-reverse.js';
+export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onLoadCue=null,getSlice=()=>null,getBeatSeconds=()=>.5,onError=()=>{}}){
   if(!root||!getDeck||!getCues)throw Error('Flux requires a real live deck');
   const doc=root.ownerDocument,controller=new FluxReverseController(getDeck);
   const panel=doc.createElement('div');panel.className='flux-transport';
@@ -17,6 +17,10 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     '<label>KEY SHIFT <select class="key-shift" aria-label="Deck '+letter+' key shift in semitones">'+[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(n=>'<option value="'+n+'"'+(n?'':' selected')+'>'+(n>0?'+':'')+n+'</option>').join('')+'</select></label>'+
     '<button type="button" class="load-cue-set" title="Start this track here every time it is loaded">SET LOAD CUE</button><button type="button" class="load-cue-clear">CLEAR LOAD CUE</button>'+
     '<button type="button" class="fade-in-set" title="Cruise starts this track here">SET FADE IN</button><button type="button" class="fade-out-set" title="Cruise starts mixing out here">SET FADE OUT</button><button type="button" class="fade-clear">CLEAR FADES</button>'+
+    '<span class="slicer-row">SLICER '+[1,2,3,4,5,6,7,8].map(n=>'<button type="button" class="slice-hold" data-slice="'+(n-1)+'" aria-label="Deck '+letter+' slice '+n+'">'+n+'</button>').join('')+'</span>'+
+    '<label>KEYBOARD CUE <select class="kb-cue" aria-label="Deck '+letter+' keyboard mode cue">'+Array.from({length:16},(_,i)=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
+    '<span class="kb-row">'+[-5,-4,-3,-2,-1,0,1,2,3,4,5].map(n=>'<button type="button" class="kb-note" data-note="'+n+'" aria-label="Deck '+letter+' play cue at '+n+' semitones">'+(n>0?'+':'')+n+'</button>').join('')+'</span>'+
+    '<span class="release-row">RELEASE FX <button type="button" class="release-fx" data-fx="brake">VINYL BRAKE</button><button type="button" class="release-fx" data-fx="echo">ECHO OUT</button><button type="button" class="release-fx" data-fx="backspin">BACKSPIN</button></span>'+
     '<output class="flux-status" role="status" aria-live="polite">Load and play a track first.</output>';
   const parent=root.querySelector('.transport');if(!parent)throw Error('Deck transport is missing');
   parent.after(panel);
@@ -24,7 +28,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   const release=owner=>{
     const ok=controller.release(owner);
     if(ok){
-      panel.querySelectorAll('.roll-hold').forEach(b=>b.classList.remove('active'));
+      panel.querySelectorAll('.roll-hold,.slice-hold').forEach(b=>b.classList.remove('active'));
       $('.flux-hold').classList.remove('active');$('.reverse-hold').classList.remove('active');
       status('Returned to '+(controller.flux?'virtual Flux timeline.':'normal audio playback.'));
     }
@@ -73,9 +77,9 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     });
     button.addEventListener('blur',()=>release('keyboard'));
   }
-  for(const button of panel.querySelectorAll('.roll-hold')){
+  for(const button of panel.querySelectorAll('.roll-hold,.slice-hold')){
     const start=owner=>{
-      try{const ok=controller.beginRoll(getRoll(Number(button.dataset.roll)),owner);
+      try{const ok=controller.beginRoll(button.dataset.slice?getSlice(Number(button.dataset.slice)):getRoll(Number(button.dataset.roll)),owner);
         if(ok){button.classList.add('active');status('Loop roll; release to return.');}else status('PLAY a track to use loop roll.');return ok;
       }catch(error){status(error.message);onError(error);return false;}
     };
@@ -104,6 +108,15 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   $('.fade-in-set').onclick=()=>marker(false,'fadeIn').catch(onError);
   $('.fade-out-set').onclick=()=>marker(false,'fadeOut').catch(onError);
   $('.fade-clear').onclick=()=>marker(true,'fadeIn').then(()=>marker(true,'fadeOut')).catch(onError);
+  for(const button of panel.querySelectorAll('.kb-note'))button.onclick=()=>{
+    try{const deck=getDeck(),index=Number($('.kb-cue').value),position=getCues()?.[index];
+      if(position==null){status('Save Hot Cue '+(index+1)+' first.');return;}
+      release();deck.setKeyShift(Number(button.dataset.note));deck.seek(position);if(!deck.playing)deck.play();showGain();
+    }catch(error){status(error.message);}
+  };
+  for(const button of panel.querySelectorAll('.release-fx'))button.onclick=()=>{
+    try{release();releaseFx(getDeck(),button.dataset.fx,getBeatSeconds());status(button.textContent+'.');}catch(error){status(error.message);}
+  };
   const onBlur=()=>release();
   const onHidden=()=>{if(doc.hidden)release();};
   doc.defaultView?.addEventListener('blur',onBlur);
