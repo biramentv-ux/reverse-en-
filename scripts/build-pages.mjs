@@ -42,7 +42,7 @@ export async function buildPages({repoRoot=ROOT,outDir=path.join(repoRoot,'_site
     'web-pwa.js','web-pwa.css','traktor-mapping-packs.js','traktor-mapping-ui.js','rekordbox-mapping-packs.js','rekordbox-mapping-ui.js','rekordbox-seven.css','rekordbox-seven.js','traktor-reference.css','traktor-reference.js','traktor-video-reference.css','traktor-video-reference.js','estella-ui-kit.js','estella-performance-hud.js','estella-performance-hud.css','controller-hardware.js','controller-hardware-ui.js','ni-hardware-acceptance.js','midi-auto-detect.js','midi-auto-ui.js','midi-factory-profiles.js','service-worker.js','web-app-shell.json','manifest.webmanifest','icon-192.png','icon-512.png'];
   for(const name of required)if(!assets.includes(name))throw new Error('Missing runtime asset: '+name);
   const shell=JSON.parse(await readFile(path.join(runtime,'web-app-shell.json'),'utf8'));
-  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>145)
+  if(shell.version!==1||!Array.isArray(shell.files)||!shell.files.length||shell.files.length>150)
     throw new Error('Invalid offline web shell manifest');
   const declared=new Set();
   for(const filename of shell.files){

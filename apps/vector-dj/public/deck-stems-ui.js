@@ -1,4 +1,5 @@
 // Per-deck stem controls. Files stay in this session only.
+import {DECK_MODEL,DECK_MAX_SECONDS,installedModel,installModel,resampleToModelRate} from './ai-stems-onnx.js';
 export const STEM_NAMES=['vocals','drums','bass','other'];
 // Match by file name when all four roles are named; otherwise keep the chosen order.
 export function orderStemFiles(files){
@@ -6,13 +7,36 @@ export function orderStemFiles(files){
   const named=STEM_NAMES.map(name=>files.filter(file=>file.name.toLowerCase().includes(name)));
   return named.every(list=>list.length===1)&&new Set(named.map(list=>list[0])).size===4?named.map(list=>list[0]):[...files];
 }
+// One separation at a time: the model needs about 1 GB of memory.
+let separating=false;
+function runWorker(audio,onProgress){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./ai-stems-worker.js',import.meta.url),{type:'module'});
+    const finish=(fn,value)=>{worker.terminate();fn(value);};
+    worker.onmessage=({data})=>{if(data.type==='progress')onProgress(data);else if(data.type==='done')finish(resolve,data.stems);else finish(reject,new Error(data.message));};
+    worker.onerror=event=>finish(reject,new Error(event.message||'The AI worker failed to start.'));
+    worker.postMessage(audio,[audio.left.buffer,audio.right.buffer]);
+  });
+}
+// Resample the model output back to the deck's clock and exact length.
+async function toDeckStems(stems,buffer,Offline){
+  const out=[];
+  for(const role of STEM_NAMES){
+    const [left,right]=stems[role],ctx=new Offline(2,buffer.length,buffer.sampleRate),audio=ctx.createBuffer(2,left.length,44100);
+    audio.copyToChannel(left,0);audio.copyToChannel(right,1);
+    const source=ctx.createBufferSource();source.buffer=audio;source.connect(ctx.destination);source.start();out.push(await ctx.startRendering());
+  }
+  return out;
+}
 export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,onError}){
   const document=root.ownerDocument,make=(tag,props={})=>Object.assign(document.createElement(tag),props);
   const panel=make('div',{className:'deck-stems'}),input=make('input',{type:'file',multiple:true,accept:'audio/*,.wav,.flac,.aiff',hidden:true});
   const load=make('button',{type:'button',className:'stems-load',textContent:'STEMS…',title:'Load four pre-separated stems of this track'});
   const remove=make('button',{type:'button',className:'stems-remove',textContent:'✕',title:'Play the original track again'});
   load.setAttribute('aria-label',`Deck ${letter} load stems`);remove.setAttribute('aria-label',`Deck ${letter} remove stems`);
-  panel.append(load,input);
+  const ai=make('button',{type:'button',className:'stems-ai',textContent:'AI STEMS',title:'Separate the loaded track into stems on this computer'});
+  ai.setAttribute('aria-label',`Deck ${letter} AI stem separation`);
+  panel.append(ai,load,input);
   const strips=['VOC','DRM','BASS','OTH'].map((label,i)=>{
     const strip=make('span',{className:'stem-control'}),mute=make('button',{type:'button',className:'stem-mute',textContent:label,title:'Click: mute · Shift-click: solo'}),level=make('input',{type:'range',min:'0',max:'1',step:'0.01',value:'1'});
     mute.setAttribute('aria-label',`Deck ${letter} ${STEM_NAMES[i]} mute`);level.setAttribute('aria-label',`Deck ${letter} ${STEM_NAMES[i]} level`);
@@ -28,6 +52,34 @@ export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,on
     shown=state;panel.classList.toggle('active',!!stems);
     strips.forEach(({mute},i)=>{const off=!!stems&&(stems.muted[i]||stems.solo>=0&&stems.solo!==i);mute.classList.toggle('off',off);mute.setAttribute('aria-pressed',String(off));});
   }
+  let ready=null;
+  function attach(){
+    const deck=getDeck();if(deck?.buffer!==ready.buffer){ready=null;ai.textContent='AI STEMS';throw new Error('The deck loaded another track; the AI stems were discarded.');}
+    if(deck.playing){ai.textContent='LOAD AI STEMS';notify(`AI stems for deck ${letter} are ready. Pause the deck and press LOAD AI STEMS.`);return;}
+    deck.attachStems(ready.stems);ready=null;shown='';ai.textContent='AI STEMS';render();notify(`AI stems loaded on deck ${letter}.`);
+  }
+  async function separate(){
+    const window=document.defaultView;await ensureAudio();const buffer=getDeck()?.buffer;
+    if(!buffer)throw new Error('Load a track first.');
+    if(buffer.duration>DECK_MAX_SECONDS)throw new Error(`AI stems support tracks up to ${DECK_MAX_SECONDS/60} minutes.`);
+    if(!await installedModel()){
+      if(!window.confirm(`Install the AI model (${Math.round(DECK_MODEL.bytes/1e6)} MB) from ${DECK_MODEL.page}?\nThe model card declares an MIT licence. It is stored in this browser.`))return;
+      await installModel({onProgress:part=>{ai.textContent=`MODEL ${Math.floor(part*100)}%`;}});notify('AI model installed in this browser.');
+    }
+    ai.textContent='AI: PREPARING';
+    const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    const audio=await resampleToModelRate(buffer,Offline,DECK_MAX_SECONDS);
+    const stems=await runWorker(audio,p=>{ai.textContent=`AI ${p.done}/${p.total} ${p.provider==='webgpu'?'GPU':'CPU'}`;});
+    ready={buffer,stems:await toDeckStems(stems,buffer,Offline)};attach();
+  }
+  ai.onclick=async()=>{
+    try{
+      if(ready)return attach();
+      if(separating)return notify('Another AI separation is running. Try again when it finishes.');
+      separating=true;ai.disabled=true;
+      try{await separate();}finally{separating=false;ai.disabled=false;if(!ready)ai.textContent='AI STEMS';}
+    }catch(error){onError(error);}
+  };
   load.onclick=()=>input.click();
   input.onchange=async()=>{
     try{

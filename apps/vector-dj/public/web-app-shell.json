@@ -104,6 +104,7 @@
     "remote-protocol.js",
     "sampler-ui.js",
     "deck-stems-ui.js",
+    "ai-stems-worker.js",
     "sampler.js",
     "serato-cue-edits-ui.js",
     "serato-cue-edits.js",

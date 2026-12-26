@@ -87,7 +87,7 @@ test('Preview Deck CSS and scripts are part of strict offline shell v15',async()
   }
   assert.ok(html.includes('preview-deck.css'));
   assert.equal(files.length,new Set(files).size);
-  assert.match(worker,/vector-studio-shell-v47/);
+  assert.match(worker,/vector-studio-shell-v48/);
 });
 test('Preview refresh revokes stale same-ID audio and preserves playback for metadata-only edits',async t=>{
   const {$,document}=await domFixture(t,'<section class="library"></section>');
