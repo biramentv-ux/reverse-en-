@@ -740,7 +740,16 @@ function mountCruise(){
   const cruise=new Cruise({
     playing:i=>!!engine.decks[i]?.playing,track:i=>decks[i].track,position:i=>engine.decks[i].position(),duration:i=>engine.decks[i].buffer?.duration??0,
     nextTrack:current=>{const list=playable();return list.length?list[(list.findIndex(t=>t.id===current?.id)+1)%list.length]:null;},
-    load:(i,track)=>loadTrack(track,i),play:i=>engine.decks[i].play(),pause:i=>engine.decks[i].pause(),seek:(i,at)=>engine.decks[i].seek(at),
+    load:(i,track)=>loadTrack(track,i),
+    play:i=>{
+      const from=1-i;
+      // Beat-match to the outgoing deck when both grids allow it; otherwise just start.
+      if(decks[i].track?.bpm&&decks[from].track?.bpm&&engine.decks[from].playing){
+        try{engine.syncTo(i,decks[i].track,decks[from].track,from);return;}
+        catch(error){notify(`Cruise mixes without beat sync: ${error.message}`);}
+      }
+      engine.decks[i].play();
+    },pause:i=>engine.decks[i].pause(),seek:(i,at)=>engine.decks[i].seek(at),
     now:()=>engine.ctx.currentTime,
     crossfade:value=>{const slider=$('#crossfade');slider.value=String(value);engine.setCrossfade(value);}
   });

@@ -155,4 +155,4 @@ The Electron desktop static server now allows same-origin microphone only, still
 ## Темпо диапазон и Cruise mode
 
 - **±8 / ±16 / ±50%:** изборът е до tempo плъзгача. ±50% работи само без KEY; BEAT SYNC остава в ±16%.
-- **CRUISE:** пуска библиотеката по ред на дек A и B с 8-секунден crossfade. Почита SET FADE IN / FADE OUT. Пауза на свирещия дек задържа Cruise.
+- **CRUISE:** пуска библиотеката по ред на дек A и B с 8-секунден crossfade. Почита SET FADE IN / FADE OUT и подравнява beat-овете при преход, когато разликата в темпото е до ±16%. Пауза на свирещия дек задържа Cruise.
