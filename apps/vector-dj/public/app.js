@@ -3,7 +3,7 @@ import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
 import { AudioEngine } from './engine.js';
 import { waveformBufferAsync, analyzeBpmAsync, synthesize } from './dsp.js';
-import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings, tempoMarkers, addFlexMarker, updateFlexMarker} from './beatgrid.js';
+import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings, tempoMarkers, addFlexMarker, updateFlexMarker, detectTempoMarkers} from './beatgrid.js';
 import {mountSampler} from './sampler-ui.js';
 import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
@@ -186,7 +186,7 @@ function renderDecks() {
     }
     root.querySelector('.memory-panel').before(memoryNav);
     const restoreGrid=document.createElement('button');restoreGrid.type='button';restoreGrid.className='grid-restore';restoreGrid.textContent='RESTORE XML GRID';restoreGrid.title='Restore the original supported grid from the imported XML';restoreGrid.disabled=true;$('.grid-controls',root).append(restoreGrid);
-    for(const [name,label,title] of [['grid-marker','+ MARKER','Start a new tempo segment at the playhead (first beat of a bar)'],['grid-flex-clear','✕ FLEX','Remove all manual tempo markers']]){const button=document.createElement('button');button.type='button';button.className=name;button.textContent=label;button.title=title;button.setAttribute('aria-label',`Deck ${letter} ${title}`);button.disabled=true;$('.grid-controls',root).append(button);}
+    for(const [name,label,title] of [['grid-marker','+ MARKER','Start a new tempo segment at the playhead (first beat of a bar)'],['grid-auto','AUTO GRID','Detect tempo changes and place markers'],['grid-flex-clear','✕ FLEX','Remove all manual tempo markers']]){const button=document.createElement('button');button.type='button';button.className=name;button.textContent=label;button.title=title;button.setAttribute('aria-label',`Deck ${letter} ${title}`);button.disabled=true;$('.grid-controls',root).append(button);}
     restoreGrid.onclick=action(async()=>{const settings=sourceGridSettings(d.track);Object.assign(d.track,settings,{flexGrid:null});disableLoopsForTrack(d.track);refreshGrid(d.track);refreshTrackBpm(d.track);renderLibrary();if(await persist(d.track))notify('Original XML beatgrid restored.');});
     function transferHeldSource(previous){const deck=engine.decks[index];if(!previous||!deck.playing||!deck.source)return;for(const hold of [d.cueHold,d.hotCueGate])if(hold?.track===d.track&&hold.source===previous)hold.source=deck.source;}
     d.manualLoop=mountManualLoop(root.querySelector('.loop-row'),{getDeck:()=>engine.decks[index],getTrack:()=>d.track,onChange:previous=>{transferHeldSource(previous);d.loops=0;},onError:fail});
@@ -262,6 +262,14 @@ function renderDecks() {
     });
     async function saveGrid(){disableLoopsForTrack(d.track);refreshGrid(d.track);refreshTrackBpm(d.track);renderLibrary();await persist(d.track);}
     $('.grid-marker',root).onclick=action(async()=>{d.track.flexGrid=addFlexMarker(d.track,engine.decks[index].position());d.track.gridOverride=false;await saveGrid();notify('Tempo marker added. Set the BPM of this section with the BPM box or TAP.');});
+    $('.grid-auto',root).onclick=action(async()=>{
+      const track=d.track,buffer=engine.decks[index].buffer;if(!track||!buffer)throw new Error('Load a track first.');
+      const left=buffer.getChannelData(0),right=buffer.numberOfChannels>1?buffer.getChannelData(1):left,mono=new Float32Array(buffer.length);
+      for(let i=0;i<mono.length;i++)mono[i]=(left[i]+right[i])/2;
+      const markers=detectTempoMarkers(mono,buffer.sampleRate);
+      if(markers.length<2){Object.assign(track,{flexGrid:null,gridOverride:true,bpm:Number(markers[0].Bpm),gridAnchor:Number(markers[0].Inizio),gridBeat:1});await saveGrid();return notify(`Steady tempo: ${markers[0].Bpm} BPM. The grid was set; no tempo markers were needed.`);}
+      Object.assign(track,{flexGrid:markers,gridOverride:false});await saveGrid();notify(`${markers.length} tempo sections found. Check them against the waveform.`);
+    });
     $('.grid-flex-clear',root).onclick=action(async()=>{if(!d.track.flexGrid)return notify('This track has no manual tempo markers.');const first=d.track.flexGrid[0];Object.assign(d.track,{flexGrid:null,gridOverride:true,bpm:Number(first.Bpm),gridAnchor:Number(first.Inizio),gridBeat:Number(first.Battito)});await saveGrid();});
     async function editGrid(anchor,beat) {
       if(d.track.flexGrid){d.track.flexGrid=updateFlexMarker(d.track,engine.decks[index].position(),{anchor,beat});return saveGrid();}
