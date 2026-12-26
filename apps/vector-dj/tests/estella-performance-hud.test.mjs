@@ -121,5 +121,5 @@ test('HUD modules and CSS are packaged offline across web/desktop and Android/iO
   for(const rule of ['.eh-carousel','.eh-card','data-dj-skin="traktor"',
     'prefers-reduced-motion','max-width:620px'])
     assert.ok(css.includes(rule),rule);
-  assert.match(worker,/vector-studio-shell-v61-tags-phrases/);
+  assert.match(worker,/vector-studio-shell-v62-pad-tabs/);
 });

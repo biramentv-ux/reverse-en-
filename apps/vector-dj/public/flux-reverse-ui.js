@@ -3,24 +3,35 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   if(!root||!getDeck||!getCues)throw Error('Flux requires a real live deck');
   const doc=root.ownerDocument,controller=new FluxReverseController(getDeck);
   const panel=doc.createElement('div');panel.className='flux-transport';
-  panel.innerHTML='<strong>TRAKTOR-INSPIRED TRANSPORT</strong>'+
+  // Pad modes, like on hardware decks. Gain, key and status stay visible in every mode.
+  const modes=[['cue','HOT CUE'],['roll','ROLL'],['slicer','SLICER'],['keyboard','KEYBOARD'],['fx','FX']];
+  const id=mode=>'pads-'+letter+'-'+mode;
+  const page=(mode,html)=>'<div class="pad-page" role="tabpanel" id="'+id(mode)+'" data-page="'+mode+'" aria-labelledby="'+id(mode)+'-tab"'+(mode==='cue'?'':' hidden')+'>'+html+'</div>';
+  panel.innerHTML='<div class="deck-strip">'+
     '<button type="button" class="flux-enable" aria-pressed="false" title="Keep a virtual forward playhead while holding a cue or reverse">FLUX OFF</button>'+
-    '<label>CUE <select class="flux-target" aria-label="Deck '+letter+' temporary Flux Hot Cue">'+
-    Array.from({length:16},(_,i)=>'<option value="'+i+'">HOT CUE '+String(i+1).padStart(2,'0')+'</option>').join('')+'</select></label>'+
-    '<button type="button" class="flux-hold" title="Hold to jump to selected cue, release to resume virtual playhead">HOLD CUE</button>'+
-    '<button type="button" class="reverse-hold" title="Hold for actual reversed audio; release to resume">HOLD REVERSE</button>'+
-    '<span class="roll-row">ROLL '+[[.125,'⅛'],[.25,'¼'],[.5,'½'],[1,'1']].map(([beats,label])=>'<button type="button" class="roll-hold" data-roll="'+beats+'" aria-label="Deck '+letter+' hold loop roll '+beats+' beats">'+label+'</button>').join('')+'</span>'+
-    '<button type="button" class="loop-back" title="Move the active loop back by its length">◀ LOOP</button>'+
-    '<button type="button" class="loop-forward" title="Move the active loop forward by its length">LOOP ▶</button>'+
     '<label>GAIN <input type="range" class="deck-gain" min="-12" max="12" step="0.5" value="0" aria-label="Deck '+letter+' gain in dB"><output class="deck-gain-value">0.0 dB</output></label>'+
     '<button type="button" class="auto-gain" aria-pressed="false" title="Level tracks automatically on load">AUTO GAIN</button>'+
     '<label>KEY SHIFT <select class="key-shift" aria-label="Deck '+letter+' key shift in semitones">'+[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(n=>'<option value="'+n+'"'+(n?'':' selected')+'>'+(n>0?'+':'')+n+'</option>').join('')+'</select></label>'+
+    '</div>'+
+    '<div class="pad-tabs" role="tablist" aria-label="Deck '+letter+' pad mode">'+modes.map(([mode,label],i)=>'<button type="button" role="tab" class="pad-tab" id="'+id(mode)+'-tab" data-mode="'+mode+'" aria-controls="'+id(mode)+'" aria-selected="'+!i+'" tabindex="'+(i?-1:0)+'">'+label+'</button>').join('')+'</div>'+
+    page('cue',
+    '<label>CUE <select class="flux-target" aria-label="Deck '+letter+' temporary Flux Hot Cue">'+
+    Array.from({length:16},(_,i)=>'<option value="'+i+'">HOT CUE '+String(i+1).padStart(2,'0')+'</option>').join('')+'</select></label>'+
+    '<button type="button" class="flux-hold" title="Hold to jump to selected cue, release to resume virtual playhead">HOLD CUE</button>'+
     '<button type="button" class="load-cue-set" title="Start this track here every time it is loaded">SET LOAD CUE</button><button type="button" class="load-cue-clear">CLEAR LOAD CUE</button>'+
-    '<button type="button" class="fade-in-set" title="Cruise starts this track here">SET FADE IN</button><button type="button" class="fade-out-set" title="Cruise starts mixing out here">SET FADE OUT</button><button type="button" class="fade-clear">CLEAR FADES</button>'+
-    '<span class="slicer-row">SLICER '+[1,2,3,4,5,6,7,8].map(n=>'<button type="button" class="slice-hold" data-slice="'+(n-1)+'" aria-label="Deck '+letter+' slice '+n+'">'+n+'</button>').join('')+'</span>'+
+    '<button type="button" class="fade-in-set" title="Cruise starts this track here">SET FADE IN</button><button type="button" class="fade-out-set" title="Cruise starts mixing out here">SET FADE OUT</button><button type="button" class="fade-clear">CLEAR FADES</button>')+
+    page('roll',
+    '<span class="roll-row">ROLL '+[[.125,'⅛'],[.25,'¼'],[.5,'½'],[1,'1']].map(([beats,label])=>'<button type="button" class="roll-hold" data-roll="'+beats+'" aria-label="Deck '+letter+' hold loop roll '+beats+' beats">'+label+'</button>').join('')+'</span>'+
+    '<button type="button" class="loop-back" title="Move the active loop back by its length">◀ LOOP</button>'+
+    '<button type="button" class="loop-forward" title="Move the active loop forward by its length">LOOP ▶</button>')+
+    page('slicer',
+    '<span class="slicer-row">SLICER '+[1,2,3,4,5,6,7,8].map(n=>'<button type="button" class="slice-hold" data-slice="'+(n-1)+'" aria-label="Deck '+letter+' slice '+n+'">'+n+'</button>').join('')+'</span>')+
+    page('keyboard',
     '<label>KEYBOARD CUE <select class="kb-cue" aria-label="Deck '+letter+' keyboard mode cue">'+Array.from({length:16},(_,i)=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
-    '<span class="kb-row">'+[-5,-4,-3,-2,-1,0,1,2,3,4,5].map(n=>'<button type="button" class="kb-note" data-note="'+n+'" aria-label="Deck '+letter+' play cue at '+n+' semitones">'+(n>0?'+':'')+n+'</button>').join('')+'</span>'+
-    '<span class="release-row">RELEASE FX <button type="button" class="release-fx" data-fx="brake">VINYL BRAKE</button><button type="button" class="release-fx" data-fx="echo">ECHO OUT</button><button type="button" class="release-fx" data-fx="backspin">BACKSPIN</button></span>'+
+    '<span class="kb-row">'+[-5,-4,-3,-2,-1,0,1,2,3,4,5].map(n=>'<button type="button" class="kb-note" data-note="'+n+'" aria-label="Deck '+letter+' play cue at '+n+' semitones">'+(n>0?'+':'')+n+'</button>').join('')+'</span>')+
+    page('fx',
+    '<button type="button" class="reverse-hold" title="Hold for actual reversed audio; release to resume">HOLD REVERSE</button>'+
+    '<span class="release-row">RELEASE FX <button type="button" class="release-fx" data-fx="brake">VINYL BRAKE</button><button type="button" class="release-fx" data-fx="echo">ECHO OUT</button><button type="button" class="release-fx" data-fx="backspin">BACKSPIN</button></span>')+
     '<output class="flux-status" role="status" aria-live="polite">Load and play a track first.</output>';
   const parent=root.querySelector('.transport');if(!parent)throw Error('Deck transport is missing');
   parent.after(panel);
@@ -53,6 +64,23 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
       return ok;
     }catch(error){status(error.message);onError(error);return false;}
   };
+  const tabs=[...panel.querySelectorAll('.pad-tab')];
+  const selectMode=mode=>{
+    if(!tabs.some(tab=>tab.dataset.mode===mode))return false;
+    // A held pad must never stay stuck on a page that is no longer visible.
+    release();
+    for(const tab of tabs){const on=tab.dataset.mode===mode;tab.setAttribute('aria-selected',String(on));tab.setAttribute('tabindex',on?'0':'-1');}
+    for(const el of panel.querySelectorAll('.pad-page'))el.hidden=el.dataset.page!==mode;
+    return true;
+  };
+  tabs.forEach((tab,i)=>{
+    tab.onclick=()=>selectMode(tab.dataset.mode);
+    tab.addEventListener('keydown',e=>{
+      if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();e.stopPropagation();
+      const next=tabs[(i+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length];
+      selectMode(next.dataset.mode);next.focus();
+    });
+  });
   $('.flux-enable').onclick=()=>{
     release();const on=controller.enable(!controller.flux);
     $('.flux-enable').textContent='FLUX '+(on?'ON':'OFF');
@@ -127,7 +155,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     if(ok)status('Hot Cue held in Flux; release to return.');
     return ok;
   };
-  return{element:panel,controller,release,holdCue,refresh:showGain,reset:()=>{release();controller.enable(false);$('.flux-enable').textContent='FLUX OFF';},
+  return{element:panel,controller,release,holdCue,selectMode,refresh:showGain,reset:()=>{release();controller.enable(false);$('.flux-enable').textContent='FLUX OFF';},
     destroy:()=>{
       release();doc.defaultView?.removeEventListener('blur',onBlur);
       doc.removeEventListener('visibilitychange',onHidden);

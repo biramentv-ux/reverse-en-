@@ -91,6 +91,27 @@ test('Remix UI renders all 64 cells and persists metadata after local buffer dec
   $('#remix-export').click();assert.ok($('#remix-json').value.includes('sample'));
 });
 
+test('Deck pad tabs show one mode at a time and release a held pad',async t=>{
+  const {$,document}=await domFixture(t,'<div class="deck"><div class="transport"></div></div>');
+  const engine=makeEngine(),deck=engine.decks[0];
+  deck.load(engine.ctx.createBuffer(1,48000*6,48000));deck.play();engine.ctx.currentTime=1;
+  const ui=mountFluxReverse({root:$('.deck'),letter:'A',getDeck:()=>deck,getCues:()=>[.25]});
+  const pages=[...document.querySelectorAll('.pad-page')];
+  const shown=()=>pages.filter(p=>!p.hidden).map(p=>p.dataset.page);
+  assert.deepEqual(pages.map(p=>p.dataset.page),['cue','roll','slicer','keyboard','fx']);
+  assert.deepEqual(shown(),['cue']);
+  $('.flux-enable').click();
+  $('.flux-hold').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  assert.equal(ui.controller.held?.type,'cue');
+  $('.pad-tab[data-mode="slicer"]').click();
+  assert.equal(ui.controller.held,null);
+  assert.deepEqual(shown(),['slicer']);
+  assert.equal($('.pad-tab[data-mode="slicer"]').getAttribute('aria-selected'),'true');
+  assert.equal(ui.selectMode('nope'),false);
+  assert.deepEqual(shown(),['slicer']);
+  ui.destroy();
+});
+
 test('Flux hold via Space does not bubble into global document pause hotkey',async t=>{
   const {$,document}=await domFixture(t,'<div class="deck"><div class="transport"></div></div>');
   const engine=makeEngine(),deck=engine.decks[0];
