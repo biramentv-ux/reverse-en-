@@ -47,3 +47,27 @@ test('Unload remains guarded after stop until the final audio data arrives',asyn
   const pending=new dom.window.Event('beforeunload',{cancelable:true});dom.window.dispatchEvent(pending);assert.equal(pending.defaultPrevented,true);
   active.ondataavailable({data:new Blob(['partial'])});active.onstop();const finished=new dom.window.Event('beforeunload',{cancelable:true});dom.window.dispatchEvent(finished);assert.equal(finished.defaultPrevented,true);assert.equal($('#recording-dialog').open,true);$('#recording-discard').click();$('#recording-discard-confirm').click();const discarded=new dom.window.Event('beforeunload',{cancelable:true});dom.window.dispatchEvent(discarded);assert.equal(discarded.defaultPrevented,false);
 });
+
+test('Direct file picker reserves the recording lifecycle until file creation completes or fails',async t=>{
+  const {$,dom}=await domFixture(t),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'AudioContext'),oldRecorder=Object.getOwnPropertyDescriptor(globalThis,'MediaRecorder');
+  let pickerCalls=0,resolvePicker,rejectPicker,instances=0,active,resolveWritable,closed=0,writes=0;
+  globalThis.AudioContext=SchedulingContext;
+  class Recorder{static isTypeSupported(mime){return mime==='audio/webm;codecs=opus';}constructor(){instances++;active=this;this.state='inactive';}start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['chunk'])});return this.onstop();}}
+  globalThis.MediaRecorder=Recorder;dom.window.MediaRecorder=Recorder;
+  dom.window.showSaveFilePicker=()=>{pickerCalls++;return new Promise((resolve,reject)=>{resolvePicker=resolve;rejectPicker=reject;});};
+  t.after(()=>{for(const [name,value] of [['AudioContext',oldAudio],['MediaRecorder',oldRecorder]])if(value)Object.defineProperty(globalThis,name,value);else delete globalThis[name];});
+  await import(`../public/app.js?recordingPicker=${crypto.randomUUID()}`);
+  const first=$('#record-hour').onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal($('#record').disabled,true);assert.equal($('#record-hour').disabled,true);
+  await $('#record').onclick();await $('#record-hour').onclick();
+  assert.equal(instances,0);assert.equal(pickerCalls,1);
+  const unload=new dom.window.Event('beforeunload',{cancelable:true});dom.window.dispatchEvent(unload);assert.equal(unload.defaultPrevented,true);
+  resolvePicker({createWritable:()=>new Promise(resolve=>{resolveWritable=resolve;})});
+  await new Promise(resolve=>setImmediate(resolve));await $('#record').onclick();assert.equal(instances,0);
+  resolveWritable({async write(){writes++;},async close(){closed++;},async abort(){}});
+  await first;assert.equal(instances,1);assert.equal(active.state,'recording');assert.equal($('#record').disabled,false);
+  await active.stop();assert.equal(writes,1);assert.equal(closed,1);assert.equal($('#record-hour').disabled,false);
+  const cancelled=$('#record-hour').onclick();await new Promise(resolve=>setImmediate(resolve));rejectPicker(Error('cancelled'));await cancelled;
+  assert.equal($('#record').disabled,false);assert.equal($('#record-hour').disabled,false);assert.equal(instances,1);
+  await $('#record').onclick();assert.equal(instances,2);
+});
