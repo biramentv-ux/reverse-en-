@@ -882,6 +882,14 @@ mountTempoRanges();
 mountCruise();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
   getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail,
+  getSlice:i=>{
+    const deck=engine.decks[index],track=entry.track;if(!track?.bpm||!deck?.buffer)return null;
+    // Eight one-beat slices of the current two-bar phrase.
+    const position=deck.position(),grid=trackGrid(track,position),beat=60/grid.bpm;
+    const start=grid.anchor+Math.floor((position-grid.anchor)/(beat*8))*beat*8+i*beat;
+    return start>=0&&start+beat<=deck.buffer.duration?{start,end:start+beat}:null;
+  },
+  getBeatSeconds:()=>{const deck=engine.decks[index];return entry.track?.bpm?60/(entry.track.bpm*deck.rateAtTime(engine.ctx?.currentTime??0)):.5;},
   onLoadCue:async(clear,field='loadCue')=>{
     const deck=engine.decks[index],track=entry.track;if(!track||!deck?.buffer)return null;
     const name={loadCue:'Load cue',fadeIn:'Fade-in',fadeOut:'Fade-out'}[field];
