@@ -64,3 +64,23 @@ test('A pending track decode never captures a partial recovery snapshot',()=>{
   decks[1].loading=false;
   assert.equal(captureSession(decks,engine,root).decks[0].trackId,'a1');
 });
+
+test('Recovery uses the last completed primary write when the wall clock rolls backward',()=>{
+  const storage=new Storage(),store=new SessionRecovery(storage,{now:()=>200});
+  const first=snapshot(),second=snapshot(),third=snapshot();
+  second.decks[0].position=8;
+  third.decks[0].position=10;
+  assert.equal(store.save(first),true);
+  store.now=()=>100;
+  assert.equal(store.save(second),true);
+  assert.equal(store.read().decks[0].position,8);
+  assert.equal(store.read().savedAt,100);
+  store.now=()=>50;
+  assert.equal(store.save(third),true);
+  assert.equal(store.read().decks[0].position,10);
+  // A later corrupt primary recovers the immediately preceding successful save,
+  // not the oldest snapshot with the largest wall-clock timestamp.
+  storage.setItem(store.key,'{broken');
+  assert.equal(store.read().decks[0].position,8);
+  assert.equal(store.read().savedAt,100);
+});
