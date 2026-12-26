@@ -182,7 +182,7 @@ test('Shared public shell includes the original working design on desktop, Andro
     assert.ok(JSON.parse(json).files.includes(file));
   }
   assert.equal(JSON.parse(json).files.length,145);
-  assert.match(worker,/vector-studio-shell-v46/);
+  assert.match(worker,/vector-studio-shell-v47/);
   assert.match(orbit,/\['orbit','traktor','rekordbox'\]/);
   assert.match(reference,/REKORDBOX_DECKS\.entries\(\)/);
   assert.match(ios,/rekordbox-seven/);

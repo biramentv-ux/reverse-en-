@@ -94,5 +94,5 @@ test('new catalog is in the offline web shell and browser application',async()=>
     assert.ok(worker.includes('"'+file+'"'),file);
   }
   assert.match(ui,/mountRekordboxMappingPacks/);
-  assert.match(worker,/vector-studio-shell-v46/);
+  assert.match(worker,/vector-studio-shell-v47/);
 });
