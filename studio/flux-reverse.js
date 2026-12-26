@@ -45,6 +45,7 @@ export class FluxReverseController{
     const deck=this.getDeck();
     if(!deck?.buffer||!deck.playing||this.held)return false;
     if(deck.keyLocked)throw Error('Disable Key Lock before using temporary reverse');
+    if(deck.stems)throw Error('Temporary reverse is not available while stems are loaded');
     const now=deck.ctx.currentTime,position=deck.position();
     const reversed=reverseSlice(deck.ctx,deck.buffer,position);
     const source=deck.ctx.createBufferSource(),gain=deck.ctx.createGain();

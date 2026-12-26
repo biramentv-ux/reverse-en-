@@ -103,6 +103,7 @@
     "remote-peer.js",
     "remote-protocol.js",
     "sampler-ui.js",
+    "deck-stems-ui.js",
     "sampler.js",
     "serato-cue-edits-ui.js",
     "serato-cue-edits.js",
