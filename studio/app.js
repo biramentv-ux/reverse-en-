@@ -106,7 +106,7 @@ let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null,
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
 let fluxUI=[],flipUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
-let pendingFileSink=null,activeFileWriter=null;
+let pendingFileSink=null,activeFileWriter=null,recordingFilePicking=false;
 const demos = [
   { id: 'demo-1', title: 'After the last train', artist: 'VECTOR Originals · Deep house', bpm: 120, seed: 1, duration: 32 },
   { id: 'demo-2', title: 'Blue hour radio', artist: 'VECTOR Originals · Night drive', bpm: 124, seed: 2, duration: 64 * 60 / 124 },
@@ -517,7 +517,7 @@ function frame() {
   samplerUI?.render();
   requestAnimationFrame(frame);
 }
-$('#record').onclick=action(async()=>{
+async function recordMix(){
   if(recorder?.state==='recording') {$('#record').disabled=true;recorder.stop();return;}
   if(recorder||recordingStarting)return;
   if(recordingUrl){if(!$('#recording-dialog').open)$('#recording-dialog').showModal();notify('Save or discard the current recording before starting another.');return;}
@@ -587,24 +587,30 @@ $('#record').onclick=action(async()=>{
       notify(maxMinutes+' minute recording limit reached. Finalizing audio.');
     }
   },maxMinutes*60*1000);
-});
+}
+$('#record').onclick=action(async()=>{if(!recordingFilePicking)await recordMix();});
 $('#record-hour').onclick=action(async()=>{
-  if(recorder||recordingStarting||pendingFileSink||recordingUrl)
+  if(recorder||recordingStarting||recordingFilePicking||pendingFileSink||recordingUrl)
     throw new Error('Finish or save the current recording before starting a file session.');
   if(typeof window.showSaveFilePicker!=='function')
     throw new Error('Direct-to-file recording needs File System Access API in a secure desktop browser, such as Chrome or Edge.');
-  const handle=await window.showSaveFilePicker({
-    suggestedName:'vector-master-60min-'+new Date().toISOString().slice(0,10)+'.webm',
-    types:[{description:'WebM recording',accept:{'audio/webm':['.webm']}}]
-  });
-  pendingFileSink=await handle.createWritable();
-  await $('#record').onclick();
-  if(!recorder){
-    try{await pendingFileSink?.abort();}catch{}
-    if(activeFileWriter){await activeFileWriter.abort();activeFileWriter=null;}
-    pendingFileSink=null;
-    $('#record-hour').disabled=false;
-    throw new Error('Recording could not start. The output file was not accepted.');
+  recordingFilePicking=true;$('#record').disabled=true;$('#record-hour').disabled=true;
+  try{
+    const handle=await window.showSaveFilePicker({
+      suggestedName:'vector-master-60min-'+new Date().toISOString().slice(0,10)+'.webm',
+      types:[{description:'WebM recording',accept:{'audio/webm':['.webm']}}]
+    });
+    pendingFileSink=await handle.createWritable();
+    await recordMix();
+    if(!recorder)throw new Error('Recording could not start. The output file was not accepted.');
+  }finally{
+    if(!recorder){
+      try{await pendingFileSink?.abort();}catch{}
+      if(activeFileWriter){await activeFileWriter.abort();activeFileWriter=null;}
+      pendingFileSink=null;
+      $('#record').disabled=false;$('#record-hour').disabled=false;
+    }
+    recordingFilePicking=false;
   }
 });
 $('#close-recording').onclick=()=>{$('#recording-preview').pause();$('#recording-dialog').close();};
@@ -642,7 +648,7 @@ document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].in
 document.addEventListener('keyup',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i>=0&&heldSamplerKeys.delete(e.code))samplerUI?.release(i,'keyboard');});
 window.addEventListener('blur',()=>{decks.forEach(deck=>{deck.releaseHotCue?.();deck.releaseCue?.();});engine.decks.forEach(deck=>deck.endNudge());heldSamplerKeys.clear();for(let i=0;i<4;i++)samplerUI?.release(i);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){decks.forEach(deck=>{deck.releaseHotCue?.();deck.releaseCue?.();});engine.decks.forEach(deck=>deck.endNudge());}});
-window.addEventListener('beforeunload',e=>{if(recorder||recordingUrl){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(recorder||recordingStarting||recordingFilePicking||recordingUrl){e.preventDefault();e.returnValue='';}});
 
 
 let restoringSession=false,sessionDirty=false,lastRecoveryFingerprint='';
@@ -667,7 +673,7 @@ function saveRecoveryPoint(){
   }
 }
 restoreSessionButton.onclick=action(async()=>{
-  if(restoringSession||recorder||recordingStarting||engine.decks.some(deck=>deck.playing) || decks.some(deck=>deck.loading)){
+  if(restoringSession||recorder||recordingStarting||recordingFilePicking||engine.decks.some(deck=>deck.playing) || decks.some(deck=>deck.loading)){
     notify('Pause all decks, wait for track loading and stop recording before restoring a saved set.');return;
   }
   const snapshot=sessionRecovery.read();
