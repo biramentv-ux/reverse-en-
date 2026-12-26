@@ -174,3 +174,50 @@ export function updateFlexMarker(track,position,{bpm,anchor,beat}={}) {
   markers[i]=marker(anchor===undefined?number(current.Inizio):Math.max(low,Math.min(high,anchor)),bpm??number(current.Bpm),beat??number(current.Battito));
   return markers;
 }
+
+// Automatic tempo markers for percussive material: onsets -> tracked beats -> constant-tempo segments.
+const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[s.length>>1];};
+function onsetTimes(samples,sampleRate) {
+  const hop=256,energy=[];
+  for(let i=0;i+hop<=samples.length;i+=hop){let sum=0;for(let j=i;j<i+hop;j++)sum+=samples[j]*samples[j];energy.push(Math.sqrt(sum/hop));}
+  const rise=energy.map((v,i)=>Math.max(0,v-(i?energy[i-1]:0)));
+  let peak=0;for(const v of rise)if(v>peak)peak=v;
+  if(!peak)return [];
+  const times=[],gap=Math.ceil(.25*sampleRate/hop);
+  for(let i=0;i<rise.length;i++){
+    if(rise[i]<peak*.25)continue;
+    let best=i;for(let j=i+1;j<Math.min(rise.length,i+gap);j++)if(rise[j]>rise[best])best=j;
+    times.push(best*hop/sampleRate);i=best+gap-1;
+  }
+  return times;
+}
+export function detectTempoMarkers(samples,sampleRate) {
+  const unreliable=()=>new Error('No steady beat was found. Add the tempo markers by hand.');
+  const onsets=onsetTimes(samples,sampleRate);if(onsets.length<16)throw unreliable();
+  const fold=v=>{while(v<60/180)v*=2;while(v>60/90)v/=2;return v;};
+  let period=fold(median(onsets.slice(1,33).map((v,i)=>v-onsets[i])));
+  const beats=[onsets[0]];let next=1,found=0,last=onsets[0];
+  while(last+period<=onsets.at(-1)+period*.2){
+    const expected=last+period;
+    while(next<onsets.length&&onsets[next]<expected-period*.12)next++;
+    let match=null;for(let j=next;j<onsets.length&&onsets[j]<=expected+period*.12;j++)if(match===null||Math.abs(onsets[j]-expected)<Math.abs(match-expected))match=onsets[j];
+    if(match!==null){period+=(match-last-period)*.5;found++;}
+    last=match??expected;beats.push(last);
+  }
+  if(beats.length<16||found/(beats.length-1)<.75)throw unreliable();
+  const intervals=beats.slice(1).map((v,i)=>v-beats[i]),span=8;
+  const change=intervals.map((_,i)=>{if(i<span||i+span>intervals.length)return 0;const a=(beats[i]-beats[i-span])/span,b=(beats[i+span]-beats[i])/span;return Math.abs(b-a)/a;});
+  const cuts=[0];
+  for(let i=span;i<=intervals.length-span;i++){
+    if(change[i]<.015||i-cuts.at(-1)<span)continue;
+    let best=i;for(let j=i+1;j<Math.min(change.length,i+span);j++)if(change[j]>change[best])best=j;
+    cuts.push(best);i=best+span-1;
+  }
+  cuts.push(beats.length-1);
+  return cuts.slice(0,-1).map((from,i)=>{
+    const part=beats.slice(from,cuts[i+1]+1),n=part.length,mx=(n-1)/2,my=part.reduce((a,v)=>a+v,0)/n;
+    let top=0,bottom=0;part.forEach((v,x)=>{top+=(x-mx)*(v-my);bottom+=(x-mx)**2;});
+    const slope=top/bottom,bpm=Math.round(6000/slope)/100;
+    return marker(Math.max(0,my-slope*mx),bpm,from%4+1);
+  });
+}
