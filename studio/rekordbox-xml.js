@@ -67,6 +67,71 @@ export function parseRekordboxXml(text, Parser = globalThis.DOMParser) {
   for (const container of children(doc.documentElement, 'PLAYLISTS')) for (const node of children(container, 'NODE')) visit(node, [], 0);
   return {tracks, playlists, warnings: [...new Set(warnings)]};
 }
+// Traktor collection.nml, mapped to the same structure as the Rekordbox import.
+export const NML_LIMIT = 50 * 1024 * 1024;
+export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
+  if (typeof text !== 'string' || new TextEncoder().encode(text).length > NML_LIMIT) throw new Error('NML must be under 50 MB.');
+  if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(text)) throw new Error('DTD and entity declarations are not supported.');
+  const doc = new Parser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length || doc.documentElement?.nodeName !== 'NML') throw new Error('Select a valid Traktor collection.nml.');
+  const collection = children(doc.documentElement, 'COLLECTION');
+  if (collection.length !== 1) throw new Error('NML requires one COLLECTION.');
+  const nodes = children(collection[0], 'ENTRY');
+  if (nodes.length > 5000) throw new Error('This build supports at most 5000 tracks.');
+  const first = (node, name) => children(node, name)[0];
+  const read = (node, name, fallback = '') => node ? attr(node, name, fallback) : fallback;
+  const keys = new Map(), locations = new Set(), warnings = [], tracks = [];
+  nodes.forEach((node, index) => {
+    const place = first(node, 'LOCATION'), file = read(place, 'FILE');
+    if (!file) { warnings.push(`Track ${index + 1}: no file location; skipped.`); return; }
+    const volume = read(place, 'VOLUME'), folders = read(place, 'DIR').split('/:').filter(Boolean);
+    const prefix = /^[A-Za-z]:$/.test(volume) ? [volume] : folders[0] === 'Users' || !volume ? [] : ['Volumes', volume];
+    const location = 'file://localhost/' + [...prefix, ...folders, file].map((part, i) => i === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)).join('/');
+    if (locations.has(location)) { warnings.push(`Track ${index + 1}: duplicate file; skipped.`); return; }
+    const info = first(node, 'INFO'), tempo = first(node, 'TEMPO');
+    const duration = info ? numeric(info, 'PLAYTIME_FLOAT') || numeric(info, 'PLAYTIME') : 0;
+    const rawBpm = tempo ? numeric(tempo, 'BPM') : 0, bpm = rawBpm >= 40 && rawBpm <= 300 ? rawBpm : null;
+    if (rawBpm && !bpm) warnings.push(`Track ${index + 1}: BPM outside the engine range; set it manually.`);
+    const cues = Array(8).fill(null), hotLoops = Array(8).fill(null), managedHotLoops = Array(8).fill(false), marks = [], grids = [];
+    for (const cue of children(node, 'CUE_V2')) {
+      const type = attr(cue, 'TYPE'), slot = Number(attr(cue, 'HOTCUE', '-1'));
+      // Traktor stores milliseconds; a grid marker can sit slightly before zero.
+      const start = Math.max(0, Number(attr(cue, 'START', '0')) / 1000), length = Number(attr(cue, 'LEN', '0')) / 1000;
+      if (!Number.isFinite(start) || duration && start > duration) continue;
+      if (type === '4') grids.push(start);
+      if (!Number.isInteger(slot) || slot < 0 || slot > 7) { if (type !== '4') warnings.push(`Track ${index + 1}: memory cues and loops without a hot cue slot were not imported.`); continue; }
+      const loop = type === '5' && length > 0;
+      marks.push({Name: attr(cue, 'NAME'), Type: loop ? '4' : '0', Start: String(start), ...(loop ? {End: String(start + length)} : {}), Num: String(slot)});
+      cues[slot] = start;
+    }
+    sourceHotLoops(marks, duration).forEach((loop, slot) => { if (loop) { cues[slot] = loop.start; hotLoops[slot] = loop; managedHotLoops[slot] = true; } });
+    if (grids.length > 1) warnings.push(`Track ${index + 1}: several grid markers; only the first anchor was applied.`);
+    const gridAnchor = grids.length ? Math.min(...grids) : 0;
+    const year = Number(read(info, 'RELEASE_DATE').split('/')[0]) || null;
+    keys.set(volume + read(place, 'DIR') + file, tracks.length);
+    locations.add(location);
+    tracks.push({sourceId: String(index + 1), location, title: attr(node, 'TITLE') || file, artist: attr(node, 'ARTIST'), bpm, duration, cues, hotLoops, managedHotLoops, gridAnchor,
+      album: read(first(node, 'ALBUM'), 'TITLE'), genre: read(info, 'GENRE'), label: read(info, 'LABEL'), comments: read(info, 'COMMENT'), year,
+      rating: read(info, 'RANKING') ? Math.min(5, Math.round(numeric(info, 'RANKING') / 51)) : null,
+      rekordbox: {attributes: bpm ? {AverageBpm: String(bpm)} : {}, tempos: bpm ? [{Inizio: String(gridAnchor), Bpm: String(bpm), Metro: '4/4', Battito: '1'}] : [], marks}});
+  });
+  const playlists = [];
+  function visit(node, path, depth) {
+    if (depth > 32) throw new Error('Playlist folders are too deeply nested.');
+    const name = attr(node, 'NAME', 'Untitled'), type = attr(node, 'TYPE');
+    if (type === 'FOLDER') { for (const sub of children(node, 'SUBNODES')) for (const next of children(sub, 'NODE')) visit(next, name === '$ROOT' ? [] : [...path, name], depth + 1); }
+    else if (type === 'PLAYLIST' && !name.startsWith('_')) {
+      if (playlists.length >= 100) { warnings.push('Only the first 100 playlists were imported.'); return; }
+      const references = children(node, 'PLAYLIST').flatMap(list => children(list, 'ENTRY')).map(entry => keys.get(read(first(entry, 'PRIMARYKEY'), 'KEY')));
+      if (references.includes(undefined)) warnings.push(`Playlist ${name}: entries without a matching track were skipped.`);
+      const full = [...path, name].join(' / ');
+      if (playlists.some(p => p.name === full)) warnings.push(`Playlist ${full}: duplicate name skipped.`);
+      else playlists.push({name: full, indexes: references.filter(i => i !== undefined)});
+    }
+  }
+  for (const container of children(doc.documentElement, 'PLAYLISTS')) for (const node of children(container, 'NODE')) visit(node, [], 0);
+  return {tracks, playlists, warnings: [...new Set(warnings)]};
+}
 export async function materializeLibrary(parsed) {
   const tracks = await Promise.all(parsed.tracks.map(async t => {
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t.location));
