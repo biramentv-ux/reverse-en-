@@ -114,3 +114,13 @@ Both data sets are included in the full local binary library backup. PWA shell v
 ### PR #16 follow-up for desktop permission & asynchronous imports
 
 The Electron desktop static server now allows same-origin microphone only, still denying camera/geolocation. Electron explicitly asks the operator whether to allow AUDIO-only input; screen/video capture remains denied. This is a code-path integration, **not** device-verified DVS support. Stale asynchronous M3U preview imports, filename hashes and conflicts with scheduled tempo automation are prevented. PWA cache **v21** updates existing browsers.
+
+## AI STEMS на дека (един бутон)
+
+`AI STEMS` разделя заредения в дека трак с HTDemucs в браузъра и зарежда vocals, drums, bass и other директно в дека.
+
+- Първото натискане сваля модела `htdemucs_fp16weights.onnx` (166 MB) от [StemSplitio/htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), проверява SHA-256 и го пази в браузъра. Лицензът MIT е деклариран в model card-а от качилия го.
+- Разделянето върви в Web Worker: WebGPU, ако го има, иначе WASM (значително по-бавно).
+- Тракове до 8 минути; едно разделяне едновременно; нужна е много памет.
+- Ако декът свири, когато stem-овете са готови, спри го и натисни `LOAD AI STEMS`.
+- Не работи в desktop обвивката: нейният CSP блокира runtime-а и свалянето.

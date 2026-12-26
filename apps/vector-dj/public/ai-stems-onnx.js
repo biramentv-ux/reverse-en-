@@ -17,11 +17,11 @@ export function validateModelFile(file){
     throw Error('Choose an authorised 4-stem HTDemucs ONNX model (1 KiB–400 MiB).');
   return file;
 }
-export function validateStereo(left,right){
+export function validateStereo(left,right,maxSeconds=AI_MAX_SECONDS){
   if(!(left instanceof Float32Array)||!(right instanceof Float32Array)||
      left.length!==right.length||left.length<44100||
-     left.length>AI_MAX_SECONDS*AI_RATE)
-    throw Error('Choose 1–120 seconds of 44.1 kHz stereo audio for browser AI separation.');
+     left.length>maxSeconds*AI_RATE)
+    throw Error(`Choose 1–${maxSeconds} seconds of 44.1 kHz stereo audio for browser AI separation.`);
   if(!left.every(Number.isFinite)||!right.every(Number.isFinite))
     throw Error('Source audio has nonfinite samples.');
   return left.length;
@@ -35,8 +35,8 @@ function crossfadeWeight(offset){
   if(offset>=AI_WINDOW-AI_OVERLAP)return Math.max(1e-5,(AI_WINDOW-offset)/(AI_OVERLAP+1));
   return 1;
 }
-export async function separateWithOnnx({left,right,ort,session,signal=null,onProgress=()=>{},maxChunks=32}){
-  const total=validateStereo(left,right);
+export async function separateWithOnnx({left,right,ort,session,signal=null,onProgress=()=>{},maxChunks=32,maxSeconds=AI_MAX_SECONDS}){
+  const total=validateStereo(left,right,maxSeconds);
   if(!ort?.Tensor||!session?.run||!session?.inputNames?.length||!session?.outputNames?.length)
     throw Error('A compatible ONNX Runtime and HTDemucs session are required.');
   const chunks=Math.max(1,Math.ceil(Math.max(0,total-AI_WINDOW)/AI_STRIDE)+1);
@@ -79,10 +79,10 @@ export async function separateWithOnnx({left,right,ort,session,signal=null,onPro
   return {sampleRate:AI_RATE,stems:Object.fromEntries(AI_ROWS.map((role,i)=>[role,stems[i]])),
     model:'user-supplied HTDemucs compatible ONNX',chunks};
 }
-export async function resampleToModelRate(buffer,OfflineContext){
+export async function resampleToModelRate(buffer,OfflineContext,maxSeconds=AI_MAX_SECONDS){
   if(!buffer||!Number.isFinite(buffer.duration)||buffer.duration<1||
-     buffer.duration>AI_MAX_SECONDS||buffer.numberOfChannels<1||buffer.numberOfChannels>2)
-    throw Error('AI source must be a mono/stereo track up to two minutes long.');
+     buffer.duration>maxSeconds||buffer.numberOfChannels<1||buffer.numberOfChannels>2)
+    throw Error(`AI source must be a mono/stereo track up to ${maxSeconds} seconds long.`);
   if(typeof OfflineContext!=='function')throw Error('OfflineAudioContext unavailable.');
   const frames=Math.round(buffer.duration*AI_RATE);
   const ctx=new OfflineContext(2,frames,AI_RATE);
@@ -145,4 +145,28 @@ export async function createOnnxSession(modelFile,{loadRuntime=()=>import(AI_RUN
   }
   if(!session){session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});provider='wasm';}
   return {ort,session,provider,provenance};
+}
+
+// One-click deck separation: a pinned model, downloaded once by the user's browser and checked by SHA-256.
+export const DECK_MODEL=Object.freeze({
+  name:'htdemucs_fp16weights.onnx',bytes:165612636,
+  sha256:'d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a',
+  url:'https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx',
+  page:'https://huggingface.co/StemSplitio/htdemucs-onnx'
+});
+export const DECK_MAX_SECONDS=480;
+const MODEL_CACHE='vector-ai-models';
+export async function installedModel(model=DECK_MODEL,storage=globalThis.caches){
+  if(!storage)return null;const hit=await (await storage.open(MODEL_CACHE)).match(model.url);return hit?hit.arrayBuffer():null;
+}
+export async function installModel({model=DECK_MODEL,storage=globalThis.caches,fetchImpl=globalThis.fetch,digest=globalThis.crypto?.subtle,onProgress=()=>{}}={}){
+  if(!storage||!digest)throw Error('Installing the AI model needs HTTPS or localhost.');
+  const response=await fetchImpl(model.url);
+  if(!response.ok||!response.body)throw Error(`Model download failed (HTTP ${response.status}).`);
+  const bytes=new Uint8Array(model.bytes),reader=response.body.getReader();let at=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;if(at+value.length>bytes.length){await reader.cancel();throw Error('The downloaded model has an unexpected size.');}bytes.set(value,at);at+=value.length;onProgress(at/model.bytes);}
+  if(at!==model.bytes)throw Error('The model download is incomplete.');
+  const hash=Array.from(new Uint8Array(await digest.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!==model.sha256)throw Error('The downloaded model failed the SHA-256 check and was not installed.');
+  await (await storage.open(MODEL_CACHE)).put(model.url,new Response(bytes));
 }
