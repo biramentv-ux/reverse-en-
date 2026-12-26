@@ -248,7 +248,7 @@ export class Deck {
   rateAtTime(when){return this.stateAt(when).rate;}
   positionAtTime(when) { const state=this.stateAt(when);return this.buffer ? positionAt(state.offset,state.playing?when-state.at:0,state.rate,this.buffer.duration,state.loop) : 0; }
   position() { return this.positionAtTime(this.ctx.currentTime); }
-  load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer; this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
+  load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer;this.stems=null; this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
   setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();this.traktorFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));this.rekordboxFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));}
   refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));this.traktorFx.setTempo(this.bpm*this.rateAtTime(now));this.rekordboxFx.setTempo(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);
     const index=this.engine.decks.indexOf(this);
@@ -259,7 +259,36 @@ export class Deck {
     if(enabled)await registerPitch(this.ctx);
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(!this.buffer)throw new Error('Load a track first.');
-    this.pitchBuffer=enabled?paddedPitchBuffer(this.ctx,this.buffer):null;this.keyLocked=!!enabled;
+    this.pitchBuffer=enabled?paddedPitchBuffer(this.ctx,this.stems?.buffer??this.buffer):null;this.keyLocked=!!enabled;
+  }
+  // Four pre-separated stems travel as one 8-channel buffer (L/R per stem), so every transport
+  // feature (cue, loop, sync, key lock) moves them together. The track buffer stays as the reference.
+  attachStems(buffers){
+    if(this.playing)throw new Error('Pause this deck before loading stems.');
+    if(!this.buffer)throw new Error('Load the original track first.');
+    if(!Array.isArray(buffers)||buffers.length!==4||buffers.some(b=>!b||![1,2].includes(b.numberOfChannels)))throw new Error('Choose four mono or stereo stems.');
+    if(buffers.some(b=>b.sampleRate!==this.buffer.sampleRate||Math.abs(b.duration-this.buffer.duration)>.1))throw new Error('Every stem must be as long as the loaded track (within 0.1 s).');
+    const mixed=this.ctx.createBuffer(8,this.buffer.length,this.buffer.sampleRate);
+    buffers.forEach((b,i)=>{for(let side=0;side<2;side++)mixed.copyToChannel(b.getChannelData(Math.min(side,b.numberOfChannels-1)).subarray(0,this.buffer.length),i*2+side);});
+    this.stems={buffer:mixed,levels:[1,1,1,1],muted:[false,false,false,false],solo:-1};
+    if(this.keyLocked)this.pitchBuffer=paddedPitchBuffer(this.ctx,mixed);
+  }
+  detachStems(){
+    if(this.playing)throw new Error('Pause this deck before removing stems.');
+    this.stems=null;if(this.keyLocked)this.pitchBuffer=paddedPitchBuffer(this.ctx,this.buffer);
+  }
+  stemGain(i){const s=this.stems;return s.muted[i]||s.solo>=0&&s.solo!==i?0:s.levels[i];}
+  setStem(i,{level,muted,solo}={}){
+    if(!this.stems||!Number.isInteger(i)||i<0||i>3)throw new Error('Load stems first.');
+    if(level!==undefined){if(!Number.isFinite(level)||level<0||level>1)throw new Error('Stem level must be between 0 and 1.');this.stems.levels[i]=level;}
+    if(muted!==undefined)this.stems.muted[i]=!!muted;
+    if(solo!==undefined)this.stems.solo=solo?i:-1;
+    for(const voice of this.voices)voice.stemGains?.forEach((node,channel)=>node.gain.setTargetAtTime(this.stemGain(channel>>1),this.ctx.currentTime,.008));
+  }
+  stemMix(source){
+    const splitter=this.ctx.createChannelSplitter(8),merger=this.ctx.createChannelMerger(2);source.connect(splitter);
+    const gains=Array.from({length:8},(_,channel)=>{const node=this.ctx.createGain();node.gain.value=this.stemGain(channel>>1);splitter.connect(node,channel);node.connect(merger,0,channel%2);return node;});
+    return {output:merger,gains,nodes:[splitter,merger,...gains]};
   }
   scheduleEnd(voice,at=this.ctx.currentTime){
     if(voice!==this.voice)return;
@@ -279,18 +308,19 @@ export class Deck {
     const s = this.ctx.createBufferSource(), gain = this.ctx.createGain();
     const latency=this.keyLocked?pitchLatency(this.rate):0,preroll=this.keyLocked?PITCH_PREROLL:0;
     const processor=this.keyLocked?pitchNode(this.ctx,this.rate):null;
-    s.buffer = this.keyLocked?this.pitchBuffer:this.buffer; s.playbackRate.value = this.rate;
+    s.buffer = this.keyLocked?this.pitchBuffer:this.stems?.buffer??this.buffer; s.playbackRate.value = this.rate;
     const prefix=this.keyLocked?PITCH_PREFIX:0;
     if (this.loop) { s.loop = true; s.loopStart = prefix+this.loop.start; s.loopEnd = prefix+this.loop.end; }
-    if(processor){s.connect(processor);processor.connect(gain);}else s.connect(gain);
+    const mix=this.stems?this.stemMix(s):null,output=mix?.output??s;
+    if(processor){output.connect(processor);processor.connect(gain);}else output.connect(gain);
     gain.connect(this.low);
     when = Math.max(when, this.ctx.currentTime+preroll);
     this.fx.setTiming(this.bpm*this.rate,this.fx.beats,when);
     gain.gain.setValueAtTime(0, this.ctx.currentTime); gain.gain.setValueAtTime(0, when); gain.gain.linearRampToValueAtTime(1, when + 0.008);
     this.source = s; this.sourceGain = gain; this.started = when; this.playing = true;
-    const voice={source:s,gain,processor,when};this.voice=voice;this.voices.add(voice);this.recordState(when,this.offset,true);
+    const voice={source:s,gain,processor,when,stemGains:mix?.gains};this.voice=voice;this.voices.add(voice);this.recordState(when,this.offset,true);
     if(processor)processor.onprocessorerror=()=>{if(this.voice===voice&&this.ctx.state!=='closed'){this.pause();this.keyLocked=false;this.pitchBuffer=null;this.engine.onError?.(new Error('Key lock stopped because the audio processor failed. This deck is paused; reload or play with key lock off.'));}};
-    s.onended = () => {s.disconnect();gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate);this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);this.engine.onDeckEnded?.(this);}};
+    s.onended = () => {s.disconnect();mix?.nodes.forEach(node=>node.disconnect());gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate);this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);this.engine.onDeckEnded?.(this);}};
     s.start(when-preroll,Math.max(0,prefix+this.offset-(preroll-latency)*this.rate));
     if(processor)this.scheduleEnd(voice,when);
   }

@@ -30,6 +30,8 @@ import {decodeAudio} from './audio-decode.js';
 import {SessionRecovery,captureSession} from './session-recovery.js';
 import {mountFullBackup} from './full-backup-ui.js';
 import {mountStemStage} from './stem-stage-ui.js';
+import {mountDeckStems} from './deck-stems-ui.js';
+import {decodeAudio as decodeStemAudio} from './audio-decode.js';
 import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
 import {mountTraktorFxPanel} from './traktor-fx-ui.js';
@@ -487,6 +489,7 @@ function frame() {
   decks.forEach((d,i) => {
     drawWave(d,i,audioTime);drawDetail(d,i,audioTime); if (!d.track) return;
     const deck=engine.decks[i], root=d.root, pos=deck.positionAtTime(audioTime);
+    d.stemsUI?.render();
     const grid=trackGrid(d.track,pos);
     if(grid.bpm&&deck.bpm!==grid.bpm)deck.setBpm(grid.bpm);
     $('.fx-echo',root).disabled=!d.track.bpm||d.loading;$('.fx-division',root).disabled=!d.track.bpm||d.loading;$('.fx-time',root).textContent=d.track.bpm?`${Math.round(deck.fx.delay.delayTime.value*1000)}ms`:'SET BPM';$('.fx-echo',root).title=`Echo ${Math.round(deck.fx.echo*100)}%`;
@@ -796,6 +799,7 @@ patternUI=mountPatternPlayer({document,engine,ensureAudio:()=>engine.init(),
     return {bpm,phaseTime:engine.ctx.currentTime-(position-grid.anchor)/rate};
   },notify,onError:fail});
 mountStemStage({engine,notify,onError:fail});
+decks.forEach((d,index)=>{d.stemsUI=mountDeckStems({root:d.root,letter:d.id,getDeck:()=>engine.decks[index],ensureAudio:()=>engine.init(),decode:decodeStemAudio,notify,onError:fail});if(!d.track)d.root.querySelectorAll('.deck-stems button,.deck-stems input').forEach(e=>e.disabled=true);});
 mountMidi({beforeConnect:()=>engine.init(),notify,onError:fail,
   getMasterTempo:()=>{
     const index=decks.findIndex(d=>d.id===$('#sync-master').value);

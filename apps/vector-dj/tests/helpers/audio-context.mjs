@@ -21,6 +21,7 @@ export class SchedulingContext {
   createAnalyser(){return new Node();}
   createMediaStreamDestination(){const node=new Node();node.stream={};return node;}
   createChannelMerger(){return new Node();}
+  createChannelSplitter(){return new Node();}
   createBiquadFilter(){return new Node();}
   createDelay(){return new Node();}
   createConvolver(){return new Node();}
