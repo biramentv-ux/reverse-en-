@@ -121,6 +121,7 @@ The Electron desktop static server now allows same-origin microphone only, still
 
 - Първото натискане сваля модела `htdemucs_fp16weights.onnx` (166 MB) от [StemSplitio/htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), проверява SHA-256 и го пази в браузъра. Лицензът MIT е деклариран в model card-а от качилия го.
 - Разделянето върви в Web Worker: WebGPU, ако го има, иначе WASM (значително по-бавно).
+- Готовите stem-ове се кешират в браузъра по съдържанието на звука (до 10 трака, 16-bit), така че повторно натискане ги зарежда без ново смятане.
 - Тракове до 8 минути; едно разделяне едновременно; нужна е много памет.
 - Ако декът свири, когато stem-овете са готови, спри го и натисни `LOAD AI STEMS`.
 - Не работи в desktop обвивката: нейният CSP блокира runtime-а и свалянето.
