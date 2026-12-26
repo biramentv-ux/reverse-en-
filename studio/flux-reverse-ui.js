@@ -1,5 +1,5 @@
 import {FluxReverseController} from './flux-reverse.js';
-export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onError=()=>{}}){
+export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onLoadCue=null,onError=()=>{}}){
   if(!root||!getDeck||!getCues)throw Error('Flux requires a real live deck');
   const doc=root.ownerDocument,controller=new FluxReverseController(getDeck);
   const panel=doc.createElement('div');panel.className='flux-transport';
@@ -15,6 +15,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     '<label>GAIN <input type="range" class="deck-gain" min="-12" max="12" step="0.5" value="0" aria-label="Deck '+letter+' gain in dB"><output class="deck-gain-value">0.0 dB</output></label>'+
     '<button type="button" class="auto-gain" aria-pressed="false" title="Level tracks automatically on load">AUTO GAIN</button>'+
     '<label>KEY SHIFT <select class="key-shift" aria-label="Deck '+letter+' key shift in semitones">'+[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(n=>'<option value="'+n+'"'+(n?'':' selected')+'>'+(n>0?'+':'')+n+'</option>').join('')+'</select></label>'+
+    '<button type="button" class="load-cue-set" title="Start this track here every time it is loaded">SET LOAD CUE</button><button type="button" class="load-cue-clear">CLEAR LOAD CUE</button>'+
     '<output class="flux-status" role="status" aria-live="polite">Load and play a track first.</output>';
   const parent=root.querySelector('.transport');if(!parent)throw Error('Deck transport is missing');
   parent.after(panel);
@@ -95,6 +96,9 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   $('.deck-gain').oninput=()=>{const deck=getDeck();if(!deck){showGain();return;}deck.autoGain=false;deck.setGainDb(Number($('.deck-gain').value));showGain();};
   $('.auto-gain').onclick=()=>{const deck=getDeck();if(!deck){status('Load a track first.');return;}deck.setAutoGain(!deck.autoGain);showGain();};
   $('.key-shift').onchange=()=>{try{getDeck()?.setKeyShift(Number($('.key-shift').value));}catch(error){status(error.message);}showGain();};
+  for(const [selector,clear] of [['.load-cue-set',false],['.load-cue-clear',true]])$(selector).onclick=async()=>{
+    try{const message=await onLoadCue?.(clear);status(message||'Load a track first.');}catch(error){status(error.message);onError(error);}
+  };
   const onBlur=()=>release();
   const onHidden=()=>{if(doc.hidden)release();};
   doc.defaultView?.addEventListener('blur',onBlur);

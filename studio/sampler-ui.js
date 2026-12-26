@@ -18,7 +18,7 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
     if(['0','1','4'].includes(saved?.quantize))quantize.value=saved.quantize;
     if(saved?.sync==='keylock')sync.value='keylock';
   }catch{/* Session defaults remain available when browser storage is blocked. */}
-  function save(){try{localStorage.setItem('vector-sampler-state',JSON.stringify({slots:assignments,volume:Number($('#sampler-volume').value),route:$('#sampler-route').value,quantize:quantize.value,sync:sync.value}));}catch{notify('Sampler settings remain in this session; browser storage is unavailable.');}}
+  function save(){try{localStorage.setItem('vector-sampler-state',JSON.stringify({slots:assignments.map(a=>a?.trackId==='loop-rec'?null:a),volume:Number($('#sampler-volume').value),route:$('#sampler-route').value,quantize:quantize.value,sync:sync.value}));}catch{notify('Sampler settings remain in this session; browser storage is unavailable.');}}
   function apply(){if(!engine.sampler)return;engine.sampler.setVolume(Number($('#sampler-volume').value));engine.sampler.setRoute($('#sampler-route').value);}
   function showAssignment(){const a=assignments[Number($('#sample-target').value)];mode.value=a?.mode||'one-shot';if(a){$('#sample-source').value=a.trackId;$('#sample-start').value=a.start;$('#sample-length').value=a.duration;}}
   function refreshSources(){
@@ -49,7 +49,7 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
       if(signatures[i]===signature)return;signatures[i]=signature;
       pads[i].classList.toggle('loaded',!!a);pads[i].classList.toggle('playing',playing);pads[i].classList.toggle('queued',queued);pads[i].disabled=busy[i]&&a?.mode!=='gate';pads[i].setAttribute('aria-busy',String(busy[i]));
       pads[i].setAttribute('aria-label',a?`Play sample pad ${i+1}`:`Sample pad ${i+1}: empty`);pads[i].setAttribute('aria-pressed',String(playing));
-      pads[i].querySelector('.sample-name').textContent=busy[i]?'Loading…':a?(getTracks().find(t=>t.id===a.trackId)?.title||'Source unavailable'):'Load a sample';
+      pads[i].querySelector('.sample-name').textContent=busy[i]?'Loading…':a?(getTracks().find(t=>t.id===a.trackId)?.title||(a.trackId==='loop-rec'&&slot?.name)||'Source unavailable'):'Load a sample';
       pads[i].querySelector('.sample-meta').textContent=a?`${a.duration.toFixed(2)}s · ${a.mode==='loop'?'LOOP':a.mode==='gate'?'GATE':'ONE SHOT'} · ${queued?'QUEUED':slot?.buffer?'READY':'SAVED'}`:'ONE SHOT';
     });
     $('#sampler-volume-value').textContent=`${Math.round(Number($('#sampler-volume').value)*100)}%`;
@@ -91,5 +91,11 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
   $('#sampler-volume').oninput=()=>{apply();save();render();};
   quantize.onchange=save;sync.onchange=save;
   $('#sampler-route').onchange=()=>{apply();save();if($('#sampler-route').value==='headphones'&&engine.outputMode!=='split')notify('Headphone routing uses split output. Choose it in Audio settings.');};
-  render();return {refreshSources,render,trigger,release,stopAll};
+  // A recorded loop lives only in this session; it has no library track behind it.
+  function addRecording(i,buffer,name){
+    apply();const region=engine.sampler.assign(i,buffer,{name});
+    heldPointers[i]=null;gateOwners[i]=null;generations[i]++;busy[i]=false;signatures[i]='';
+    assignments[i]={trackId:'loop-rec',start:region.start,duration:region.duration,mode:'loop'};loadedKeys[i]=key(assignments[i]);save();render();
+  }
+  render();return {addRecording,refreshSources,render,trigger,release,stopAll};
 }
