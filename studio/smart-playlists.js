@@ -17,8 +17,9 @@ export function validateSmartRule(value){
   if(numeric){
     const text=String(value.value??'').trim();
     if(!text||text.length>40)throw Error('Smart numeric rule needs a short number');
-    const pieces=value.op==='between'?text.split(':'): [text];
+    const pieces=(value.op==='between'?text.split(':'):[text]).map(piece=>piece.trim());
     if(pieces.length!==(value.op==='between'?2:1))throw Error('Between needs start:end');
+    if(pieces.some(piece=>!piece))throw Error('Invalid numeric smart playlist filter');
     const nums=pieces.map(Number);
     if(nums.some(n=>!Number.isFinite(n)||n<0||n>100000)||nums.length===2&&nums[0]>nums[1])
       throw Error('Invalid numeric smart playlist filter');
@@ -58,7 +59,9 @@ export function matchSmartRule(track,rule){
       String(track?.rekordbox?.attributes?.Tonality||'')):track?.[r.field];
   if(FLAGS.has(r.field))return r.op==='isTrue'?!!raw:!raw;
   if(NUMBERS.has(r.field)){
-    if(raw===undefined||raw===null||raw==='')return false;
+    // Unknown tags must not become zero through JavaScript coercion.
+    // Real numeric metadata and imported non-blank numeric strings are valid.
+    if(typeof raw!=='number'&&(typeof raw!=='string'||!raw.trim()))return false;
     const num=Number(raw);
     if(!Number.isFinite(num))return false;
     const [a,b]=r.value.split(':').map(Number);
