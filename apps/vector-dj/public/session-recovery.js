@@ -17,7 +17,7 @@ export function validateSession(data) {
     const raw=data.decks[i];
     if (raw === null) { decks.push(null); continue; }
     if (!raw || typeof raw.trackId !== 'string' || !raw.trackId || raw.trackId.length>256 ||
-        !RANGE(raw.position,0,86400) || !RANGE(raw.rate,.84,1.16) ||
+        !RANGE(raw.position,0,86400) || !RANGE(raw.rate,raw.keyLocked===true?.84:.5,raw.keyLocked===true?1.16:1.5) ||
         typeof raw.keyLocked !== 'boolean' || typeof raw.cueEnabled !== 'boolean' ||
         !raw.controls || !CONTROLS.every(name => LEVEL(raw.controls[name]) ||
           (['high','mid','low'].includes(name) && RANGE(raw.controls[name],-40,40)) ||

@@ -148,6 +148,11 @@ The Electron desktop static server now allows same-origin microphone only, still
 ## Talkover, loop recorder, load cue и тонални ключове
 
 - **TALKOVER:** при включен микрофон деките се свалят с около 12 dB, докато говориш.
-- **LOOP REC:** записва 1, 2 или 4 такта от master-а от следващия такт на SYNC LEADER в избрания sample pad. Записът живее само в текущата сесия.
+- **LOOP REC:** записва 1, 2 или 4 такта от master-а от следващия такт на SYNC LEADER в избрания sample pad. Записаните pad-ове се пазят в браузъра и след reload (не влизат в .vectorbackup).
 - **SET LOAD CUE:** тракът стартира от тази точка при всяко зареждане. Пренася се в NML (cue тип load).
-- **NML тонални ключове:** импорт и експорт на `MUSICAL_KEY`. Fade-in и fade-out маркери не се поддържат.
+- **NML тонални ключове:** импорт и експорт на `MUSICAL_KEY`. Fade-in и fade-out маркерите също се пренасят.
+
+## Темпо диапазон и Cruise mode
+
+- **±8 / ±16 / ±50%:** изборът е до tempo плъзгача. ±50% работи само без KEY; BEAT SYNC остава в ±16%.
+- **CRUISE:** пуска библиотеката по ред на дек A и B с 8-секунден crossfade. Почита SET FADE IN / FADE OUT. Пауза на свирещия дек задържа Cruise.

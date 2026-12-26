@@ -284,6 +284,7 @@ export class Deck {
   }
   async setKeyLock(enabled){
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
+    if(enabled&&(this.rate<.84-1e-9||this.rate>1.16+1e-9))throw new Error('Set the tempo within ±16% before turning on key lock.');
     if(enabled)await registerPitch(this.ctx);
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(!this.buffer)throw new Error('Load a track first.');
@@ -371,8 +372,11 @@ export class Deck {
     this.recordState(this.ctx.currentTime,this.offset,false);
     if (playing && this.offset < this.buffer.duration - .001) this.play();
   }
+  // Key lock was measured only for ±16%; without it the deck accepts ±50%.
+  rateLimits(){return this.keyLocked?[.84,1.16]:[.5,1.5];}
   setRate(rate) {
-    if(!Number.isFinite(rate)||rate<.84-1e-9||rate>1.16+1e-9)throw new Error('Tempo is outside the supported ±16% range.');
+    const [low,high]=this.rateLimits();
+    if(!Number.isFinite(rate)||rate<low-1e-9||rate>high+1e-9)throw new Error(this.keyLocked?'Tempo is outside the supported ±16% key lock range.':'Tempo is outside the supported ±50% range.');
     this.nudge=null;
     this.engine.transportChanged(this);
     if(this.playing&&this.keyLocked&&this.voice?.when>this.ctx.currentTime){const when=this.voice.when,position=this.position();this.pause();this.offset=position;this.rate=rate;this.recordState(this.ctx.currentTime,position,false);this.play(when);return;}
@@ -384,7 +388,7 @@ export class Deck {
   }
   beginNudge(direction,source) {
     if(!this.playing||!this.source||this.ctx.currentTime<this.started||![1,-1].includes(direction)||typeof source!=='string'||!source||this.nudge)return false;
-    const baseRate=this.rateAtTime(this.ctx.currentTime),rate=Math.max(.84,Math.min(1.16,baseRate+direction*.03));if(Math.abs(rate-baseRate)<1e-9)return false;
+    const baseRate=this.rateAtTime(this.ctx.currentTime),rate=Math.max(this.rateLimits()[0],Math.min(this.rateLimits()[1],baseRate+direction*.03));if(Math.abs(rate-baseRate)<1e-9)return false;
     this.setRate(rate);this.nudge={source,baseRate,direction};return true;
   }
   endNudge(source) {

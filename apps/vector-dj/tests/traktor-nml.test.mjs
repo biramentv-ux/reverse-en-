@@ -26,9 +26,9 @@ test('Other XML and DTDs are rejected',()=>{
 
 test('Exported NML imports back with the same data',()=>{
   const track={id:'x',location:'file://localhost/C:/Music/a%20%231.mp3',title:'T <&>',artist:'A',bpm:128,duration:200,gridAnchor:.5,
-    cues:[1,null,4],hotLoops:[null,null,{start:4,end:6}],rating:4,year:2020,album:'LP',musicalKey:'F#m',loadCue:12};
+    cues:[1,null,4],hotLoops:[null,null,{start:4,end:6}],rating:4,year:2020,album:'LP',musicalKey:'F#m',loadCue:12,fadeIn:2,fadeOut:180};
   const out=parseTraktorNml(exportTraktorNml([track],[{name:'Set',trackIds:['x','missing']}]),Parser),[back]=out.tracks;
-  for(const key of ['location','title','bpm','gridAnchor','rating','year','album','loadCue'])assert.equal(back[key],track[key],key);
+  for(const key of ['location','title','bpm','gridAnchor','rating','year','album','loadCue','fadeIn','fadeOut'])assert.equal(back[key],track[key],key);
   assert.deepEqual(back.cues.slice(0,3),[1,null,4]);assert.equal(back.musicalKey,'Gbm');assert.deepEqual([back.hotLoops[2].start,back.hotLoops[2].end],[4,6]);
   assert.deepEqual(out.playlists,[{name:'Set',indexes:[0]}]);
 });
