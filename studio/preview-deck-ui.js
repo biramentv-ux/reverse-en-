@@ -22,7 +22,13 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
     '<output id="preview-status" role="status" aria-live="polite">Select a local track and press Preview.</output>';
   library.before(element);
   const $=s=>element.querySelector(s);
-  let loadedId=null,selectedId=null,loading=false,generation=0,timer=null,disposed=false;
+  let loadedId=null,loadedSource=null,pendingSource=null,selectedId=null,loading=false,generation=0,timer=null,disposed=false;
+  // Library metadata can change without altering audio; relinking the same ID cannot.
+  const sourceOf=track=>({id:track.id,blob:track.blob,seed:track.seed});
+  const matches=(source,track)=>!!source&&!!track&&source.id===track.id&&
+    source.blob===track.blob&&source.seed===track.seed;
+  const currentTrack=()=>getTracks().find(track=>track.id===$('#preview-track').value);
+  const isCurrent=(current,source)=>!disposed&&current===generation&&matches(source,currentTrack());
   const clock=t=>{
     const n=Math.max(0,Math.floor(Number.isFinite(t)?t:0));
     return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
@@ -36,7 +42,7 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
     const preview=engine.preview,playing=!!preview?.playing;
     $('#preview-play').textContent=playing?'Ⅱ PAUSE':'▶ PREVIEW';
     $('#preview-play').setAttribute('aria-pressed',String(playing));
-    const own=preview?.id===$('#preview-track').value;
+    const own=preview?.id===$('#preview-track').value&&matches(loadedSource,currentTrack());
     const duration=(own?preview?.buffer?.duration:null)||
       getTracks().find(t=>t.id===$('#preview-track').value)?.duration||0;
     const position=own?preview.position():0;
@@ -67,12 +73,18 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
     }
     if(tracks.some(x=>x.id===value))select.value=value;
     selectedId=select.value;
+    const selected=currentTrack();
+    if((pendingSource&&!matches(pendingSource,selected))||
+       (loadedSource&&!matches(loadedSource,selected))){
+      stop();loadedId=null;loadedSource=null;pendingSource=null;
+      status('Preview audio changed in the Collection. Press Preview to load the selected audio.');
+    }
     if(tracks.length&&!tracks.some(track=>track.seed||track.blob))
       status('Link the original audio file before previewing XML-only tracks.');
     render();
   }
   $('#preview-track').onchange=()=>{
-    selectedId=$('#preview-track').value;stop();loadedId=null;
+    selectedId=$('#preview-track').value;stop();loadedId=null;loadedSource=null;
     status('Track selected. Press Preview to load without affecting the main decks.');
   };
   $('#preview-level').oninput=()=>{
@@ -80,7 +92,7 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
   };
   $('#preview-position').onchange=()=>{
     const deck=engine.preview;
-    if(!deck?.buffer||loadedId!==$('#preview-track').value)return;
+    if(!deck?.buffer||loadedId!==$('#preview-track').value||!matches(loadedSource,currentTrack()))return;
     deck.seek(Number($('#preview-position').value)/1000*deck.buffer.duration);
     render();
   };
@@ -90,27 +102,28 @@ export function mountPreviewDeck({document:doc=document,engine,getTracks,
     const track=getTracks().find(x=>x.id===$('#preview-track').value);
     if(!track){status('Select a track from the local Collection.');return;}
     if(!track.blob&&!track.seed){status('Link the original audio file before previewing this XML track.');return;}
-    if(engine.preview?.playing&&loadedId===track.id){
+    if(engine.preview?.playing&&matches(loadedSource,track)){
       engine.preview.pause();stopTimer();render();
       status('Preview paused; press Preview to continue.');return;
     }
-    loading=true;const current=++generation;render();
+    if(loadedSource&&!matches(loadedSource,track)){stop();loadedId=null;loadedSource=null;}
+    loading=true;const current=++generation,source=sourceOf(track);pendingSource=source;render();
     try{
       await ensureAudio();
-      if(disposed||current!==generation)return;
-      if(loadedId!==track.id||!engine.preview?.buffer){
+      if(!isCurrent(current,source))return;
+      if(!matches(loadedSource,track)||!engine.preview?.buffer){
         status('Decoding local audio for Preview…');
         const buffer=await decodeTrack(track);
-        if(disposed||current!==generation)return;
-        engine.preview.load(buffer,track.id);loadedId=track.id;
+        if(!isCurrent(current,source))return;
+        engine.preview.load(buffer,track.id);loadedId=track.id;loadedSource=source;
         engine.preview.setVolume(Number($('#preview-level').value));
       }
       await ensureAudio();
-      if(disposed||current!==generation)return;
+      if(!isCurrent(current,source))return;
       engine.preview.play();startTimer();
       status('Playing '+track.title+' in PFL only. Master recording is unaffected.');
-    }catch(error){status(error.message);onError(error);}
-    finally{loading=false;render();}
+    }catch(error){if(isCurrent(current,source)){status(error.message);onError(error);}}
+    finally{pendingSource=null;loading=false;render();}
   };
   const onPageHide=()=>stop();
   doc.defaultView?.addEventListener('pagehide',onPageHide);
