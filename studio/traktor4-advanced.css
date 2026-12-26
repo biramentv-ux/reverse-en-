@@ -26,7 +26,14 @@
 #remix-json{display:block;width:100%;margin-top:10px;min-height:42px;background:#0c1620;color:#b8cfe3;border:1px solid #364d65;font:10px Consolas,monospace}
 #remix-status{display:block;font:10px Consolas,monospace;color:#99c9f0;margin:8px 0}
 .flux-transport{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:7px 0;padding:7px;background:#111c2a;border:1px solid #36506a}
-.flux-transport strong{font-size:9px;color:#87b5e0;letter-spacing:.6px}
+.flux-transport .deck-strip,.flux-transport .pad-tabs,.flux-transport .pad-page{display:flex;flex-wrap:wrap;gap:5px;align-items:center;width:100%}
+.flux-transport .pad-tabs{gap:2px;flex-wrap:nowrap;border-bottom:1px solid #36506a}
+.flux-transport .pad-tab{flex:1;min-width:0;border-bottom:0;border-radius:3px 3px 0 0;letter-spacing:.5px}
+.flux-transport .pad-tab[aria-selected=true]{background:#2d5578;border-color:#8cc4f0;color:#fff}
+.flux-transport .pad-page{min-height:34px}
+.flux-transport .pad-page[hidden]{display:none}
+.flux-transport .deck-strip label{display:flex;gap:5px;align-items:center}
+.flux-transport .pad-page button{min-width:34px;min-height:32px}
 .flux-transport label{font-size:9px;color:#a9c5e1}
 .flux-transport button,.flux-transport select{font-size:9px;color:#d5eaff;background:#172a3f;border:1px solid #54718e;padding:5px}
 .flux-transport button.active,.flux-transport .flux-enable[aria-pressed=true]{background:#256d53;border-color:#58cf9a;color:#e6fff3}
