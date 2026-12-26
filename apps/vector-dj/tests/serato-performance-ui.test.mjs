@@ -177,3 +177,28 @@ test('Cue Edit UI newly saved selection displays its own name and Loop state',as
     'Saving the same clip again must not replace its metadata with the first edit');
   ui.destroy();
 });
+
+test('Cue Edit transport indicators reflect actual arm, playback, stop and track replacement immediately',async t=>{
+  const {$,document}=await domFixture(t,'<div class="deck"><div class="transport"></div></div>');
+  const engine=makeEngine(),deck=engine.decks[0];
+  let track={id:'first',duration:9,bpm:120,cues:[1]};
+  deck.load(engine.ctx.createBuffer(1,48000*9,48000));deck.play();
+  const ui=mountCueEdits({root:$('.deck'),letter:'A',getDeck:()=>deck,getTrack:()=>track});
+  ui.store.save(track.id,{id:'saved',name:'Saved',length:1,loop:false,events:[{at:0,target:1,loop:null}]});
+  ui.refresh();
+  const assertState=(recording,playing)=>{
+    assert.equal(!!ui.automation.recording,recording);
+    assert.equal(!!ui.automation.playback,playing);
+    assert.equal($('.flip-record').classList.contains('recording'),recording);
+    assert.equal($('.flip-on').classList.contains('active'),playing);
+    assert.equal($('.flip-on').getAttribute('aria-pressed'),String(playing));
+  };
+  $('.flip-start').click();assertState(false,true);
+  $('.flip-record').click();assertState(true,false);
+  $('.flip-start').click();assertState(false,true);
+  $('.flip-stop').click();assertState(false,false);
+  const stopped=$('.flip-status').textContent;ui.tick();assert.equal($('.flip-status').textContent,stopped);
+  $('.flip-record').click();assertState(true,false);
+  track={id:'replacement',duration:9,bpm:120,cues:[1]};ui.refresh();assertState(false,false);
+  ui.destroy();
+});
