@@ -207,9 +207,12 @@ export class AudioEngine {
     const followerPosition=follower.positionAtTime(when),masterPosition=master.positionAtTime(when);
     const followerSegment=trackGrid(followerGrid,followerPosition),masterSegment=trackGrid(masterGrid,masterPosition);
     let segment=null;if(followerSegment.dynamic){const markers=tempoMarkers(followerGrid).map(m=>Number(String(m.Inizio).replace(',','.'))),next=markers.find(t=>t>followerPosition);segment={start:followerSegment.anchor===markers[0]?0:followerSegment.anchor,end:next??follower.buffer.duration};}
+    // Opt-in half or double time when the plain tempo ratio is out of reach (87 BPM against 174 BPM).
+    const ratio=masterSegment.bpm*master.rateAtTime(when)/followerSegment.bpm;
+    const multiple=follower.halfDoubleSync?[1,.5,2].find(m=>ratio*m>=.84&&ratio*m<=1.16)??1:1;
     const plan = syncPlan({followerPosition,followerBpm:followerSegment.bpm,
       followerAnchor:followerSegment.anchor,duration:follower.buffer.duration,loop:follower.loop,segment,
-      masterPosition,masterBpm:masterSegment.bpm,masterAnchor:masterSegment.anchor,masterRate:master.rateAtTime(when)});
+      masterPosition,masterBpm:masterSegment.bpm*multiple,masterAnchor:masterSegment.anchor,masterRate:master.rateAtTime(when)});
     const targetSegment=trackGrid(followerGrid,plan.position);
     if(followerSegment.dynamic&&(targetSegment.anchor!==followerSegment.anchor||targetSegment.bpm!==followerSegment.bpm))throw new Error('Sync crosses a tempo marker. Seek nearer to the target beat and try again.');
     if (plan.rate < .84 - 1e-9 || plan.rate > 1.16 + 1e-9) throw new Error('Tempo difference exceeds the ±16% range.');
@@ -256,7 +259,11 @@ export class Deck {
   load(buffer) { this.pause();for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(0,this.ctx.currentTime);voice.source.stop(this.ctx.currentTime);}this.fx.clear();this.buffer = buffer;this.stems=null;this.keyShift=0;this.peakRms=null;this.setGainDb(this.autoGain?this.autoGainDb():0); this.offset = 0; this.rate = 1; this.loop = null;this.lastLoop=null;this.pitchBuffer=this.keyLocked?paddedPitchBuffer(this.ctx,buffer):null;this.recordState(this.ctx.currentTime,0,false); }
   setGainDb(db){
     if(!Number.isFinite(db)||db<-12||db>12)throw new Error('Gain must be between -12 and +12 dB.');
-    this.gainDb=db;this.trim.gain.setTargetAtTime(10**(db/20),this.ctx.currentTime,.01);
+    this.gainDb=db;this.trim.gain.setTargetAtTime(this.censored?0:10**(db/20),this.ctx.currentTime,.01);
+  }
+  setCensored(on){
+    if(!!on===!!this.censored)return;
+    this.censored=!!on;this.trim.gain.setTargetAtTime(on?0:10**((this.gainDb||0)/20),this.ctx.currentTime,.004);
   }
   // Brings the track to about -14 dBFS RMS without pushing its sample peak past full scale.
   autoGainDb(){
