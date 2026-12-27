@@ -99,16 +99,26 @@ export async function coverFromAudio(buffer){
   try{return await thumbnail(new Blob([cover.data],{type:cover.type}));}catch{return '';}
 }
 
+// Only explicitly edited fields replace existing frames. Legacy calls without
+// field history retain the previous all-fields behavior.
+const ID3_FIELDS=Object.freeze({title:['TIT2'],artist:['TPE1'],album:['TALB'],genre:['TCON'],label:['TPUB'],year:['TYER','TDRC'],comments:['COMM'],art:['APIC']});
+export function editedId3Fields(track,values,forced=[]){
+  const prior=Array.isArray(track.id3EditedFields)?track.id3EditedFields:[];
+  return Object.keys(ID3_FIELDS).filter(field=>prior.includes(field)||forced.includes(field)||String(track[field]??'')!==String(values[field]??''));
+}
 // Writes the library tags into a copy of an MP3 (ID3v2.3/2.4); other frames are kept.
 export function writeId3(source,track){
   const bytes=source instanceof Uint8Array?source:new Uint8Array(source);
   let audio=bytes,version=3;const kept=[];
+  const explicit=Array.isArray(track.id3EditedFields)?track.id3EditedFields:null;
+  const changed=field=>explicit===null||explicit.includes(field);
+  let tagged=false;
   if(latin1(bytes.subarray(0,3))==='ID3'){
-    version=bytes[3];
+    tagged=true;version=bytes[3];
     if(version<3||version>4||bytes[5])throw new Error('This ID3 tag layout is not supported; the file was not changed.');
     const end=10+synchsafe(bytes,6);
     if(end>bytes.length)throw new Error('Damaged ID3 tag.');
-    const replaced=new Set(['TIT2','TPE1','TALB','TCON','TPUB','TYER','TDRC','COMM','APIC']);
+    const replaced=new Set(Object.entries(ID3_FIELDS).filter(([field])=>changed(field)).flatMap(([,ids])=>ids));
     for(let at=10;at+10<=end&&bytes[at];){
       const size=version===4?synchsafe(bytes,at+4):be(bytes,at+4);
       if(!size||at+10+size>end)throw new Error('Damaged ID3 frame.');
@@ -121,10 +131,10 @@ export function writeId3(source,track){
   const frame=(id,body)=>Uint8Array.from([...id].map(c=>c.charCodeAt(0)).concat(sizeBytes(body.length,version===4),[0,0],Array.from(body)));
   const utf16=text=>{const out=[0xFF,0xFE];for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);out.push(c&255,c>>8);}return out;};
   const frames=[...kept];
-  for(const [id,value] of [['TIT2',track.title],['TPE1',track.artist],['TALB',track.album],['TCON',track.genre],['TPUB',track.label],[version===4?'TDRC':'TYER',track.year]])
-    if(value)frames.push(frame(id,[1,...utf16(String(value))]));
-  if(track.comments)frames.push(frame('COMM',[1,101,110,103,...utf16(''),0,0,...utf16(String(track.comments))]));
-  if(ART_PATTERN.test(track.art||'')){
+  for(const [field,id,value] of [['title','TIT2',track.title],['artist','TPE1',track.artist],['album','TALB',track.album],['genre','TCON',track.genre],['label','TPUB',track.label],['year',version===4?'TDRC':'TYER',track.year]])
+    if(value&&(!tagged||changed(field)))frames.push(frame(id,[1,...utf16(String(value))]));
+  if(track.comments&&(!tagged||changed('comments')))frames.push(frame('COMM',[1,101,110,103,...utf16(''),0,0,...utf16(String(track.comments))]));
+  if(ART_PATTERN.test(track.art||'')&&(!tagged||changed('art'))){
     const [head,data]=track.art.split(',');
     frames.push(frame('APIC',[0,...Array.from(head.slice(5,-7),c=>c.charCodeAt(0)),0,3,0,...Array.from(atob(data),c=>c.charCodeAt(0))]));
   }
