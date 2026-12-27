@@ -56,7 +56,7 @@ test('Smart Playlist Store saves and imports atomically',()=>{
 test('Remix Grid has four isolated slots with 16 real sample cells and quantized launches',()=>{
   const e=engine(),r=e.remix;
   assert.equal(r.slots.length,4);
-  assert.ok(r.slots.every(s=>s.cells.length===16));
+  assert.ok(r.slots.every(s=>s.cells.length===64));
   const buffer=e.ctx.createBuffer(1,48000*3,48000);
   const data=buffer.getChannelData(0);
   for(let i=0;i<data.length;i++)data[i]=i/data.length;
@@ -65,12 +65,13 @@ test('Remix Grid has four isolated slots with 16 real sample cells and quantized
   const source=r.cell(0,5).audio.getChannelData(0);
   assert.ok(source[0]>source[source.length-1]);
   r.setDeck(1);
-  assert.equal(r.slots[0].output.connections[0][0],e.decks[1].level);
-  assert.equal(r.slots[0].output.connections[1][0],e.decks[1].cueSend);
+  assert.equal(r.slots[0].output.connections[0][0],r.slots[0].filter);
+  assert.equal(r.slots[0].filter.connections[0][0],e.decks[1].level);
+  assert.equal(r.slots[0].filter.connections[1][0],e.decks[1].cueSend);
   assert.equal(quantizedRemixTime(1.03,120,0,1),1.5);
   assert.throws(()=>r.setQuantize(.33),/Invalid Remix/);
   assert.throws(()=>remixRegion(buffer,2.99,1),/shorter/);
-  assert.throws(()=>r.assign(0,16,buffer),/Invalid Remix cell/);
+  assert.throws(()=>r.assign(0,64,buffer),/Invalid Remix cell/);
   const at=r.trigger(0,5,{owner:'pointer:7',bpm:120}).at;
   assert.equal(at,.5);
   assert.equal(r.slots[0].active.source.loop,true);
@@ -82,7 +83,7 @@ test('Remix Grid has four isolated slots with 16 real sample cells and quantized
   assert.equal(r.slots[0].active,null);
   assert.equal(r.snapshot().slots[0].cells[5].name,'Loop');
   assert.equal(validateRemixSet(r.snapshot()).slots.length,4);
-  assert.equal(defaultRemixSet().slots[0].cells.length,16);
+  assert.equal(defaultRemixSet().slots[0].cells.length,64);
   assert.throws(()=>validateRemixSet({...defaultRemixSet(),deck:7}),/Invalid VECTOR/);
 });
 test('Remix Gate release only affects matching owner and cancels scheduled clips',()=>{

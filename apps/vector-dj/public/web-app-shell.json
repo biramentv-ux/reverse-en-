@@ -108,6 +108,7 @@
     "loop-rec.js",
     "cruise.js",
     "groove-circuit.js",
+    "performance-extras.js",
     "loop-rec-worklet.js",
     "sampler.js",
     "serato-cue-edits-ui.js",

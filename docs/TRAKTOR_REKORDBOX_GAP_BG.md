@@ -13,16 +13,20 @@
 | Метроном по beatgrid (TICK) | Traktor |
 | Active Censor (заглушава записани участъци) | rekordbox |
 
+## Добавено във втората партида
+| Функция | Бележка |
+|---|---|
+| History по дати | пази се в браузъра, експорт на tracklist |
+| Preparation list | |
+| Zoom на детайлната waveform (2–32 s) | |
+| Capture към sampler | loop или 4 beat-а |
+| Merge FX | нарастващ шум и beat roll, после DROP |
+| Remix Grid: 4 страници по 16 клетки, capture от дек, филтър на слот | собствен формат, не чете NI Remix Sets |
+
 ## Следващи, възможни в браузър
 | Функция | Източник | Бележка |
 |---|---|---|
-| History по дати (запазва се) | и двата | сега историята е само за сесията |
-| Preparation / Tag List | и двата | |
-| Waveform zoom | и двата | да се провери какво има в orbit-pro |
-| Capture към sampler | rekordbox | |
 | Преоткриване на липсващи файлове | Traktor | |
-| Merge FX | rekordbox | |
-| Пълни Remix Decks / Remix Sets | Traktor | сега има само Remix Grid |
 | Hot Cue Bank Lists | rekordbox | |
 | Редакция на cover art и метаданни | Traktor | частично налично |
 

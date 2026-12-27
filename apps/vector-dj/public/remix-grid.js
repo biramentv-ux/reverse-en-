@@ -1,6 +1,7 @@
 // VECTOR Remix Grid, an original independent 4-slot x 16-cell sample engine.
 // NI Remix Set formats and proprietary code are NOT used.
 export const REMIX_STORAGE_KEY='vector-remix-set-v1';
+export const REMIX_CELLS=64;
 export const REMIX_MODES=Object.freeze(['one-shot','loop','gate']);
 const check=(value,a,b,label)=>{
   if(typeof value!=='number'||!Number.isFinite(value)||value<a||value>b)
@@ -21,10 +22,13 @@ export function validateRemixSet(input){
      !Array.isArray(input.slots)||input.slots.length!==4)
     throw Error('Invalid VECTOR Remix Set');
   const slots=input.slots.map((slot,i)=>{
-    if(!slot||!Array.isArray(slot.cells)||slot.cells.length!==16||
+    if(!slot||!Array.isArray(slot.cells)||![16,REMIX_CELLS].includes(slot.cells.length)||
        !Number.isFinite(slot.volume)||slot.volume<0||slot.volume>1||
        typeof slot.muted!=='boolean')throw Error('Invalid Remix slot '+i);
-    return {volume:slot.volume,muted:slot.muted,cells:slot.cells.map((cell,k)=>{
+    const filter=slot.filter??0;
+    if(!Number.isFinite(filter)||filter<-1||filter>1)throw Error('Invalid Remix filter '+i);
+    // Sets saved with a single 16-cell page are padded to four pages.
+    return {volume:slot.volume,muted:slot.muted,filter,cells:Array.from({length:REMIX_CELLS},(_,k)=>slot.cells[k]??null).map((cell,k)=>{
       if(cell===null)return null;
       if(!cell||typeof cell.trackId!=='string'||cell.trackId.length>200||
          typeof cell.name!=='string'||cell.name.length>160||!REMIX_MODES.includes(cell.mode)||
@@ -40,7 +44,7 @@ export function validateRemixSet(input){
 }
 export function defaultRemixSet(){
   return {version:1,deck:2,slots:Array.from({length:4},()=>({
-    volume:.6,muted:false,cells:Array(16).fill(null)
+    volume:.6,muted:false,filter:0,cells:Array(REMIX_CELLS).fill(null)
   }))};
 }
 export function readRemixSet(storage){
@@ -71,17 +75,21 @@ export class RemixGrid {
     const c=this.ctx;
     this.slots=Array.from({length:4},()=>({
       output:c.createGain(),volume:.6,muted:false,
-      cells:Array.from({length:16},()=>null),
+      cells:Array.from({length:REMIX_CELLS},()=>null),
+      filter:c.createBiquadFilter(),filterValue:0,
       active:null
     }));
+    for(let i=0;i<4;i++)this.setFilter(i,0);
     this.setDeck(2);
   }
   setDeck(index){
     if(!Number.isInteger(index)||index<0||index>3)throw RangeError('Invalid Remix deck');
     for(const slot of this.slots){
       slot.output.disconnect();
-      slot.output.connect(this.engine.decks[index].level);
-      slot.output.connect(this.engine.decks[index].cueSend);
+      slot.filter.disconnect();
+      slot.output.connect(slot.filter);
+      slot.filter.connect(this.engine.decks[index].level);
+      slot.filter.connect(this.engine.decks[index].cueSend);
     }
     this.deck=index;
     return index;
@@ -99,13 +107,20 @@ export class RemixGrid {
     return this.slots[index];
   }
   cell(slot,index){
-    if(!Number.isInteger(index)||index<0||index>=16)throw RangeError('Invalid Remix cell');
+    if(!Number.isInteger(index)||index<0||index>=REMIX_CELLS)throw RangeError('Invalid Remix cell');
     return this.slot(slot).cells[index];
   }
   setVolume(slot,volume){
     check(volume,0,1,'Remix volume');
     const s=this.slot(slot);s.volume=volume;
     s.output.gain.setTargetAtTime(s.muted?0:volume,this.ctx.currentTime,.012);
+  }
+  // -1 closes a low-pass, +1 closes a high-pass, 0 is transparent.
+  setFilter(slot,value){
+    check(value,-1,1,'Remix filter');
+    const s=this.slot(slot),f=s.filter,now=this.ctx.currentTime;s.filterValue=value;
+    f.type=value>0?'highpass':'lowpass';
+    f.frequency.setTargetAtTime(value>0?20*Math.pow(300,value):20000*Math.pow(100,value),now,.012);
   }
   setMuted(slot,muted){
     if(typeof muted!=='boolean')throw Error('Invalid Remix mute');
@@ -181,11 +196,11 @@ export class RemixGrid {
   stopAll(){for(let i=0;i<4;i++)this.stop(i);}
   snapshot(){
     return validateRemixSet({version:1,deck:this.deck,
-      slots:this.slots.map(slot=>({volume:slot.volume,muted:slot.muted,
+      slots:this.slots.map(slot=>({volume:slot.volume,muted:slot.muted,filter:slot.filterValue,
         cells:slot.cells.map(cell=>cell?{
           trackId:cell.trackId,name:cell.name,start:cell.start,duration:cell.duration,
           mode:cell.mode,reverse:cell.reverse,sync:cell.sync
         }:null)}))});
   }
-  dispose(){this.stopAll();for(const slot of this.slots)slot.output.disconnect();}
+  dispose(){this.stopAll();for(const slot of this.slots){slot.output.disconnect();slot.filter.disconnect();}}
 }
