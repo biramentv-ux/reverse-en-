@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {normalizeRemoteCommand,executeRemoteCommand,remoteSnapshot,slidingWindowLimiter} from '../public/remote-protocol.js';
-import {decodePairing,pairingCode,verificationFingerprints} from '../public/remote-peer.js';
+import {decodePairing,pairingCode,verificationFingerprints,RemotePeer} from '../public/remote-peer.js';
 
 const a='AA:BB:CC:DD',b='11:22:33:44';
 const sdp=fingerprint=>'v=0\r\no=- 9 2 IN IP4 127.0.0.1\r\na=fingerprint:sha-256 '+fingerprint+'\r\n';
@@ -89,4 +89,58 @@ test('Mobile page has no external script or runtime CDN dependency for pairing',
     assert.ok(worker.includes('"'+file+'"'),'service worker allowlist must contain '+file);
   }
   assert.equal(manifest.files.length,new Set(manifest.files).size);
+});
+class FakeChannel extends EventTarget{
+  constructor(){super();this.readyState='connecting';}
+  close(){this.readyState='closed';}
+  emitOpen(){this.readyState='open';this.dispatchEvent(new Event('open'));}
+  emitMessage(data){const event=new Event('message');event.data=data;this.dispatchEvent(event);}
+}
+class FakePeerConnection extends EventTarget{
+  constructor(){super();this.signalingState='stable';this.connectionState='new';
+    this.localDescription={sdp:sdp(a)};this.remoteDescription={sdp:sdp(b)};}
+  close(){this.signalingState='closed';this.connectionState='closed';}
+}
+test('Old peer and channel callbacks cannot close the replacement connection or deliver stale commands',{timeout:5000},async()=>{
+  const opens=[],closes=[],messages=[];let opened;
+  const peer=new RemotePeer({PeerConnection:FakePeerConnection,onOpen:c=>{opens.push(c);opened();},
+    onClose:m=>closes.push(m),onData:m=>messages.push(m)});
+  const old=peer.prepare(),oldChannel=new FakeChannel();peer.connectChannel(oldChannel);
+  await new Promise(resolve=>{opened=resolve;oldChannel.emitOpen();});assert.equal(peer.open,true);
+  const next=peer.prepare(),channel=new FakeChannel();peer.connectChannel(channel);
+  await new Promise(resolve=>{opened=resolve;channel.emitOpen();});assert.equal(peer.open,true);
+  old.dispatchEvent(new Event('connectionstatechange'));
+  oldChannel.dispatchEvent(new Event('close'));
+  oldChannel.emitMessage('{"type":"command","id":"stale"}');
+  channel.emitMessage('{"type":"command","id":"current"}');
+  assert.equal(peer.pc,next);assert.equal(peer.channel,channel);assert.equal(peer.open,true);
+  assert.deepEqual(messages,[{type:'command',id:'current'}]);
+  assert.equal(closes.length,1);assert.equal(opens.length,2);
+  peer.close();
+});
+test('Closing while the pairing digest is pending cannot reopen the revoked session',async t=>{
+  const opens=[],closes=[];let finishDigest;
+  t.mock.method(globalThis.crypto.subtle,'digest',()=>new Promise(resolve=>{finishDigest=resolve;}));
+  const peer=new RemotePeer({PeerConnection:FakePeerConnection,onOpen:c=>opens.push(c),onClose:m=>closes.push(m)});
+  peer.prepare();const channel=new FakeChannel();peer.connectChannel(channel);
+  channel.emitOpen();assert.equal(typeof finishDigest,'function');peer.close();
+  finishDigest(new Uint8Array(32).buffer);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(peer.open,false);assert.equal(peer.channel,null);
+  assert.deepEqual(opens,[]);assert.equal(closes.length,1);
+});
+test('Late datachannel event from a replaced answer peer rejects old channel',async()=>{
+  // The fake answer exchange deliberately leaves ICE incomplete until the test signals it.
+  class AnswerPeer extends FakePeerConnection{
+    constructor(){super();this.iceGatheringState='complete';}
+    async setRemoteDescription(description){this.remoteDescription=description;}
+    async createAnswer(){return {type:'answer',sdp:sdp(b)};}
+    async setLocalDescription(description){this.localDescription=description;}
+  }
+  const peer=new RemotePeer({PeerConnection:AnswerPeer});
+  await peer.answer(JSON.stringify({version:1,kind:'offer',sdp:sdp(a)}));
+  const old=peer.pc,next=peer.prepare();
+  const channel=new FakeChannel(),event=new Event('datachannel');event.channel=channel;
+  old.dispatchEvent(event);
+  assert.equal(channel.readyState,'closed');assert.equal(peer.pc,next);assert.equal(peer.channel,null);
+  peer.close();
 });

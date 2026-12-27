@@ -51,21 +51,25 @@ export class RemotePeer{
     const pc=new this.PeerConnection({iceServers:[],bundlePolicy:'max-bundle'});
     this.pc=pc;
     pc.addEventListener('connectionstatechange',()=>{
-      if(pc.connectionState==='failed'||pc.connectionState==='closed')this.close();
+      if(this.pc===pc&&(pc.connectionState==='failed'||pc.connectionState==='closed'))this.close();
     });
     return pc;
   }
   connectChannel(channel){
+    const pc=this.pc;
     this.channel=channel;
+    const current=()=>this.pc===pc&&this.channel===channel;
     channel.addEventListener('open',async()=>{
       try{
-        const code=await pairingCode(this.pc.localDescription.sdp,this.pc.remoteDescription.sdp);
+        if(!current()||channel.readyState!=='open')return;
+        const code=await pairingCode(pc.localDescription.sdp,pc.remoteDescription.sdp);
+        if(!current()||channel.readyState!=='open')return;
         this.open=true;this.onOpen(code);
-      }catch(error){this.onClose(error.message);this.close();}
+      }catch(error){if(current()){this.onClose(error.message);if(current())this.close();}}
     });
-    channel.addEventListener('close',()=>this.close());
+    channel.addEventListener('close',()=>{if(current())this.close();});
     channel.addEventListener('message',event=>{
-      if(!this.open||typeof event.data!=='string'||event.data.length>8192)return;
+      if(!current()||!this.open||typeof event.data!=='string'||event.data.length>8192)return;
       try{const data=JSON.parse(event.data);if(data&&typeof data==='object'&&!Array.isArray(data))this.onData(data);}
       catch{/* Invalid peer data never reaches the controls. */}
     });
@@ -81,7 +85,7 @@ export class RemotePeer{
     const description=decodePairing(offerText,'offer');
     const pc=this.prepare();
     pc.addEventListener('datachannel',event=>{
-      if(this.channel){event.channel.close();return;}
+      if(this.pc!==pc||this.channel){event.channel.close();return;}
       this.connectChannel(event.channel);
     });
     await pc.setRemoteDescription(description);
