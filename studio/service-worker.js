@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v68-relocate-cuebanks-coverart';
+const VERSION = 'vector-studio-shell-v69-backup-mp3tags-cuecolors';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",

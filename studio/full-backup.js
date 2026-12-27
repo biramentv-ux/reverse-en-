@@ -3,14 +3,18 @@ import {validateSession,SESSION_KEY} from './session-recovery.js';
 import {GLOBAL_FX_STORAGE_KEY,parseGlobalFxPreset} from './global-fx-matrix.js';
 import {SCRATCH_BANKS_KEY,validateScratchBanks} from './serato-scratch-banks.js';
 import {VECTOR_FLIPS_KEY,validateCueEditCollection} from './serato-cue-edits.js';
+import {BANKS_KEY,validateBanks} from './library-extras.js';
+import {HISTORY_KEY,PREPARE_KEY} from './performance-extras.js';
 
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const MAGIC=encoder.encode('VDJAR01\n');
 const CHUNK=1024*1024,MAX_AUDIO=256*1024*1024,MAX_TOTAL=8*1024*1024*1024,MAX_MANIFEST=16*1024*1024;
 export const BACKUP_KEYS=Object.freeze([
   CRATE_KEY,SESSION_KEY,SESSION_KEY+':backup','vector-midi-mapping','vector-sampler-state',
-  GLOBAL_FX_STORAGE_KEY,SCRATCH_BANKS_KEY,VECTOR_FLIPS_KEY
+  GLOBAL_FX_STORAGE_KEY,SCRATCH_BANKS_KEY,VECTOR_FLIPS_KEY,BANKS_KEY,HISTORY_KEY,PREPARE_KEY
 ]);
+// Library notes that a fresh browser can already hold; restore replaces them instead of refusing.
+const REPLACEABLE=new Set([BANKS_KEY,HISTORY_KEY,PREPARE_KEY]);
 const isBlob=value=>value&&typeof value.size==='number'&&
   typeof value.slice==='function'&&typeof value.arrayBuffer==='function';
 const hex=buffer=>Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -39,6 +43,8 @@ function validateSettings(value){
       bad('invalid session snapshot');
     if(key===GLOBAL_FX_STORAGE_KEY)
       try{parseGlobalFxPreset(raw);}catch{bad('invalid global FX routing preset');}
+    if(key===BANKS_KEY&&!validateBanks(parsed))bad('invalid Hot Cue Bank Lists');
+    if((key===HISTORY_KEY||key===PREPARE_KEY)&&!Array.isArray(parsed))bad('invalid history or preparation list');
     if(key===SCRATCH_BANKS_KEY)
       try{validateScratchBanks(parsed);}catch{bad('invalid Scratch Banks data');}
     if(key===VECTOR_FLIPS_KEY)
@@ -178,7 +184,7 @@ export async function restoreFullBackup(db,storage,file,{cryptoApi=globalThis.cr
   const decoded=await inspectArchive(file,cryptoApi);
   await requireEmptyLibrary(db);
   const before=readSettings(storage);
-  if(Object.values(before).some(value=>value!==null))
+  if(Object.entries(before).some(([key,value])=>value!==null&&!REPLACEABLE.has(key)))
     bad('restore requires empty browser settings; export or clear your existing session first');
   const written=[];
   try{
@@ -188,7 +194,7 @@ export async function restoreFullBackup(db,storage,file,{cryptoApi=globalThis.cr
     }
     await insertIntoEmptyLibrary(db,decoded.records,cryptoApi);
   }catch(error){
-    for(const key of written)try{storage.removeItem(key);}catch{}
+    for(const key of written)try{if(before[key]===null)storage.removeItem(key);else storage.setItem(key,before[key]);}catch{}
     throw error;
   }
   return {trackCount:decoded.records.length,

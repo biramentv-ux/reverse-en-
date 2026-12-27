@@ -21,7 +21,7 @@ export function validateCollectionMetadata(values){
   }
   return result;
 }
-export function mountRekordboxMetadataEditor({document:doc=document,getTracks,onSave,readCover,onError=()=>{}}){
+export function mountRekordboxMetadataEditor({document:doc=document,getTracks,onSave,readCover,onExport,onError=()=>{}}){
   if(typeof getTracks!=='function'||typeof onSave!=='function')
     throw Error('Collection editor requires a saved library');
   const library=doc.querySelector('.library');
@@ -42,7 +42,8 @@ export function mountRekordboxMetadataEditor({document:doc=document,getTracks,on
     '<label>COVER ART<input class="rbx-meta-cover" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
     '<img class="rbx-meta-preview" alt="Cover art" width="64" height="64" hidden>'+
     '<button class="rbx-meta-nocover" type="button">REMOVE COVER</button>'+
-    '<button class="rbx-meta-save" type="button">SAVE TAGS</button></div>'+
+    '<button class="rbx-meta-save" type="button">SAVE TAGS</button>'+
+    '<button class="rbx-meta-export" type="button">DOWNLOAD TAGGED MP3</button></div>'+
     '<output class="rbx-meta-status" role="status" aria-live="polite">Select a local track and edit its tags.</output>';
   library.before(element);
   const $=s=>element.querySelector(s),select=$('.rbx-meta-track'),status=$('.rbx-meta-status');
@@ -77,6 +78,12 @@ export function mountRekordboxMetadataEditor({document:doc=document,getTracks,on
     change();
   };
   select.onchange=change;
+  const download=$('.rbx-meta-export');
+  if(download)download.onclick=async()=>{
+    if(!editing||!onExport)return;
+    try{await onExport(editing);status.textContent='Tagged copy of the saved tags downloaded.';}
+    catch(error){status.textContent='No file was exported: '+error.message;}
+  };
   $('.rbx-meta-save').onclick=async()=>{
     if(busy||!editing)return;
     const track=editing;

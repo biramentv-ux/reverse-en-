@@ -99,16 +99,53 @@ export async function coverFromAudio(buffer){
   try{return await thumbnail(new Blob([cover.data],{type:cover.type}));}catch{return '';}
 }
 
+// Writes the library tags into a copy of an MP3 (ID3v2.3/2.4); other frames are kept.
+export function writeId3(source,track){
+  const bytes=source instanceof Uint8Array?source:new Uint8Array(source);
+  let audio=bytes,version=3;const kept=[];
+  if(latin1(bytes.subarray(0,3))==='ID3'){
+    version=bytes[3];
+    if(version<3||version>4||bytes[5])throw new Error('This ID3 tag layout is not supported; the file was not changed.');
+    const end=10+synchsafe(bytes,6);
+    if(end>bytes.length)throw new Error('Damaged ID3 tag.');
+    const replaced=new Set(['TIT2','TPE1','TALB','TCON','TPUB','TYER','TDRC','COMM','APIC']);
+    for(let at=10;at+10<=end&&bytes[at];){
+      const size=version===4?synchsafe(bytes,at+4):be(bytes,at+4);
+      if(!size||at+10+size>end)throw new Error('Damaged ID3 frame.');
+      if(!replaced.has(latin1(bytes.subarray(at,at+4))))kept.push(bytes.subarray(at,at+10+size));
+      at+=10+size;
+    }
+    audio=bytes.subarray(end);
+  }else if(!(bytes[0]===0xFF&&(bytes[1]&0xE0)===0xE0))throw new Error('Tags can be written into MP3 files only.');
+  const sizeBytes=(n,safe)=>safe?[n>>21&127,n>>14&127,n>>7&127,n&127]:[n>>>24&255,n>>16&255,n>>8&255,n&255];
+  const frame=(id,body)=>Uint8Array.from([...id].map(c=>c.charCodeAt(0)).concat(sizeBytes(body.length,version===4),[0,0],Array.from(body)));
+  const utf16=text=>{const out=[0xFF,0xFE];for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);out.push(c&255,c>>8);}return out;};
+  const frames=[...kept];
+  for(const [id,value] of [['TIT2',track.title],['TPE1',track.artist],['TALB',track.album],['TCON',track.genre],['TPUB',track.label],[version===4?'TDRC':'TYER',track.year]])
+    if(value)frames.push(frame(id,[1,...utf16(String(value))]));
+  if(track.comments)frames.push(frame('COMM',[1,101,110,103,...utf16(''),0,0,...utf16(String(track.comments))]));
+  if(ART_PATTERN.test(track.art||'')){
+    const [head,data]=track.art.split(',');
+    frames.push(frame('APIC',[0,...Array.from(head.slice(5,-7),c=>c.charCodeAt(0)),0,3,0,...Array.from(atob(data),c=>c.charCodeAt(0))]));
+  }
+  const size=frames.reduce((sum,f)=>sum+f.length,0),out=new Uint8Array(10+size+audio.length);
+  out.set([73,68,51,version,0,0,...sizeBytes(size,true)]);
+  let at=10;for(const f of frames){out.set(f,at);at+=f.length;}
+  out.set(audio,at);return out;
+}
+
 export const BANKS_KEY='vector-cue-banks-v1',BANK_SLOTS=8;
 const validSlot=slot=>slot===null||slot&&typeof slot.trackId==='string'&&Number.isFinite(slot.start)&&slot.start>=0&&
   (slot.end===null||Number.isFinite(slot.end)&&slot.end>slot.start);
+const validBank=b=>!!b&&typeof b.name==='string'&&Array.isArray(b.slots)&&b.slots.length===BANK_SLOTS&&b.slots.every(validSlot);
+export const validateBanks=value=>Array.isArray(value)&&value.length<=50&&value.every(validBank);
 // A bank list is a set of cue/loop points that may come from different tracks.
 export class HotCueBanks{
   constructor(storage){
     this.storage=storage;
     let value=[];
     try{value=JSON.parse(storage?.getItem(BANKS_KEY)||'[]');}catch{}
-    this.banks=(Array.isArray(value)?value:[]).filter(b=>b&&typeof b.name==='string'&&Array.isArray(b.slots)&&b.slots.length===BANK_SLOTS&&b.slots.every(validSlot));
+    this.banks=(Array.isArray(value)?value:[]).filter(validBank);
   }
   save(){try{this.storage?.setItem(BANKS_KEY,JSON.stringify(this.banks));return true;}catch{return false;}}
   create(name){
