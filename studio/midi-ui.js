@@ -12,7 +12,10 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
   const router=new MidiRouter(targets,{onMappings:()=>{save();renderMappings();renderLearn();hardware?.refresh();rbxPresets?.refresh();autoDetect?.onMappings();},onResult:result=>{
     const name=byId.get(result.target)?.label||'';
     if(result.kind==='learned'){$('#midi-feedback').textContent=`Mapped ${name}. The learning message did not change the control.`;renderLearn();}
-    if(result.kind==='learn-wait')$('#midi-feedback').textContent='Use a button for an action, or move a CC / pitch-bend control for a fader.';
+    if(result.kind==='learn-wait')$('#midi-feedback').textContent=result.reason==='cc14-pair'
+      ?'Waiting for both bytes of the mapped 14-bit fader. No action will run during capture.'
+      :result.reason==='cc14-incompatible'?'Use an absolute fader target for a mapped 14-bit control, or choose another physical control.'
+      :'Use a button for an action, or move a CC / pitch-bend control for a fader.';
     if(result.kind==='pickup')$('#midi-feedback').textContent=`Soft takeover: move ${name} through ${Math.round(result.software*100)}%.`;
     if(result.kind==='unavailable')$('#midi-feedback').textContent=`${name} is unavailable. Load or pause the deck as needed.`;
     if(result.kind==='applied'&&performance.now()-lastPaint>32){$('#midi-feedback').textContent=`${name}${result.value===undefined?'':` · ${Math.round(result.value*100)}%`}`;lastPaint=performance.now();}

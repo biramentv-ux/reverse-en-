@@ -65,6 +65,34 @@ export class MidiRouter{
     let key=sourceKey(incoming);
     if(this.learning){
       const target=this.targets.get(this.learning.targetId),options=this.learning.options;
+      // A factory-installed 14-bit fader owns both MSB and LSB addresses.
+      // Learn the complete physical control, never a single half (whose
+      // arrival order is device-dependent). Do not downgrade its resolution
+      // or accidentally turn the second half into an unrelated button.
+      const pairOwner=message.type==='cc'&&this.mappings.find(m=>m.resolution===14&&
+        m.deviceId===device.id&&m.channel===message.channel&&
+        (m.number===message.number||m.number+32===message.number));
+      if(pairOwner){
+        if(target.kind!=='continuous'||(options.mode&&options.mode!=='absolute')){
+          this.learning.pair=null;
+          return this.finish({kind:'learn-wait',target:target.id,reason:'cc14-incompatible'});
+        }
+        const ownerKey=sourceKey(pairOwner);
+        let pair=this.learning.pair;
+        if(!pair||pair.key!==ownerKey)pair=this.learning.pair={key:ownerKey};
+        if(message.number===pairOwner.number)pair.msb=message.raw;else pair.lsb=message.raw;
+        if(pair.msb===undefined||pair.lsb===undefined)
+          return this.finish({kind:'learn-wait',target:target.id,reason:'cc14-pair'});
+        const captured=(pair.msb*128+pair.lsb)/16383;
+        const mapping=this.sanitize({...incoming,...options,number:pairOwner.number,
+          target:target.id,mode:'absolute',resolution:14});
+        this.setMappings([...this.mappings.filter(m=>sourceKey(m)!==ownerKey),mapping]);
+        // Both capture bytes are consumed. Subsequent control changes still
+        // need two fresh bytes, and soft takeover has the true capture value.
+        this.states.set(ownerKey,{lastPhysical:mapping.invert?1-captured:captured,pickedUp:false});
+        return this.finish({kind:'learned',mapping,target:target.id});
+      }
+      this.learning.pair=null;
       if(target.kind==='button'?(message.type==='pitchbend'||!message.pressed):message.type==='note')return this.finish({kind:'learn-wait',target:target.id});
       if(target.kind==='continuous'&&options.mode&&options.mode!=='absolute'&&message.type!=='cc')return this.finish({kind:'learn-wait',target:target.id});
       const mapping=this.sanitize({...incoming,...options,target:target.id,mode:target.kind==='button'?'button':options.mode||'absolute'});
