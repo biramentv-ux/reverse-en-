@@ -283,3 +283,40 @@ test('Graph-ready hook restores saved master maximizer without loading a track',
   assert.ok(engine.master.gain.value>1,'Master gain must already reflect saved boost');
   assert.equal(engine.decks.every(d=>!d.buffer),true);
 });
+
+test('Rejected deck capture preserves the previous Remix cell, live voice and persistent metadata',async t=>{
+  const {$,document}=await domFixture(t,'<section class="sampler"></section>');
+  const engine=makeEngine(),track={id:'capture',title:'Capture',seed:1,bpm:120};
+  const audio=engine.ctx.createBuffer(1,48000*3,48000),deck=engine.decks[0],errors=[];
+  deck.load(audio);deck.seek(.5);
+  const ui=mountRemixGrid({document,engine,getTracks:()=>[track],getDeckTrack:i=>i===0?track:null,
+    ensureAudio:async()=>{},decodeTrack:async()=>audio,onError:e=>errors.push(e)});
+  await $('#remix-capture').onclick();
+  const previous=ui.getState(),raw=localStorage.getItem('vector-remix-set-v1'),cell=engine.remix.cell(0,0);
+  $('.remix-cell').click();await tick();await tick();const voice=engine.remix.slots[0].active;
+  assert.ok(voice);deck.seek(2.99);await $('#remix-capture').onclick();
+  assert.equal(errors.length,1);assert.match($('#remix-status').textContent,/sample|duration/i);
+  assert.deepEqual(ui.getState(),previous);assert.equal(localStorage.getItem('vector-remix-set-v1'),raw);
+  assert.equal(engine.remix.cell(0,0),cell);assert.equal(engine.remix.slots[0].active,voice);
+  ui.destroy();
+});
+test('Deck capture replaces an in-flight same-cell decode without launching stale audio',async t=>{
+  const {$,document}=await domFixture(t,'<section class="sampler"></section>');
+  const engine=makeEngine(),old={id:'old',title:'Old',seed:1},fresh={id:'new',title:'New',seed:2,bpm:120};
+  const deck=engine.decks[0],audio=engine.ctx.createBuffer(1,48000*4,48000),errors=[];
+  deck.load(audio);deck.seek(.123456);let finish;
+  const ui=mountRemixGrid({document,engine,getTracks:()=>[old,fresh],getDeckTrack:i=>i===0?fresh:null,
+    ensureAudio:async()=>{},decodeTrack:()=>new Promise(resolve=>finish=resolve),onError:e=>errors.push(e)});
+  const initial=defaultRemixSet();initial.slots[0].cells[0]={trackId:old.id,name:old.title,start:0,duration:1,
+    mode:'loop',reverse:false,sync:false};
+  $('#remix-json').value=JSON.stringify(initial);$('#remix-import').click();
+  $('.remix-cell').click();await tick();await tick();assert.equal(typeof finish,'function');
+  await $('#remix-capture').onclick();
+  assert.equal(ui.getState().slots[0].cells[0].trackId,fresh.id);
+  finish(engine.ctx.createBuffer(1,48000*3,48000));await tick();await tick();await tick();
+  assert.equal(ui.getState().slots[0].cells[0].trackId,fresh.id);
+  assert.equal(engine.remix.cell(0,0).trackId,fresh.id);assert.equal(engine.remix.slots[0].active,null);
+  assert.equal(ui.getState().slots[0].cells[0].start,engine.remix.cell(0,0).start,'persist actual frame-aligned region');
+  assert.equal(JSON.parse(localStorage.getItem('vector-remix-set-v1')).slots[0].cells[0].trackId,fresh.id);
+  assert.deepEqual(errors,[]);ui.destroy();
+});
