@@ -132,3 +132,69 @@ test('DDJ-FLX4 panel can apply manufacturer MIDI baseline only after explicit co
   assert.equal(errors.length,0);
   await ui.disconnect();
 });
+
+// A factory-mapped high-resolution fader occupies both physical CC numbers.
+// Learning it must consume a complete pair rather than overwrite only one byte.
+for (const order of ['msb-first','lsb-first']) test(`MIDI Learn remaps a 14-bit fader safely (${order})`,()=>{
+  const unit={id:'unit'},other={id:'other'}; let oldGain=.5,newGain=.25,oldPresses=0;
+  const router=new MidiRouter([
+    {id:'gain',kind:'continuous',get:()=>oldGain,set:v=>oldGain=v},
+    {id:'newGain',kind:'continuous',get:()=>newGain,set:v=>newGain=v},
+    {id:'play',kind:'button',run:()=>oldPresses++}
+  ]);
+  const prior=row(unit.id,19),unrelated=row(other.id,19);
+  router.setMappings([prior,unrelated]);router.learn('newGain',{pickup:false,mode:'absolute'});
+  const pair=order==='msb-first'?[[0xb0,19,64],[0xb0,51,1]]:[[0xb0,51,1],[0xb0,19,64]];
+  assert.equal(router.handle(unit,pair[0]).kind,'learn-wait');
+  assert.equal(router.learning.targetId,'newGain');
+  assert.equal(router.mappings.find(m=>m.deviceId===unit.id).target,'gain');
+  const learned=router.handle(unit,pair[1]);
+  assert.equal(learned.kind,'learned');assert.equal(learned.mapping.number,19);assert.equal(learned.mapping.resolution,14);
+  assert.equal(router.learning,null);assert.equal(oldGain,.5);assert.equal(newGain,.25);assert.equal(oldPresses,0);
+  assert.deepEqual(router.mappings.find(m=>m.deviceId===other.id),unrelated);
+  assert.equal(router.handle(unit,[0xb0,51,127]).kind,'cc14-wait');assert.equal(newGain,.25);
+  assert.equal(router.handle(unit,[0xb0,19,127]).kind,'applied');assert.equal(newGain,1);assert.equal(oldGain,.5);
+});
+test('Learning a mapped high-resolution fader as a button or relative encoder leaves its pair intact',()=>{
+  const a=rig(),unit={id:'unit'},prior=row(unit.id,19);
+  a.router.setMappings([prior]);const before=a.router.exportText();
+  for(const [target,options] of [['play',{}],['gain',{mode:'relative-twos'}]]){
+    a.router.learn(target,options);
+    for(const data of [[0xb0,51,127],[0xb0,19,127]])assert.equal(a.router.handle(unit,data).kind,'learn-wait');
+    assert.equal(a.router.exportText(),before);assert.equal(a.gain,.5);assert.equal(a.presses,0);
+    assert.equal(a.router.learning.targetId,target);a.router.cancelLearn();
+  }
+  a.router.learn('play');assert.equal(a.router.handle(unit,[0x90,60,127]).kind,'learned');assert.equal(a.presses,0);
+  assert.equal(a.router.mappings.find(m=>m.number===19).resolution,14);
+});
+test('Learned 14-bit soft takeover uses the exact capture position and discards canceled halves',()=>{
+  const a=rig(),unit={id:'unit'};a.router.setMappings([row(unit.id,19)]);
+  a.router.learn('gain',{pickup:true});assert.equal(a.router.handle(unit,[0xb0,19,10]).kind,'learn-wait');
+  a.router.cancelLearn();a.router.learn('gain',{pickup:true});
+  assert.equal(a.router.handle(unit,[0xb0,51,127]).kind,'learn-wait','canceled MSB must not complete new capture');
+  assert.equal(a.router.handle(unit,[0xb0,19,10]).kind,'learned');assert.equal(a.gain,.5);
+  assert.equal(a.router.handle(unit,[0xb0,19,100]).kind,'cc14-wait');
+  assert.equal(a.router.handle(unit,[0xb0,51,0]).kind,'applied','first movement crossed software gain');
+  assert.equal(a.gain,12800/16383);
+});
+test('MIDI panel remaps a factory 14-bit control without capture motion or orphaned mappings',async t=>{
+  const {$,document}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const unit=flx('flx-learn'),errors=[],access={inputs:new Map([[unit.id,unit]]),outputs:new Map(),onstatechange:null};
+  navigator.requestMIDIAccess=async()=>access;navigator.permissions={query:async()=>({state:'granted'})};
+  document.defaultView.confirm=()=>true;
+  const ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e)});
+  await $('#midi-connect').onclick();$('#midi-auto-factory').click();
+  const old=$('#volume-a'),master=$('#master'),initialOld=old.value,initialMaster=master.value;
+  $('#midi-target').value='mix.master';$('#midi-target').onchange();$('#midi-pickup').checked=false;
+  await $('#midi-learn').onclick();
+  unit.onmidimessage({data:new Uint8Array([0xb0,51,0])});assert.match($('#midi-feedback').textContent,/both bytes/);
+  assert.equal(master.value,initialMaster);assert.equal(old.value,initialOld);
+  unit.onmidimessage({data:new Uint8Array([0xb0,19,0])});assert.match($('#midi-feedback').textContent,/Mapped Master/);
+  assert.equal(master.value,initialMaster);assert.equal(old.value,initialOld);
+  const rows=JSON.parse(localStorage.getItem('vector-midi-mapping')).mappings;
+  assert.equal(rows.length,45);const mapped=rows.find(m=>m.channel===0&&m.number===19&&m.type==='cc');
+  assert.equal(mapped.target,'mix.master');assert.equal(mapped.resolution,14);
+  unit.onmidimessage({data:new Uint8Array([0xb0,19,127])});assert.equal(master.value,initialMaster);
+  unit.onmidimessage({data:new Uint8Array([0xb0,51,127])});assert.equal(master.value,'1');assert.equal(old.value,initialOld);
+  assert.deepEqual(errors,[]);await ui.disconnect();
+});
