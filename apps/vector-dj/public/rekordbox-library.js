@@ -29,7 +29,7 @@ export function mountRekordboxMetadataEditor({document:doc=document,getTracks,on
   const element=doc.createElement('details');element.id='rbx-metadata-editor';
   element.className='rbx-metadata-editor';
   element.innerHTML='<summary>COLLECTION TAG EDITOR · TITLE / ARTIST / COVER ART</summary>'+
-    '<p>Local library metadata, stored in this browser. Audio files and rekordbox XML exchange remain separate.</p>'+
+    '<p>Local library metadata, stored in this browser. MP3 export writes edited fields to a copy and preserves unedited embedded tags. The source audio file remains unchanged.</p>'+
     '<div class="rbx-meta-fields"><label>TRACK<select class="rbx-meta-track" aria-label="Metadata track selector"></select></label>'+
     '<label>TITLE<input class="rbx-meta-title" maxlength="160"></label>'+
     '<label>ARTIST<input class="rbx-meta-artist" maxlength="160"></label>'+
@@ -47,23 +47,23 @@ export function mountRekordboxMetadataEditor({document:doc=document,getTracks,on
     '<output class="rbx-meta-status" role="status" aria-live="polite">Select a local track and edit its tags.</output>';
   library.before(element);
   const $=s=>element.querySelector(s),select=$('.rbx-meta-track'),status=$('.rbx-meta-status');
-  let busy=false,editing=null,art='';
+  let busy=false,editing=null,art='',artTouched=false;
   const preview=$('.rbx-meta-preview'),cover=$('.rbx-meta-cover');
   const showArt=()=>{if(!preview)return;preview.hidden=!art;if(art)preview.src=art;else preview.removeAttribute?.('src');};
   if(cover)cover.onchange=async()=>{
     const file=cover.files?.[0];if(!file||!editing||!readCover)return;
     const track=editing;
-    try{const next=await readCover(file);if(editing===track){art=next;showArt();status.textContent='Press SAVE TAGS to keep this cover.';}}
+    try{const next=await readCover(file);if(editing===track){art=next;artTouched=true;showArt();status.textContent='Press SAVE TAGS to keep this cover.';}}
     catch(error){status.textContent='Cover was not read: '+error.message;onError(error);}
   };
   const remove=$('.rbx-meta-nocover');
-  if(remove)remove.onclick=()=>{art='';if(cover)cover.value='';showArt();status.textContent='Press SAVE TAGS to remove the cover.';};
+  if(remove)remove.onclick=()=>{art='';artTouched=true;if(cover)cover.value='';showArt();status.textContent='Press SAVE TAGS to remove the cover.';};
   const change=()=>{
     const track=getTracks().find(x=>x.id===select.value);
     editing=track||null;
     for(const field of COLLECTION_FIELDS)
       $('.rbx-meta-'+field).value=track?.[field]??'';
-    art=track?.art||'';if(cover)cover.value='';showArt();
+    art=track?.art||'';artTouched=false;if(cover)cover.value='';showArt();
     $('.rbx-meta-save').disabled=!track||busy;
   };
   const refresh=()=>{
@@ -91,7 +91,7 @@ export function mountRekordboxMetadataEditor({document:doc=document,getTracks,on
     try{
       metadata=validateCollectionMetadata(Object.fromEntries(COLLECTION_FIELDS.map(field=>[field,$('.rbx-meta-'+field).value])));
       busy=true;$('.rbx-meta-save').disabled=true;
-      await onSave(track,{...metadata,art});
+      await onSave(track,{...metadata,art},artTouched?['art']:[]);
       status.textContent='Saved tags for '+track.title+'.';
     }catch(error){status.textContent='Tags were not saved: '+error.message;onError(error);}
     finally{busy=false;change();}
