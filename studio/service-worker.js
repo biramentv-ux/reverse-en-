@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v65-distinct-fx-peer-lifecycle';
+const VERSION = 'vector-studio-shell-v65-distinct-fx-peer-lifecycle-clock-input-expiry';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
