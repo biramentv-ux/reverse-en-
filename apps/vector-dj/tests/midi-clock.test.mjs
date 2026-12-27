@@ -125,3 +125,57 @@ test('Tempo change clear failure stops timer and sends Stop without queuing new 
   assert.deepEqual(t.sent.slice(count).map(s=>s.message),[MIDI_CLOCK.stop]);
   t.at(1500);assert.equal(t.sent.length,count+1);
 });
+test('Input tempo expires on silence without waiting for another clock message, then re-locks from fresh intervals',()=>{
+  const m=new MidiClockMonitor();
+  m.observe([MIDI_CLOCK.start],1000);
+  for(let i=0;i<25;i++)m.observe([MIDI_CLOCK.pulse],1000+i*20);
+  assert.equal(m.snapshot().locked,true);
+  assert.equal(m.snapshot().receiving,true);
+  const last=1480;
+  assert.equal(m.expire(last+499),false);
+  assert.equal(m.snapshot().locked,true);
+  assert.equal(m.expire(last+500),true);
+  assert.deepEqual(m.snapshot(),{running:false,locked:false,bpm:null,samples:0,receiving:false});
+  assert.equal(m.expire(last+900),false);
+  for(let i=0;i<24;i++)m.observe([MIDI_CLOCK.pulse],3000+i*25);
+  assert.equal(m.snapshot().locked,false);
+  m.observe([MIDI_CLOCK.pulse],3600);
+  assert.equal(m.snapshot().locked,true);
+  assert.equal(m.snapshot().running,false);
+  assert.equal(m.snapshot().bpm,100);
+});
+
+test('Start Continue and Stop clear the previous measured BPM, including transport without fresh pulses',()=>{
+  for(const kind of [MIDI_CLOCK.start,MIDI_CLOCK.continue,MIDI_CLOCK.stop]){
+    const m=new MidiClockMonitor();
+    for(let i=0;i<25;i++)m.observe([MIDI_CLOCK.pulse],1000+i*20);
+    assert.ok(m.snapshot().bpm);
+    assert.equal(m.observe([kind],1500),true);
+    assert.deepEqual(m.snapshot(),{running:kind!==MIDI_CLOCK.stop,locked:false,bpm:null,samples:0,receiving:false});
+  }
+});
+
+test('A stream of rejected pulse intervals cannot hold a stale tempo lock indefinitely',()=>{
+  const m=new MidiClockMonitor();
+  for(let i=0;i<25;i++)m.observe([MIDI_CLOCK.pulse],1000+i*20);
+  assert.equal(m.snapshot().locked,true);
+  m.observe([MIDI_CLOCK.pulse],1570); // isolated late pulse: keep the robust median
+  assert.equal(m.snapshot().locked,true);
+  for(let t=1660;t<=2020;t+=90)m.observe([MIDI_CLOCK.pulse],t);
+  assert.equal(m.snapshot().locked,false);
+  assert.equal(m.snapshot().bpm,null);
+  assert.equal(m.snapshot().samples,0);
+  assert.equal(m.snapshot().receiving,true,'pulses exist but do not constitute a reliable tempo');
+});
+
+test('Returning to a usable pulse after more than 500 ms without a valid interval reacquires from scratch',()=>{
+  const m=new MidiClockMonitor();
+  for(let i=0;i<25;i++)m.observe([MIDI_CLOCK.pulse],1000+i*20);
+  assert.equal(m.snapshot().locked,true);
+  for(let t=1570;t<=1930;t+=90)m.observe([MIDI_CLOCK.pulse],t);
+  assert.equal(m.snapshot().locked,true);
+  m.observe([MIDI_CLOCK.pulse],2000); // 70 ms interval, but last valid interval was 520 ms ago.
+  assert.equal(m.snapshot().locked,false);
+  assert.equal(m.snapshot().bpm,null);
+  assert.equal(m.snapshot().samples,1);
+});

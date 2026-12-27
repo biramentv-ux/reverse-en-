@@ -1,5 +1,5 @@
 import {MidiRouter,parseMidi} from './midi-router.js';
-import {MidiConnection,MidiClockOutput,MidiClockMonitor} from './midi-connection.js';
+import {MIDI_CLOCK,MIDI_CLOCK_INPUT_TIMEOUT_MS,MidiConnection,MidiClockOutput,MidiClockMonitor} from './midi-connection.js';
 import {midiTargets} from './midi-targets.js';
 import {mountTraktorMappingPacks} from './traktor-mapping-ui.js';
 import {mountRekordboxMappingPacks} from './rekordbox-mapping-ui.js';
@@ -19,15 +19,31 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
     presets?.onRouterResult(result);
     rbxPresets?.onRouterResult(result);
   }});
-  const clockMonitor=new MidiClockMonitor();let lastClockPaint=0,followTimer=null,pendingClock=null;
+  const clockMonitor=new MidiClockMonitor();let lastClockPaint=0,followTimer=null,pendingClock=null,inputClockTimer=null;
+  const clearInputClockTimer=()=>{if(inputClockTimer!==null){window.clearTimeout(inputClockTimer);inputClockTimer=null;}};
+  const resetInputClock=()=>{clearInputClockTimer();clockMonitor.reset();};
+  function armInputClockTimer(){
+    if(inputClockTimer!==null||clockMonitor.lastPulse===null)return;
+    const remaining=Math.max(1,MIDI_CLOCK_INPUT_TIMEOUT_MS-(performance.now()-clockMonitor.lastPulse));
+    inputClockTimer=window.setTimeout(()=>{
+      inputClockTimer=null;
+      if(clockMonitor.expire(performance.now()))renderClock();
+      else armInputClockTimer();
+    },remaining);
+  }
   const cancelClockStart=()=>{if(pendingClock)pendingClock.cancelled=true;};
   const stopFollowing=()=>{if(followTimer!==null){window.clearInterval(followTimer);followTimer=null;}};
   const clock=new MidiClockOutput({onState:()=>{if(!clock.running)stopFollowing();renderClock();},onError});
   const connection=new MidiConnection({onMessage:(device,data)=>{
-    const clockNow=performance.now();
-    if(clockMonitor.observe(data,clockNow)&&clockNow-lastClockPaint>250){lastClockPaint=clockNow;renderClock();}
+    const clockNow=performance.now(),wasLocked=clockMonitor.locked,wasReceiving=clockMonitor.lastPulse!==null;
+    if(clockMonitor.observe(data,clockNow)){
+      if(clockMonitor.lastPulse===null)clearInputClockTimer();else armInputClockTimer();
+      if(data[0]!==MIDI_CLOCK.pulse||wasLocked!==clockMonitor.locked||!wasReceiving||clockNow-lastClockPaint>250){
+        lastClockPaint=clockNow;renderClock();
+      }
+    }
     try{const parsed=parseMidi(data);if(parsed&&performance.now()-lastPaint>32)$('#midi-last').textContent=`CH ${parsed.channel+1} · ${parsed.type==='pitchbend'?'Pitch bend':`${parsed.type.toUpperCase()} ${parsed.number}`} · ${parsed.raw}`;router.handle(device,data);}catch(error){onError(error);}
-  },onChange:()=>{renderConnection();hardware?.refresh();rbxPresets?.refresh();autoDetect?.onChange();},onReset:id=>{autoDetect?.onReset();presets?.cancel();rbxPresets?.cancel();hardware?.stop().catch(onError);router.resetInput(id);clockMonitor.reset();renderClock();renderLearn();},onError});
+  },onChange:()=>{renderConnection();hardware?.refresh();rbxPresets?.refresh();autoDetect?.onChange();},onReset:id=>{autoDetect?.onReset();presets?.cancel();rbxPresets?.cancel();hardware?.stop().catch(onError);router.resetInput(id);resetInputClock();renderClock();renderLearn();},onError});
   presets=mountTraktorMappingPacks({document,router,connection,onError,onStart:()=>rbxPresets?.cancel()});
   rbxPresets=mountRekordboxMappingPacks({document,router,connection,onError,onStart:()=>presets?.cancel()});
   hardware=mountControllerHardware({document,router,connection,clock,onError});
@@ -78,10 +94,11 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
     status.textContent=clock.running?'TRANSMITTING '+clock.bpm.toFixed(2)+' BPM · '+clock.pulses+
       ' scheduled pulses · '+($('#midi-clock-follow').checked?'following SYNC MASTER BPM (tempo only)':'manual tempo'):
       pendingClock?'Clock output OFF · opening output…':live?'Clock output OFF · select a port and press START':'Clock output OFF · connect MIDI first';
+    if(clockMonitor.expire(performance.now()))clearInputClockTimer();
     const incoming=clockMonitor.snapshot();
     $('#midi-clock-in').textContent=incoming.locked?
       'Clock IN: '+incoming.bpm.toFixed(2)+' BPM detected · '+(incoming.running?'RUNNING':'clock received'):
-      incoming.running?'Clock IN: receiving pulses, measuring tempo…':'Clock IN: idle · listening only';
+      incoming.receiving?'Clock IN: receiving pulses, measuring tempo…':'Clock IN: idle · listening only';
   }
   function renderConnection(){
     const state=connection.snapshot(),select=$('#midi-input');select.replaceChildren();const empty=document.createElement('option');empty.value='';empty.disabled=true;empty.textContent=state.inputs.length?'Choose an input':'No MIDI inputs';select.append(empty);
@@ -158,7 +175,7 @@ export function mountMidi({beforeConnect,notify,onError,getMasterTempo=()=>null}
   $('#midi-export').onclick=()=>{if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([router.exportText()],{type:'application/json'}));const link=document.createElement('a');link.href=exportUrl;link.download='vector-midi-mapping.json';link.click();};
   $('#midi-import').onclick=safe(()=>{const selected=connection.inputs().find(input=>input.id===connection.port?.id);if($('#midi-retarget').checked&&!selected)throw new Error('Select a connected MIDI input before retargeting.');router.importText($('#midi-json').value,$('#midi-retarget').checked?selected:null);$('#midi-feedback').textContent='Mapping imported and saved in this browser.';});
   try{const stored=localStorage.getItem('vector-midi-mapping');if(stored)router.importText(stored);}catch{notify('Saved MIDI mapping could not be loaded. Connect and learn controls again.');}
-  renderMappings();renderConnection();window.addEventListener('pagehide',()=>{cancelClockStart();autoDetect.dispose();hardware.close().catch(onError);presets.close();rbxPresets.close();clock.detach();connection.disconnect().catch(onError);if(exportUrl)URL.revokeObjectURL(exportUrl);});
-  return {disconnect:async()=>{cancelClockStart();presets.cancel();rbxPresets.cancel();await hardware.close();const port=clock.port;clock.detach();await port?.close?.();await connection.disconnect();},clock,clockMonitor};
+  renderMappings();renderConnection();window.addEventListener('pagehide',()=>{resetInputClock();cancelClockStart();autoDetect.dispose();hardware.close().catch(onError);presets.close();rbxPresets.close();clock.detach();connection.disconnect().catch(onError);if(exportUrl)URL.revokeObjectURL(exportUrl);});
+  return {disconnect:async()=>{resetInputClock();cancelClockStart();presets.cancel();rbxPresets.cancel();await hardware.close();const port=clock.port;clock.detach();await port?.close?.();await connection.disconnect();},clock,clockMonitor};
 }
 
