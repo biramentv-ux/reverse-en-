@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v63-keysync-match';
+const VERSION = 'vector-studio-shell-v64-groove-mixlink';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -75,6 +75,7 @@ const CACHEABLE_FILES = new Set([
   "ai-stems-worker.js",
   "loop-rec.js",
   "cruise.js",
+  "groove-circuit.js",
   "loop-rec-worklet.js",
   "pattern-player.js",
   "pattern-player-ui.js",
