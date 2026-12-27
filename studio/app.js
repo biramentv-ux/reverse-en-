@@ -19,7 +19,7 @@ import {mountMidi} from './midi-ui.js';
 import {DECK_IDS} from './mixer-routing.js';
 import {renderMixerLayout} from './mixer-layout.js';
 import {mountCrates} from './crates-ui.js';
-import {parseMusicalKey,isKeyMatch} from './harmonic-key.js';
+import {parseMusicalKey,isKeyMatch,transposeKey,keySyncShift,toggleMatch} from './harmonic-key.js';
 import {estimateMusicalKey} from './key-analysis.js';
 import {mountAudioOutputs} from './audio-outputs.js';
 import {mountDvsLab} from './dvs-lab-ui.js';
@@ -53,7 +53,7 @@ engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.deck
 const decks = DECK_IDS.map(id=>({id,track:null,loading:false,taps:[],loops:0}));
 renderMixerLayout(document,DECK_IDS);
 mountGlobalFxUnits({document,engine,notify,onError:fail});
-$('#sync-master').addEventListener('change',()=>{if(engine.stopTempoFollow())notify('Tempo follow stopped after changing the sync leader.');if(harmonicFilter)renderLibrary();});
+$('#sync-master').addEventListener('change',()=>{if(engine.stopTempoFollow())notify('Tempo follow stopped after changing the sync leader.');renderLibrary();});
 $('#sync-all').onclick=action(async()=>{
   const leaderIndex=decks.findIndex(d=>d.id===$('#sync-master').value);
   const leader=decks[leaderIndex];
@@ -141,7 +141,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -300,7 +300,7 @@ function renderDecks() {
       pad.onkeydown=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();if(e.repeat)return;try{if(!e.shiftKey&&momentaryPads()&&beginHotCueGate(i,'keyboard'))return;pad.onclick({shiftKey:!!e.shiftKey});}catch(error){fail(error);}};
       pad.onkeyup=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();releaseHotCueGate('keyboard');};pad.onblur=()=>releaseHotCueGate('keyboard');
       pad.addEventListener('hotcue-start',e=>{try{if(momentaryPads()&&beginHotCueGate(i,`midi:${e.detail}`))return;pad.click();}catch(error){fail(error);}});pad.addEventListener('hotcue-end',e=>releaseHotCueGate(`midi:${e.detail}`));
-      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i,deck.loop);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
+      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;if(d.track.cueColors)d.track.cueColors[i]=null;}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i,deck.loop);history.add(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
     });
     $('.hot-cue-mode',root).onchange=()=>releaseHotCueGate();
     $$('.beat-jump',root).forEach(button=>button.onclick=()=>{try{const deck=engine.decks[index],beats=Number(button.dataset.jumpBeats);if(deck.loop){const target=beatJumpLoop(d.track,deck.loop,deck.position(),beats,deck.buffer.duration);if(!deck.setLoopRegion(target.region,{position:target.position}))throw new Error('Could not move the loop.');d.loops=0;}else deck.seek(beatJumpPosition(d.track,deck.position(),beats,deck.buffer.duration));}catch(error){fail(error);}});
@@ -343,7 +343,7 @@ function setTempo(index, percent) {
   $('.tempo', d.root).value = String(shown);
   $('.tempo-reset', d.root).textContent = `${shown >= 0 ? '+' : ''}${shown.toFixed(2)}%`;
 }
-function updatePads(d) { $$('.pad', d.root).forEach((pad, i) => { const point = d.track.cues[i],loop=d.track.hotLoops?.[i]; pad.classList.toggle('saved', point != null); $('small', pad).textContent = point == null ? '＋' : `${loop?'↻ ':''}${time(point)}`; pad.title = point == null ? 'Click to set cue; Shift-click to clear' : loop?`Loop ${loop.start.toFixed(3)}–${loop.end.toFixed(3)} seconds · Shift-click to clear`:`${point.toFixed(3)} seconds · Shift-click to clear`; pad.setAttribute('aria-label', `Deck ${d.id.toUpperCase()} cue ${i+1}: ${point == null ? 'empty' : loop?`loop ${time(loop.start)} to ${time(loop.end)}`:time(point)}`); }); }
+function updatePads(d) { $$('.pad', d.root).forEach((pad, i) => { const point = d.track.cues[i],loop=d.track.hotLoops?.[i]; pad.classList.toggle('saved', point != null); const tint=point==null?'':CUE_COLORS[d.track.cueColors?.[i]]||'';pad.style.boxShadow=tint?`inset 0 -4px 0 ${tint}`:'';pad.style.borderColor=tint; $('small', pad).textContent = point == null ? '＋' : `${loop?'↻ ':''}${time(point)}`; pad.title = point == null ? 'Click to set cue; Shift-click to clear' : loop?`Loop ${loop.start.toFixed(3)}–${loop.end.toFixed(3)} seconds · Shift-click to clear`:`${point.toFixed(3)} seconds · Shift-click to clear`; pad.setAttribute('aria-label', `Deck ${d.id.toUpperCase()} cue ${i+1}: ${point == null ? 'empty' : loop?`loop ${time(loop.start)} to ${time(loop.end)}`:time(point)}`); }); }
 function refreshMemory(d) {
   renderMemory($(".memory-points",d.root),d.track,engine.decks[decks.indexOf(d)],()=>{d.loops=0;notify("Memory point recalled. Press Play to start.");},async()=>{await persist(d.track);decks.filter(other=>other.track===d.track).forEach(refreshMemory);},fail);
 }
@@ -377,7 +377,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     if(track.loadCue>0&&track.loadCue<buffer.duration)engine.decks[index].seek(track.loadCue);
     showTrackLabels(d,track,buffer);
     setTempo(index, 0); refreshTrackBpm(track); refreshGrid(track); updatePads(d); refreshMemory(d);
-    if(harmonicFilter)renderLibrary();
+    renderLibrary();
     notify(`Loaded “${track.title}” into deck ${d.id.toUpperCase()}`);
     if (!restoringSession) sessionDirty=true;
     if(!scratchBank)scratchBanksUI?.onExternalDeckLoad(index);
@@ -400,6 +400,7 @@ async function toggle(index) {
   if(d.cueHold&&d.cueHold.track===d.track&&deck.playing&&deck.source===d.cueHold.source){d.cueHold=null;history.add(d.track.id);if(view==='history')renderLibrary();return;}
   if (deck.playing) deck.pause(); else { deck.play(); history.add(d.track.id); if (view === 'history') renderLibrary(); }
 }
+const CUE_COLORS={red:'#ff4d4d',orange:'#ff9f1c',yellow:'#ffd60a',green:'#3ddc84',aqua:'#2ec4e6',blue:'#4d7cff',purple:'#b07cff',pink:'#ff6fb5'};
 const TRACK_COLORS={pink:'🩷',red:'🔴',orange:'🟠',yellow:'🟡',green:'🟢',aqua:'🩵',blue:'🔵',purple:'🟣'};
 const PHRASE_COLORS={intro:'#4b7bd1',verse:'#6a6f78',build:'#d9a520',drop:'#e0524a',break:'#3fa96b',outro:'#7a5fc0'};
 function mountTrackLabels(){
@@ -407,7 +408,7 @@ function mountTrackLabels(){
     const panel=document.createElement('div');panel.className='track-labels';const letter=d.id.toUpperCase();
     panel.innerHTML=`<label>COLOR <select class="track-color-pick" aria-label="Deck ${letter} track color"><option value="">none</option>${Object.keys(TRACK_COLORS).map(name=>`<option value="${name}">${TRACK_COLORS[name]} ${name}</option>`).join('')}</select></label>
       <label>MY TAGS <input class="track-tags" maxlength="200" placeholder="warmup, vocal" aria-label="Deck ${letter} tags, separated by commas"></label>
-      <button type="button" class="active-loop-set" title="Engage this loop automatically when playback reaches it">SAVE ACTIVE LOOP</button><button type="button" class="active-loop-clear">CLEAR ACTIVE LOOP</button><output class="phrase-readout" title="Estimated from loudness"></output>`;
+      <button type="button" class="active-loop-set" title="Engage this loop automatically when playback reaches it">SAVE ACTIVE LOOP</button><button type="button" class="active-loop-clear">CLEAR ACTIVE LOOP</button><output class="phrase-readout" title="Estimated from loudness"></output><button type="button" class="track-match" title="Link or unlink this track with the sync leader's track">MATCH WITH LEADER</button><output class="match-readout"></output>`;
     d.root.append(panel);
     const save=action(async()=>{
       const track=d.track;if(!track){notify('Load a track first.');return;}
@@ -416,6 +417,14 @@ function mountTrackLabels(){
       await persist(track);renderLibrary();
     });
     panel.querySelector('.track-color-pick').onchange=save;panel.querySelector('.track-tags').onchange=save;
+    panel.querySelector('.track-match').onclick=action(async()=>{
+      const track=d.track,leader=decks.find(deck=>deck.id===$('#sync-master').value)?.track;
+      if(!track||!leader){notify('Load tracks on this deck and on the sync leader.');return;}
+      const linked=toggleMatch(track,leader);
+      if(linked===null){notify('Pick a sync leader with a different track.');return;}
+      await persist(track);await persist(leader);showMatches();renderLibrary();
+      notify(linked?'Tracks matched.':'Match removed.');
+    });
     for(const [selector,clear] of [['.active-loop-set',false],['.active-loop-clear',true]])panel.querySelector(selector).onclick=action(async()=>{
       const track=d.track,loop=engine.decks[index]?.loop;if(!track){notify('Load a track first.');return;}
       if(!clear&&!loop){notify('Set a loop first, then save it as the active loop.');return;}
@@ -423,10 +432,16 @@ function mountTrackLabels(){
     });
   });
 }
+function showMatches(){
+  for(const d of decks){const out=$('.match-readout',d.root);if(!out)continue;
+    const names=(d.track?.matches||[]).map(id=>tracks.find(t=>t.id===id)?.title).filter(Boolean);
+    out.textContent=names.length?'MATCHED: '+names.join(', '):'';
+  }
+}
 function showTrackLabels(d,track,buffer){
   const panel=$('.track-labels',d.root);if(!panel)return;
   panel.querySelector('.track-color-pick').value=track.color||'';panel.querySelector('.track-tags').value=(track.tags||[]).join(', ');
-  d.activeDone=false;d.lastPosition=0;
+  d.activeDone=false;d.lastPosition=0;showMatches();
   d.phrases=track.bpm&&buffer.getChannelData?estimatePhrases(buffer.getChannelData(0),buffer.sampleRate,track.bpm,track.gridAnchor||0):[];
 }
 function renderLibrary() {
@@ -437,6 +452,7 @@ function renderLibrary() {
   if(harmonicFilter)filtered=filtered.filter(track=>isKeyMatch(leaderKey,musicalKey(track)));
   if(smartUI)filtered=smartUI.filtered(filtered);
   const keyFilter=$('#harmonic-match');keyFilter.classList.toggle('active',harmonicFilter);keyFilter.setAttribute('aria-pressed',String(harmonicFilter));
+  const leaderMatches=leader?.track?.matches||[];
   if (sort === 'title') filtered.sort((a,b) => a.title.localeCompare(b.title));
   if (sort === 'bpm') filtered.sort((a,b) => (a.bpm || 0) - (b.bpm || 0));
   // Smart rules can hide occurrences; never reuse full-crate row indexes then.
@@ -445,7 +461,7 @@ function renderLibrary() {
   $('#view-title').textContent=smartUI?.active()?.name||crate?.name||{all:'All tracks',favorites:'Favorites',demo:'Demo collection',history:'Played this session'}[view];
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
   $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
-  $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">◉</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
+  $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">◉</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
   $('#empty-state').hidden = filtered.length !== 0;
   $('#empty-state').textContent=crate?'No matching songs in this crate. Select songs in All tracks, then use Add selected.':'No tracks here yet. Import music or try another search.';
   $('#track-count').textContent = String(tracks.length).padStart(2,'0'); $('#all-count').textContent = tracks.length;
@@ -515,7 +531,7 @@ function drawWave(d, index, audioTime=engine.ctx?.currentTime||0) {
       x/width < fraction ? color : ['#52693d','#355a73','#715643','#58496f'][index];
     const h = Math.max(1, peak * height * .9); c.fillRect(x, (height-h)/2,2,h);
   }
-  d.track.cues.forEach((point, i) => { if (point == null) return; const x=point/d.track.duration*width;c.fillStyle=color;c.fillRect(x,0,1,height);c.font='8px Consolas';c.fillText(String(i+1),x+3,9); });
+  d.track.cues.forEach((point, i) => { if (point == null) return; const x=point/d.track.duration*width;c.fillStyle=CUE_COLORS[d.track.cueColors?.[i]]||color;c.fillRect(x,0,CUE_COLORS[d.track.cueColors?.[i]]?2:1,height);c.font='8px Consolas';c.fillText(String(i+1),x+3,9); });
   if(Number.isFinite(d.cuePoint)){const x=Math.min(width-2,Math.max(0,d.cuePoint/d.track.duration*width));c.fillStyle='#ffad4d';c.fillRect(x,0,2,height);c.font='9px Consolas';c.fillText('CUE',x+3,height-3);}
   c.fillStyle='#f2f7ff';c.fillRect(Math.min(width-1,fraction*width),0,1,height);
 }
@@ -528,7 +544,7 @@ function drawDetail(d,index,audioTime){
   if(deck.loop){const left=Math.max(0,(deck.loop.start-start)/8*width),right=Math.min(width,(deck.loop.end-start)/8*width);if(right>left){c.fillStyle=color+'18';c.fillRect(left,0,right-left,height);}}
   for(const line of waveformGridWindow(d.track,duration,start,end)){const x=(line.time-start)/8*width;c.strokeStyle=line.major?'#8594a4':'#394656';c.beginPath();c.moveTo(x,0);c.lineTo(x,height);c.stroke();}
   for(let x=0;x<width;x+=2){const at=start+x/width*8;if(at<0||at>=duration)continue;const first=Math.max(0,Math.floor(at/duration*peaks.length)),last=Math.min(peaks.length,Math.max(first+1,Math.ceil((at+16/width)/duration*peaks.length)));let peak=0;for(let i=first;i<last;i++)peak=Math.max(peak,peaks[i]||0);c.fillStyle=traktorAmplitudePalette?(at<position?(peak>.72?'#fb945f':peak>.42?'#e755ac':peak>.20?'#696afb':'#3ed4fa'):'#677486'):(at<position?color:['#52693d','#355a73','#715643','#58496f'][index]);const h=Math.max(1,peak*height*.88);c.fillRect(x,(height-h)/2,1.5,h);}
-  d.track.cues.forEach((point,i)=>{if(point==null||point<start||point>end)return;const x=(point-start)/8*width;c.fillStyle=color;c.fillRect(x,0,1,height);c.font='8px Consolas';c.fillText(String(i+1),x+2,9);});
+  d.track.cues.forEach((point,i)=>{if(point==null||point<start||point>end)return;const x=(point-start)/8*width;c.fillStyle=CUE_COLORS[d.track.cueColors?.[i]]||color;c.fillRect(x,0,CUE_COLORS[d.track.cueColors?.[i]]?2:1,height);c.font='8px Consolas';c.fillText(String(i+1),x+2,9);});
   if(Number.isFinite(d.cuePoint)&&d.cuePoint>=start&&d.cuePoint<=end){const x=(d.cuePoint-start)/8*width;c.fillStyle='#ffad4d';c.fillRect(x,0,2,height);c.font='9px Consolas';c.fillText('CUE',x+3,height-3);}
   c.fillStyle='#f2f7ff';c.fillRect(width/2,0,1,height);
 }
@@ -919,6 +935,25 @@ mountTempoRanges();
 mountCruise();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),
   getDeck:()=>engine.decks[index],getCues:()=>entry.track?.cues,onError:fail,
+  cueColorNames:Object.keys(CUE_COLORS),getCueColor:i=>entry.track?.cueColors?.[i]||'',
+  onCueColor:async(i,name)=>{
+    const track=entry.track;if(!track)return 'Load a track first.';
+    if(track.cues[i]==null)return `Save Hot Cue ${i+1} first.`;
+    track.cueColors??=[];track.cueColors[i]=name||null;await persist(track);
+    decks.filter(deck=>deck.track===track).forEach(updatePads);
+    return `Hot Cue ${i+1} color ${name||'cleared'}.`;
+  },
+  onKeySync:()=>{
+    const leaderIndex=decks.findIndex(deck=>deck.id===$('#sync-master').value),leader=decks[leaderIndex];
+    if(leaderIndex===index)return 'This deck is the sync leader; pick another leader.';
+    if(!entry.track||!leader?.track)return 'Load tracks on this deck and on the sync leader.';
+    const audio=engine.decks[leaderIndex],deck=engine.decks[index];
+    const heard=audio.keyLocked?audio.keyShift:Math.round(12*Math.log2(audio.rate));
+    const target=transposeKey(musicalKey(leader.track),heard),shift=target&&keySyncShift(target,musicalKey(entry.track));
+    if(shift==null)return 'Both tracks need a recognized musical key.';
+    deck.setKeyShift(shift);
+    return shift?`Key synced: ${shift>0?'+':''}${shift} semitones to ${target}.`:`Already in key with ${target}.`;
+  },
   getSlice:i=>{
     const deck=engine.decks[index],track=entry.track;if(!track?.bpm||!deck?.buffer)return null;
     // Eight one-beat slices of the current two-bar phrase.
