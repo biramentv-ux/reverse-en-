@@ -45,7 +45,7 @@ test('iOS project bundles exact offline studio assets via restricted scheme and 
   assert.match(project,/www/);
   assert.match(manifest,/CFBundleIdentifier/);
   assert.match(bundle,/buildPages/);
-  assert.match(bundle,/151/);
+  assert.match(bundle,/152/);
   assert.match(sim,/CODE_SIGNING_ALLOWED=NO/);
   assert.match(sim,/iOS Simulator/);
 });

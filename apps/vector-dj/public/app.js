@@ -42,6 +42,7 @@ import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
 import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountRekordboxMetadataEditor} from './rekordbox-library.js';
+import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN} from './library-extras.js';
 import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
 import {mountRekordboxLocalModes} from './rekordbox-local-modes-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
@@ -112,7 +113,7 @@ let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null,
 const localStore=(()=>{try{return localStorage;}catch{return null;}})();
 const playLog=new HistoryLog(localStore),prepare=new PrepareList(localStore);
 function notePlayed(id){history.add(id);const track=tracks.find(t=>t.id===id);if(track)playLog.add(track);}
-let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null;
+let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null,cueBankUI=null;
 let fluxUI=[],flipUI=[];
 let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
 let pendingFileSink=null,activeFileWriter=null,recordingFilePicking=false;
@@ -145,7 +146,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'',art:track.art||'' }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -609,7 +610,7 @@ function renderLibrary() {
   renderListTools();
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
   $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
-  $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">◉</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
+  $('#tracks').innerHTML = filtered.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">${ART_PATTERN.test(t.art||'')?`<img src="${t.art}" alt="">`:'◉'}</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
   $('#empty-state').hidden = filtered.length !== 0;
   $('#empty-state').textContent=crate?'No matching songs in this crate. Select songs in All tracks, then use Add selected.':'No tracks here yet. Import music or try another search.';
   $('#track-count').textContent = String(tracks.length).padStart(2,'0'); $('#all-count').textContent = tracks.length;
@@ -620,7 +621,7 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();previewUI?.refresh();smartUI?.refresh();suggestionsUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();cueBankUI?.refresh();previewUI?.refresh();smartUI?.refresh();suggestionsUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
@@ -645,13 +646,33 @@ async function importFiles(files) {
         }
         if(duplicate){failed++;continue;}
         const buffer = await decodeAudio(engine.ctx,bytes);
-        const track = { id, title: file.name.replace(/\.[^.]+$/, ''), artist: 'Your local collection', bpm: await analyzeBpmAsync(buffer), estimated: true, duration: buffer.duration, blob: file, cues: Array(16).fill(null), favorite:false, peaks:await waveformBufferAsync(buffer),waveformVersion:2 };
+        const track = { id, title: file.name.replace(/\.[^.]+$/, ''), artist: 'Your local collection', bpm: await analyzeBpmAsync(buffer), estimated: true, duration: buffer.duration, blob: file, art:await coverFromAudio(await file.arrayBuffer()), cues: Array(16).fill(null), favorite:false, peaks:await waveformBufferAsync(buffer),waveformVersion:2 };
         tracks.push(track); if(!await persist(track))sessionOnly++; imported++; renderLibrary();
       } catch (error) { failed++; notify(error.message.includes('decode') ? `${file.name}: unsupported or damaged audio file.` : error.message); console.warn('Import skipped', file.name, error.message); }
       await new Promise(resolve => setTimeout(resolve, 0));
     }
     notify(`Imported ${imported} track${imported===1?'':'s'}${failed ? ` · ${failed} skipped (duplicate, unsupported or over limit)` : ''}${sessionOnly ? ` · ${sessionOnly} available this session only (not saved)` : ''}.`);
   } finally { importing = false; $('#import-button').disabled = false; $('#import-button').textContent = '＋ Import tracks'; $('#file-input').value = ''; }
+}
+// Relink every track whose audio is missing from the chosen files or folder.
+function mountRelocate(){
+  const bar=document.createElement('details');bar.id='relocate';bar.className='cue-banks';
+  bar.innerHTML='<summary>RELOCATE MISSING FILES</summary><div class="cue-bank-tools"><label>FILES <input type="file" class="relocate-files" multiple accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.aiff,.webm"></label><label>FOLDER <input type="file" class="relocate-folder" webkitdirectory></label><output role="status"></output></div>';
+  $('.library').before(bar);
+  const status=bar.querySelector('output');
+  const run=action(async input=>{
+    const files=[...input.files];input.value='';
+    const matches=matchMissing(tracks,files);let linked=0;
+    for(const {track,candidates} of matches){
+      for(const file of candidates){
+        status.textContent=`Relocating ${track.title}…`;
+        try{await linkAudio(track.id,file);linked++;break;}catch(error){console.warn('Relocate skipped',file.name,error.message);}
+      }
+    }
+    const left=tracks.filter(isMissing).length;
+    status.textContent=`Relocated ${linked} track${linked===1?'':'s'} · ${left} still missing.`;
+  });
+  for(const input of bar.querySelectorAll('input'))input.onchange=()=>run(input);
 }
 // Date picker and export for history; clear button for the preparation list.
 function renderListTools(){
@@ -1234,21 +1255,22 @@ rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapsh
     catch(e){playlistMessage=`Tracks saved, but playlists were not imported: ${e.message}`;}
     renderLibrary();return `${added.length} new tracks saved; ${library.tracks.length-added.length} existing tracks kept. ${playlistMessage} Link audio below.`;
   }finally{importing=false;}
-},linkAudio:async(id,file)=>{
+},linkAudio});
+async function linkAudio(id,file){
   if(importing)throw new Error('Wait for the current import.');
   if(!db)throw new Error('Persistent storage is unavailable.');
   const track=tracks.find(t=>t.id===id);
-  if(!track||!track.rekordbox||!track.location||track.seed||track.blob)throw new Error('Select an imported XML track with missing audio.');
+  if(!track||!isMissing(track))throw new Error('Select a track with missing audio.');
   if(file.size>MAX_AUDIO_FILE_BYTES)throw new Error('Maximum audio file size is 256 MiB.');
   importing=true;
   try{
     await engine.init();const buffer=await decodeAudio(engine.ctx,await file.arrayBuffer());
     if(track.duration&&Math.abs(buffer.duration-track.duration)>2)throw new Error('Audio duration differs from XML by more than 2 seconds. Select the matching file.');
-    const updated={...track,blob:file,duration:buffer.duration,peaks:await waveformBufferAsync(buffer),waveformVersion:2,cues:track.cues.map((c,i)=>c!==null&&c<buffer.duration&&(!track.hotLoops?.[i]||track.hotLoops[i].end<=buffer.duration)?c:null),hotLoops:(track.hotLoops||[]).map(loop=>loop&&loop.end<=buffer.duration?loop:null),gridAnchor:track.gridAnchor<buffer.duration?track.gridAnchor:0};
+    const updated={...track,blob:file,art:track.art||await coverFromAudio(await file.arrayBuffer()),duration:buffer.duration,peaks:await waveformBufferAsync(buffer),waveformVersion:2,cues:track.cues.map((c,i)=>c!==null&&c<buffer.duration&&(!track.hotLoops?.[i]||track.hotLoops[i].end<=buffer.duration)?c:null),hotLoops:(track.hotLoops||[]).map(loop=>loop&&loop.end<=buffer.duration?loop:null),gridAnchor:track.gridAnchor<buffer.duration?track.gridAnchor:0};
     await writeTrack(track,metadata(updated));Object.assign(track,updated);renderLibrary();
     return `Linked ${file.name} to ${track.title}. Audio saved in this browser.`;
   }finally{importing=false;}
-}});
+}
 mountFullBackup({
   getDatabase:()=>db,getStorage:()=>localStorage,
   isBusy:()=>importing,setBusy:state=>{importing=state;},
@@ -1257,11 +1279,28 @@ mountFullBackup({
   onRestored:async()=>window.location.reload(),
   notify
 });
-rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,
+rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,readCover:file=>thumbnail(file),
   onSave:async(track,values)=>{
     Object.assign(track,values);
     if(!await persist(track))throw Error('Metadata changes are in memory only; save failed');
     renderLibrary();
+  },onError:fail});
+mountRelocate();
+cueBankUI=mountHotCueBanks({document,storage:localStore,getTracks:()=>tracks,getDecks:()=>DECK_IDS.map(id=>id.toUpperCase()),
+  capture:index=>{
+    const track=decks[index]?.track,deck=engine.decks[index];
+    if(!track)throw new Error('Load a track on that deck first.');
+    const loop=deck.loop;
+    return {trackId:track.id,start:loop?loop.start:deck.position(),end:loop?loop.end:null};
+  },
+  recall:async(index,track,slot)=>{
+    if(!track)return;
+    if(decks[index].track!==track&&!await loadTrack(track,index))return;
+    const deck=engine.decks[index];
+    if(slot.start>=deck.buffer.duration||slot.end!==null&&slot.end>deck.buffer.duration)throw new Error('Stored point is outside this audio.');
+    const playing=deck.playing;
+    recallMemory(deck,{start:slot.start,end:slot.end});decks[index].loops=0;
+    if(playing)await toggle(index);
   },onError:fail});
 previewUI=mountPreviewDeck({document,engine,getTracks:()=>tracks,
   decodeTrack,ensureAudio:()=>engine.init(),notify,onError:fail});

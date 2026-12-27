@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v67-history-remix-peer-lifecycle-clock-input-expiry-midi-learn-pair';
+const VERSION = 'vector-studio-shell-v68-relocate-cuebanks-coverart';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -77,6 +77,7 @@ const CACHEABLE_FILES = new Set([
   "cruise.js",
   "groove-circuit.js",
   "performance-extras.js",
+  "library-extras.js",
   "loop-rec-worklet.js",
   "pattern-player.js",
   "pattern-player-ui.js",
