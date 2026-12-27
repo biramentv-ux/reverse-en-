@@ -1,0 +1,166 @@
+// Missing-file relocation, embedded cover art and Hot Cue Bank Lists.
+const stem=name=>String(name||'').replace(/\.[^.]+$/,'').trim().toLowerCase();
+const baseName=location=>{
+  const last=String(location||'').split(/[\\/]/).pop()||'';
+  try{return decodeURIComponent(last).toLowerCase();}catch{return last.toLowerCase();}
+};
+export const isMissing=track=>!track.seed&&!track.blob;
+// Candidate files per missing track: exact file name first, then name without extension.
+export function matchMissing(tracks,files){
+  return tracks.filter(isMissing).map(track=>{
+    const name=baseName(track.location);
+    let candidates=name?files.filter(f=>f.name.toLowerCase()===name):[];
+    if(!candidates.length){
+      const wanted=new Set([stem(name),stem(track.title),String(track.title||'').trim().toLowerCase()].filter(Boolean));
+      candidates=files.filter(f=>wanted.has(stem(f.name)));
+    }
+    return {track,candidates};
+  }).filter(match=>match.candidates.length);
+}
+
+const latin1=bytes=>Array.from(bytes,n=>String.fromCharCode(n)).join('');
+const be=(bytes,at,size=4)=>{let value=0;for(let i=0;i<size;i++)value=value*256+(bytes[at+i]||0);return value;};
+const synchsafe=(bytes,at)=>((bytes[at]&127)<<21)|((bytes[at+1]&127)<<14)|((bytes[at+2]&127)<<7)|(bytes[at+3]&127);
+export const imageType=data=>data[0]===0xFF&&data[1]===0xD8?'image/jpeg':latin1(data.subarray(1,4))==='PNG'?'image/png':null;
+const picture=data=>{const type=data&&imageType(data);return type?{type,data}:null;};
+
+function id3Cover(bytes){
+  if(latin1(bytes.subarray(0,3))!=='ID3'||bytes[3]<3||bytes[3]>4)return null;
+  const version=bytes[3],end=Math.min(bytes.length,10+synchsafe(bytes,6));
+  let at=10;
+  if(bytes[5]&64)at+=version===4?synchsafe(bytes,at):4+be(bytes,at);
+  while(at+10<=end){
+    const id=latin1(bytes.subarray(at,at+4)),size=version===4?synchsafe(bytes,at+4):be(bytes,at+4);
+    if(!size||at+10+size>end)break;
+    if(id==='APIC'){
+      const body=bytes.subarray(at+10,at+10+size),wide=body[0]===1||body[0]===2;
+      let i=body.indexOf(0,1)+2; // MIME terminator, then the picture type byte
+      if(i<2)return null;
+      if(wide){while(i+1<body.length&&(body[i]||body[i+1]))i+=2;i+=2;}
+      else{while(i<body.length&&body[i])i++;i++;}
+      return picture(body.subarray(i));
+    }
+    at+=10+size;
+  }
+  return null;
+}
+function flacCover(bytes){
+  if(latin1(bytes.subarray(0,4))!=='fLaC')return null;
+  for(let at=4;at+4<=bytes.length;){
+    const last=bytes[at]&128,type=bytes[at]&127,size=be(bytes,at+1,3);
+    if(type===6){
+      let i=at+8;
+      i+=4+be(bytes,i);i+=4+be(bytes,i);i+=16;
+      return picture(bytes.subarray(i+4,i+4+be(bytes,i)));
+    }
+    if(last)break;
+    at+=4+size;
+  }
+  return null;
+}
+function mp4Cover(bytes){
+  const find=(start,end,path)=>{
+    for(let at=start;at+8<=end;){
+      let size=be(bytes,at),head=8;
+      if(size===1){size=be(bytes,at+8,8);head=16;}else if(size===0)size=end-at;
+      if(size<head||at+size>end)return null;
+      if(latin1(bytes.subarray(at+4,at+8))===path[0]){
+        const body=at+head+(path[0]==='meta'?4:0);
+        return path.length===1?bytes.subarray(body,at+size):find(body,at+size,path.slice(1));
+      }
+      at+=size;
+    }
+    return null;
+  };
+  if(latin1(bytes.subarray(4,8))!=='ftyp')return null;
+  const data=find(0,bytes.length,['moov','udta','meta','ilst','covr','data']);
+  return data?picture(data.subarray(8)):null;
+}
+export function extractCover(buffer){
+  const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
+  return id3Cover(bytes)||flacCover(bytes)||mp4Cover(bytes);
+}
+
+export const ART_PATTERN=/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+// Downscaled JPEG data URL, so covers survive IndexedDB and the JSON library backup.
+export async function thumbnail(blob,size=256,doc=globalThis.document){
+  const image=await createImageBitmap(blob);
+  try{
+    const scale=Math.min(1,size/Math.max(image.width,image.height));
+    const canvas=doc.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/jpeg',.85);
+  }finally{image.close();}
+}
+export async function coverFromAudio(buffer){
+  const cover=extractCover(buffer);
+  if(!cover)return '';
+  try{return await thumbnail(new Blob([cover.data],{type:cover.type}));}catch{return '';}
+}
+
+export const BANKS_KEY='vector-cue-banks-v1',BANK_SLOTS=8;
+const validSlot=slot=>slot===null||slot&&typeof slot.trackId==='string'&&Number.isFinite(slot.start)&&slot.start>=0&&
+  (slot.end===null||Number.isFinite(slot.end)&&slot.end>slot.start);
+// A bank list is a set of cue/loop points that may come from different tracks.
+export class HotCueBanks{
+  constructor(storage){
+    this.storage=storage;
+    let value=[];
+    try{value=JSON.parse(storage?.getItem(BANKS_KEY)||'[]');}catch{}
+    this.banks=(Array.isArray(value)?value:[]).filter(b=>b&&typeof b.name==='string'&&Array.isArray(b.slots)&&b.slots.length===BANK_SLOTS&&b.slots.every(validSlot));
+  }
+  save(){try{this.storage?.setItem(BANKS_KEY,JSON.stringify(this.banks));return true;}catch{return false;}}
+  create(name){
+    if(this.banks.length>=50)throw new Error('Up to 50 bank lists.');
+    this.banks.push({name:String(name||'').trim().slice(0,64)||`Bank ${this.banks.length+1}`,slots:Array(BANK_SLOTS).fill(null)});
+    this.save();return this.banks.length-1;
+  }
+  remove(bank){this.banks.splice(bank,1);this.save();}
+  set(bank,slot,value){
+    if(!this.banks[bank]||!Number.isInteger(slot)||slot<0||slot>=BANK_SLOTS||!validSlot(value))throw new Error('Invalid bank slot.');
+    this.banks[bank].slots[slot]=value;this.save();
+  }
+}
+
+export function mountHotCueBanks({document:doc,storage,getTracks,getDecks,capture,recall,onError=()=>{}}){
+  const banks=new HotCueBanks(storage),panel=doc.createElement('details');
+  panel.id='cue-banks';panel.className='cue-banks';
+  panel.innerHTML='<summary>HOT CUE BANK LISTS</summary><div class="cue-bank-tools">'+
+    '<label>LIST <select class="cue-bank-select" aria-label="Hot cue bank list"></select></label>'+
+    '<input class="cue-bank-name" maxlength="64" placeholder="New list name" aria-label="New bank list name">'+
+    '<button type="button" class="cue-bank-new">NEW LIST</button><button type="button" class="cue-bank-delete">DELETE LIST</button>'+
+    '<label>DECK <select class="cue-bank-deck" aria-label="Deck for bank lists"></select></label></div>'+
+    '<div class="cue-bank-slots"></div>';
+  doc.querySelector('.library').before(panel);
+  const $=s=>panel.querySelector(s),select=$('.cue-bank-select'),deckSelect=$('.cue-bank-deck'),grid=$('.cue-bank-slots');
+  getDecks().forEach((letter,i)=>deckSelect.append(new doc.defaultView.Option(letter,String(i))));
+  let current=0;
+  const button=(text,label,run)=>{
+    const node=doc.createElement('button');node.type='button';node.textContent=text;node.setAttribute('aria-label',label);
+    node.onclick=async()=>{try{await run();}catch(error){onError(error);}};return node;
+  };
+  const render=()=>{
+    current=Math.max(0,Math.min(current,banks.banks.length-1));
+    select.replaceChildren(...banks.banks.map((b,i)=>new doc.defaultView.Option(b.name,String(i))));
+    select.value=String(current);$('.cue-bank-delete').disabled=!banks.banks.length;
+    grid.replaceChildren();
+    const bank=banks.banks[current];if(!bank){grid.textContent='Create a list, then store cue points from any deck.';return;}
+    bank.slots.forEach((slot,i)=>{
+      const row=doc.createElement('div');row.className='cue-bank-slot';
+      const track=slot&&getTracks().find(t=>t.id===slot.trackId);
+      const label=slot?`${i+1} · ${track?track.title:'(removed track)'} · ${slot.start.toFixed(2)}s${slot.end===null?'':' LOOP'}`:`${i+1} · empty`;
+      const call=button(label,`Call bank slot ${i+1}`,()=>recall(Number(deckSelect.value),track,slot));
+      call.disabled=!track;
+      row.append(call,
+        button('STORE',`Store deck cue in bank slot ${i+1}`,()=>{banks.set(current,i,capture(Number(deckSelect.value)));render();}),
+        button('×',`Clear bank slot ${i+1}`,()=>{banks.set(current,i,null);render();}));
+      grid.append(row);
+    });
+  };
+  select.onchange=()=>{current=Number(select.value);render();};
+  $('.cue-bank-new').onclick=()=>{try{current=banks.create($('.cue-bank-name').value);$('.cue-bank-name').value='';render();}catch(error){onError(error);}};
+  $('.cue-bank-delete').onclick=()=>{if(banks.banks[current]&&doc.defaultView.confirm(`Delete "${banks.banks[current].name}"?`)){banks.remove(current);render();}};
+  render();
+  return {element:panel,refresh:render,banks};
+}
