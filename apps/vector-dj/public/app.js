@@ -42,7 +42,7 @@ import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
 import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountRekordboxMetadataEditor} from './rekordbox-library.js';
-import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN,writeId3} from './library-extras.js';
+import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN,writeId3,editedId3Fields} from './library-extras.js';
 import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
 import {mountRekordboxLocalModes} from './rekordbox-local-modes-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
@@ -146,7 +146,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'',art:track.art||'' }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'',art:track.art||'',...(Array.isArray(track.id3EditedFields)?{id3EditedFields:[...track.id3EditedFields]}:{}) }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track)) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -1287,10 +1287,10 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,readCo
     link.download=`${String(track.title).replace(/[^\p{L}\p{N} ._-]+/gu,' ').trim()||'track'}.mp3`;link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   },
-  onSave:async(track,values)=>{
-    Object.assign(track,values);
-    if(!await persist(track))throw Error('Metadata changes are in memory only; save failed');
-    renderLibrary();
+  onSave:async(track,values,forced=[])=>{
+    const edits={...values,id3EditedFields:editedId3Fields(track,values,forced)};
+    if(!await persist({...track,...edits}))throw Error('Metadata save failed; previous saved tags were preserved');
+    Object.assign(track,edits);renderLibrary();
   },onError:fail});
 mountRelocate();
 cueBankUI=mountHotCueBanks({document,storage:localStore,getTracks:()=>tracks,getDecks:()=>DECK_IDS.map(id=>id.toUpperCase()),
