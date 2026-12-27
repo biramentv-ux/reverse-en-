@@ -37,11 +37,13 @@ export function parseRekordboxXml(text, Parser = globalThis.DOMParser) {
     }
     sourceHotLoops(marks,duration).forEach((loop,slot)=>{if(loop){cues[slot]=loop.start;hotLoops[slot]=loop;managedHotLoops[slot]=true;}});
     if(marks.some(m=>m.Type==='4'&&/^[0-7]$/.test(m.Num)&&!managedHotLoops[Number(m.Num)]))warnings.push(`Track ${index + 1}: a conflicting or invalid hot loop was retained as metadata only.`);
+    const cueColors=Array(8).fill('');
+    for(const mark of marks){const slot=Number(mark.Num??-1);if(Number.isInteger(slot)&&slot>=0&&slot<8&&cues[slot]!=null)cueColors[slot]=nearestCueColor(mark)||cueColors[slot];}
     let gridAnchor = 0;
     if (tempos.length === 1 && tempos[0].Metro === '4/4' && numeric(children(node, 'TEMPO')[0], 'Bpm') === bpm) gridAnchor = numeric(children(node, 'TEMPO')[0], 'Inizio');
     else if (tempos.length) warnings.push(`Track ${index + 1}: source tempo markers retained; variable 4/4 support is partial, and unsupported grids are not applied.`);
     if (bpm && (bpm < 40 || bpm > 300)) warnings.push(`Track ${index + 1}: BPM outside the engine range; set it manually.`);
-    const track = { sourceId, location, title: attr(node, 'Name') || decodeURIComponent(uri.pathname.split('/').pop()), artist: attr(node, 'Artist'), bpm: bpm >= 40 && bpm <= 300 ? bpm : null, duration, cues, hotLoops, managedHotLoops, gridAnchor, album:attr(node,'Album'), genre:attr(node,'Genre'), label:attr(node,'Label'), comments:attr(node,'Comments'), year:attr(node,'Year')?numeric(node,'Year'):null, rating:attr(node,'Rating')?Math.min(5,Math.round(numeric(node,'Rating')/51)):null, rekordbox: {attributes: attributes(node), tempos, marks} };
+    const track = { sourceId, location, title: attr(node, 'Name') || decodeURIComponent(uri.pathname.split('/').pop()), artist: attr(node, 'Artist'), bpm: bpm >= 40 && bpm <= 300 ? bpm : null, duration, cues, hotLoops, managedHotLoops, cueColors, gridAnchor, album:attr(node,'Album'), genre:attr(node,'Genre'), label:attr(node,'Label'), comments:attr(node,'Comments'), year:attr(node,'Year')?numeric(node,'Year'):null, rating:attr(node,'Rating')?Math.min(5,Math.round(numeric(node,'Rating')/51)):null, rekordbox: {attributes: attributes(node), tempos, marks} };
     if (sourceId) ids.set(sourceId, index);
     locations.set(location, index);
     return track;
@@ -75,6 +77,14 @@ const nmlKeyValue = text => {
   return semitone + (match[3] ? 12 : 0);
 };
 // Traktor collection.nml, mapped to the same structure as the Rekordbox import.
+// rekordbox POSITION_MARK stores hot cue colors as RGB.
+const CUE_RGB={red:[255,77,77],orange:[255,159,28],yellow:[255,214,10],green:[61,220,132],aqua:[46,196,230],blue:[77,124,255],purple:[176,124,255],pink:[255,111,181]};
+const nearestCueColor=mark=>{
+  const rgb=['Red','Green','Blue'].map(key=>mark[key]===undefined||mark[key]===''?NaN:Number(mark[key]));
+  if(rgb.some(n=>!Number.isFinite(n)||n<0||n>255))return '';
+  const distance=name=>CUE_RGB[name].reduce((sum,n,i)=>sum+(n-rgb[i])**2,0);
+  return Object.keys(CUE_RGB).reduce((best,name)=>distance(name)<distance(best)?name:best);
+};
 export const NML_LIMIT = 50 * 1024 * 1024;
 export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
   if (typeof text !== 'string' || new TextEncoder().encode(text).length > NML_LIMIT) throw new Error('NML must be under 50 MB.');
@@ -240,7 +250,11 @@ export function exportRekordboxXml(tracks, playlists = []) {
       if(marks.some(mark=>mark.Type==='4'&&String(mark.Num)===String(slot)))throw new Error(`Hot cue ${slot+1} conflicts with a retained XML loop; resolve the source metadata before export.`);
       if(loop&&(!Number.isFinite(loop.start)||!Number.isFinite(loop.end)||loop.start!==position||loop.start<0||loop.end<=loop.start||loop.end>track.duration))throw new Error('A hot loop is outside the track.');
       const source=sourceMarks.find(mark=>mark.Type===(loop?'4':'0')&&Number(mark.Num)===slot);
-      marks.push({...source,Name:source?.Name||'',Type:loop?'4':'0',Start:String(position),...(loop?{End:String(loop.end)}:{}),Num:String(slot)});
+      const mark={...source,Name:source?.Name||'',Type:loop?'4':'0',Start:String(position),...(loop?{End:String(loop.end)}:{}),Num:String(slot)};
+      // Keep the exact source RGB unless the color was changed here.
+      const color=track.cueColors?.[slot];
+      if(CUE_RGB[color]&&nearestCueColor(mark)!==color)[mark.Red,mark.Green,mark.Blue]=CUE_RGB[color].map(String);
+      marks.push(mark);
     }
     return element('TRACK',attrs,tempos.map(t=>element('TEMPO',t)).join('')+marks.map(mark=>element('POSITION_MARK',mark)).join(''));
   }).join('');

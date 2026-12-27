@@ -42,7 +42,7 @@ import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
 import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountRekordboxMetadataEditor} from './rekordbox-library.js';
-import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN} from './library-extras.js';
+import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN,writeId3} from './library-extras.js';
 import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
 import {mountRekordboxLocalModes} from './rekordbox-local-modes-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
@@ -1280,6 +1280,13 @@ mountFullBackup({
   notify
 });
 rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,readCover:file=>thumbnail(file),
+  onExport:async track=>{
+    if(!track.blob)throw new Error('This track has no audio file in the library.');
+    const data=writeId3(await track.blob.arrayBuffer(),track);
+    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}));
+    link.download=`${String(track.title).replace(/[^\p{L}\p{N} ._-]+/gu,' ').trim()||'track'}.mp3`;link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  },
   onSave:async(track,values)=>{
     Object.assign(track,values);
     if(!await persist(track))throw Error('Metadata changes are in memory only; save failed');
