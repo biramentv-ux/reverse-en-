@@ -1,4 +1,4 @@
-import {REMIX_STORAGE_KEY,REMIX_MODES,readRemixSet,validateRemixSet} from './remix-grid.js';
+import {REMIX_STORAGE_KEY,REMIX_MODES,REMIX_CELLS,readRemixSet,validateRemixSet} from './remix-grid.js';
 import {trackGrid} from './beatgrid.js';
 // Independent sample grid: choose empty cell to assign, click filled cell to
 // trigger. Shift+click selects a filled cell to edit. Alt+click clears it.
@@ -9,7 +9,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
   if(!anchor)throw Error('Remix Grid needs the sampler shell');
   let storage=null;try{storage=doc.defaultView?.localStorage||null;}catch{}
   let state=readRemixSet(storage),ready=false,selectedSlot=0,selectedCell=0;
-  let pendingLoads=0,resetEpoch=0,disposed=false;
+  let page=0,pendingLoads=0,resetEpoch=0,disposed=false;
   // Token per sample cell: preparing two different slots is truly independent.
   const cellLoads=new Map();
   const gateOwners=Array(4).fill(null);
@@ -21,11 +21,14 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
     '<div class="remix-global"><label>CHANNEL <select id="remix-deck"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>'+
     '<label>QUANTIZE <select id="remix-quantize"><option value="0">OFF</option><option value=".25">1/4 BEAT</option><option value=".5">1/2 BEAT</option><option value="1" selected>1 BEAT</option><option value="2">2 BEATS</option><option value="4">4 BEATS</option></select></label>'+
     '<button id="remix-stop-all" type="button">■ STOP ALL</button><button id="remix-export" type="button">EXPORT SET JSON</button>'+
-    '<button id="remix-import" type="button">IMPORT SET JSON</button></div>'+
+    '<button id="remix-import" type="button">IMPORT SET JSON</button>'+
+    '<label class="remix-page">PAGE <select id="remix-page">'+[0,1,2,3].map(i=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
+    '<label>CAPTURE FROM <select id="remix-capture-deck"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>'+
+    '<button id="remix-capture" type="button">⏺ CAPTURE TO CELL</button></div>'+
     '<div class="remix-editor"><label>SLOT <select id="remix-slot">'+
     [0,1,2,3].map(i=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
     '<label>CELL <select id="remix-cell">'+
-    Array.from({length:16},(_,i)=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
+    Array.from({length:REMIX_CELLS},(_,i)=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
     '<label>TRACK <select id="remix-source" aria-label="Remix source track"></select></label>'+
     '<label>START (s) <input id="remix-start" type="number" min="0" step=".01" value="0"></label>'+
     '<label>LENGTH (s) <input id="remix-length" type="number" min=".05" max="30" step=".05" value="2"></label>'+
@@ -37,6 +40,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       '<div class="remix-column" data-slot="'+slot+'"><header><strong>SLOT '+(slot+1)+'</strong>'+
       '<label>VOL <input class="remix-volume" type="range" min="0" max="1" step=".01" value=".6"></label>'+
       '<label>MUTE <input class="remix-mute" type="checkbox"></label>'+
+      '<label>FILTER <input class="remix-filter" type="range" min="-1" max="1" step=".02" value="0"></label>'+
       '<button class="remix-stop" type="button">■</button></header>'+
       '<div class="remix-cells">'+Array.from({length:16},(_,cell)=>
         '<button type="button" class="remix-cell" data-cell="'+cell+
@@ -59,7 +63,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
     }
     $$('.remix-cell').forEach(button=>button.classList.toggle('selected',
       Number(button.closest('.remix-column').dataset.slot)===slot&&
-      Number(button.dataset.cell)===cell));
+      Number(button.dataset.cell)+page*16===cell));
     message('Selected slot '+(slot+1)+' / cell '+(cell+1)+'.');
   };
   const ensureState=()=>{
@@ -69,7 +73,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       // Honor quantize selection made before the first Web Audio graph exists.
       engine.remix.setQuantize(Number($('#remix-quantize').value));
       state.slots.forEach((slot,i)=>{
-        engine.remix.setVolume(i,slot.volume);engine.remix.setMuted(i,slot.muted);
+        engine.remix.setVolume(i,slot.volume);engine.remix.setMuted(i,slot.muted);engine.remix.setFilter(i,slot.filter??0);
       });
       ready=true;
     }
@@ -85,11 +89,14 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       const meta=state.slots[slot],active=engine.remix?.slots[slot]?.active;
       col.querySelector('.remix-volume').value=String(meta.volume);
       col.querySelector('.remix-mute').checked=meta.muted;
+      col.querySelector('.remix-filter').value=String(meta.filter??0);
       col.querySelectorAll('.remix-cell').forEach((button,i)=>{
-        const data=meta.cells[i];
+        const cell=i+page*16,data=meta.cells[cell];
+        button.querySelector('span').textContent=String(cell+1).padStart(2,'0');
+        button.setAttribute('aria-label','Remix slot '+(slot+1)+' cell '+(cell+1));
         button.classList.toggle('loaded',!!data);
-        button.classList.toggle('playing',active?.index===i);
-        button.setAttribute('aria-pressed',String(active?.index===i));
+        button.classList.toggle('playing',active?.index===cell);
+        button.setAttribute('aria-pressed',String(active?.index===cell));
         button.querySelector('small').textContent=data?.name||'EMPTY';
       });
     });
@@ -209,17 +216,40 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
   };
   $('#remix-import').onclick=()=>{
     try{
-      if($('#remix-json').value.length>65536)throw Error('Remix Set is too large');
+      if($('#remix-json').value.length>262144)throw Error('Remix Set is too large');
       const next=validateRemixSet(JSON.parse($('#remix-json').value));
       stopAll();state=next;ready=false;
       if(engine.remix){
-        for(let s=0;s<4;s++)for(let i=0;i<16;i++)engine.remix.clear(s,i);
+        for(let s=0;s<4;s++)for(let i=0;i<REMIX_CELLS;i++)engine.remix.clear(s,i);
       }
       $('#remix-deck').value=String(next.deck);ensureState();save();
       render();selectCell(0,0);message('Imported valid cell references. Source audio is loaded on first trigger.');
     }catch(error){message(error.message);onError(error);}
   };
+  $('#remix-page').onchange=()=>{
+    // A held gate pad must not survive a page change.
+    for(let slot=0;slot<4;slot++)if(gateOwners[slot]){slotEpoch[slot]++;engine.remix?.release(slot,gateOwners[slot]);gateOwners[slot]=null;}
+    page=Number($('#remix-page').value);selectCell(selectedSlot,page*16+selectedCell%16);render();
+  };
+  // Takes the deck's loop, or four beats from its playhead, straight into the selected cell.
+  $('#remix-capture').onclick=async()=>{
+    try{
+      const index=Number($('#remix-capture-deck').value),deck=engine.decks?.[index],track=getDeckTrack(index);
+      if(!deck?.buffer||!track)throw Error('Load a track on that deck first.');
+      const start=deck.loop?deck.loop.start:deck.position();
+      const duration=Math.min(30,deck.loop?deck.loop.end-deck.loop.start:240/(track.bpm||120),deck.buffer.duration-start);
+      const slot=selectedSlot,cell=selectedCell;
+      state.slots[slot].cells[cell]={trackId:track.id,name:track.title,start,duration,mode:'loop',reverse:false,sync:false};
+      ensureState();
+      engine.remix.assign(slot,cell,deck.buffer,{trackId:track.id,name:track.title,start,duration,mode:'loop'});
+      save();render();message('Captured deck '+'ABCD'[index]+' into slot '+(slot+1)+', cell '+(cell+1)+'.');
+    }catch(error){message(error.message);onError(error);}
+  };
   columns.forEach((col,slot)=>{
+    col.querySelector('.remix-filter').oninput=e=>{
+      state.slots[slot].filter=Number(e.target.value);
+      engine.remix?.setFilter(slot,state.slots[slot].filter);save();
+    };
     col.querySelector('.remix-volume').oninput=e=>{
       state.slots[slot].volume=Number(e.target.value);
       engine.remix?.setVolume(slot,state.slots[slot].volume);save();
@@ -235,21 +265,22 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       gateOwners[slot]=null;
       engine.remix?.stop(slot);render();
     };
-    col.querySelectorAll('.remix-cell').forEach((button,index)=>{
+    col.querySelectorAll('.remix-cell').forEach((button,position)=>{
+      const at=()=>position+page*16;
       button.onclick=e=>{
         if(e.altKey){
-          selectCell(slot,index);$('#remix-clear').click();return;
+          selectCell(slot,at());$('#remix-clear').click();return;
         }
-        if(e.shiftKey){selectCell(slot,index);return;}
-        if(!state.slots[slot].cells[index]){selectCell(slot,index);return;}
-        if(state.slots[slot].cells[index]?.mode==='gate')return;
-        trigger(slot,index).catch(onError);
+        if(e.shiftKey){selectCell(slot,at());return;}
+        if(!state.slots[slot].cells[at()]){selectCell(slot,at());return;}
+        if(state.slots[slot].cells[at()]?.mode==='gate')return;
+        trigger(slot,at()).catch(onError);
       };
       button.onpointerdown=e=>{
-        if(e.button!==0||state.slots[slot].cells[index]?.mode!=='gate')return;
+        if(e.button!==0||state.slots[slot].cells[at()]?.mode!=='gate')return;
         const owner='pointer:'+e.pointerId;button.dataset.owner=owner;gateOwners[slot]=owner;
         button.setPointerCapture?.(e.pointerId);
-        trigger(slot,index,owner).catch(onError);
+        trigger(slot,at(),owner).catch(onError);
       };
       const release=e=>{
         if(button.dataset.owner!=='pointer:'+e.pointerId)return;
@@ -259,9 +290,9 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       button.onpointerup=release;button.onpointercancel=release;
       button.onlostpointercapture=release;
       button.onkeydown=e=>{
-        if(state.slots[slot].cells[index]?.mode!=='gate'||![' ','Enter'].includes(e.key))return;
+        if(state.slots[slot].cells[at()]?.mode!=='gate'||![' ','Enter'].includes(e.key))return;
         e.preventDefault();e.stopPropagation();if(e.repeat)return;
-        gateOwners[slot]='keyboard';trigger(slot,index,'keyboard').catch(onError);
+        gateOwners[slot]='keyboard';trigger(slot,at(),'keyboard').catch(onError);
       };
       button.onkeyup=e=>{
         if(![' ','Enter'].includes(e.key))return;

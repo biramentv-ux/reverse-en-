@@ -63,3 +63,8 @@
 .stem-effect-controls button[aria-pressed="true"]{color:#fff;background:#563578;border-color:#b584ed;}
 .stem-effect-controls button:focus-visible{outline:2px solid #c4a2ff;outline-offset:2px;}
 @media(max-width:600px){.stem-effect-controls{gap:7px}.stem-effect-controls label{min-width:90px;flex-basis:34%;}}
+.list-tools,.mix-tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.list-tools[hidden],.list-tools [hidden]{display:none}
+.mix-tools{width:100%}.mix-tools label{display:flex;gap:5px;align-items:center}
+.prepare-button{font-size:9px;padding:1px 3px}.prepare-button.saved{color:#8cc4f0}
+.remix-page{margin-left:4px}
