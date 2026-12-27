@@ -24,7 +24,7 @@ test('Transport preserves position over pause/rate changes, restarts at EOF and 
   first.onended();assert.equal(deck.voices.size,0);assert.ok(Math.abs(deck.position()-4.2)<1e-9);
   deck.seek(100);assert.equal(deck.position(),10);deck.play();assert.equal(deck.offset,0);
   const final=deck.source;ctx.currentTime=14;final.onended();assert.equal(deck.playing,false);assert.equal(deck.position(),10);
-  assert.throws(()=>deck.setRate(NaN));assert.throws(()=>deck.setRate(.7));assert.throws(()=>deck.setBpm(0));deck.setBpm(128);assert.equal(deck.bpm,128);
+  assert.throws(()=>deck.setRate(NaN));assert.throws(()=>deck.setRate(.4));assert.throws(()=>deck.setRate(1.6));deck.keyLocked=true;assert.throws(()=>deck.setRate(.7));deck.keyLocked=false;assert.throws(()=>deck.setBpm(0));deck.setBpm(128);assert.equal(deck.bpm,128);
 });
 test('Loops enforce full beats, wrap positions and release when seeking outside the region',()=>{
   const {ctx,deck,buffer}=setup();assert.equal(deck.setLoop(4,120),false);deck.seek(2);deck.load(buffer);deck.seek(1);assert.equal(deck.setLoop(4,120),true);assert.deepEqual(deck.loop,{start:1,end:3});deck.play();assert.equal(deck.source.loop,true);

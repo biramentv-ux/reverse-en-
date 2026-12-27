@@ -67,6 +67,13 @@ export function parseRekordboxXml(text, Parser = globalThis.DOMParser) {
   for (const container of children(doc.documentElement, 'PLAYLISTS')) for (const node of children(container, 'NODE')) visit(node, [], 0);
   return {tracks, playlists, warnings: [...new Set(warnings)]};
 }
+// Traktor MUSICAL_KEY values: 0–11 major from C, 12–23 minor from C.
+const NML_KEYS = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const nmlKeyValue = text => {
+  const match = /^([A-G])([#b]?)(m?)$/.exec(String(text || '').trim()); if (!match) return null;
+  const semitone = ({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[match[1]] + (match[2] === '#' ? 1 : match[2] === 'b' ? 11 : 0)) % 12;
+  return semitone + (match[3] ? 12 : 0);
+};
 // Traktor collection.nml, mapped to the same structure as the Rekordbox import.
 export const NML_LIMIT = 50 * 1024 * 1024;
 export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
@@ -93,13 +100,19 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
     const rawBpm = tempo ? numeric(tempo, 'BPM') : 0, bpm = rawBpm >= 40 && rawBpm <= 300 ? rawBpm : null;
     if (rawBpm && !bpm) warnings.push(`Track ${index + 1}: BPM outside the engine range; set it manually.`);
     const cues = Array(8).fill(null), hotLoops = Array(8).fill(null), managedHotLoops = Array(8).fill(false), marks = [], grids = [];
+    let loadCue = null, fadeIn = null, fadeOut = null;
+    const keyNode = first(node, 'MUSICAL_KEY'), keyValue = keyNode ? Number(attr(keyNode, 'VALUE', '-1')) : -1;
+    const keyName = Number.isInteger(keyValue) && keyValue >= 0 && keyValue < 24 ? NML_KEYS[keyValue % 12] + (keyValue >= 12 ? 'm' : '') : read(info, 'KEY').slice(0, 32);
     for (const cue of children(node, 'CUE_V2')) {
       const type = attr(cue, 'TYPE'), slot = Number(attr(cue, 'HOTCUE', '-1'));
       // Traktor stores milliseconds; a grid marker can sit slightly before zero.
       const start = Math.max(0, Number(attr(cue, 'START', '0')) / 1000), length = Number(attr(cue, 'LEN', '0')) / 1000;
       if (!Number.isFinite(start) || duration && start > duration) continue;
       if (type === '4') grids.push(start);
-      if (!Number.isInteger(slot) || slot < 0 || slot > 7) { if (type !== '4') warnings.push(`Track ${index + 1}: memory cues and loops without a hot cue slot were not imported.`); continue; }
+      if (type === '3') loadCue = start;
+      if (type === '1') fadeIn = start;
+      if (type === '2') fadeOut = start;
+      if (!Number.isInteger(slot) || slot < 0 || slot > 7) { if (!['1','2','3','4'].includes(type)) warnings.push(`Track ${index + 1}: memory cues and loops without a hot cue slot were not imported.`); continue; }
       const loop = type === '5' && length > 0;
       marks.push({Name: attr(cue, 'NAME'), Type: loop ? '4' : '0', Start: String(start), ...(loop ? {End: String(start + length)} : {}), Num: String(slot)});
       cues[slot] = start;
@@ -110,7 +123,7 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
     const year = Number(read(info, 'RELEASE_DATE').split('/')[0]) || null;
     keys.set(volume + read(place, 'DIR') + file, tracks.length);
     locations.add(location);
-    tracks.push({sourceId: String(index + 1), location, title: attr(node, 'TITLE') || file, artist: attr(node, 'ARTIST'), bpm, duration, cues, hotLoops, managedHotLoops, gridAnchor,
+    tracks.push({sourceId: String(index + 1), location, title: attr(node, 'TITLE') || file, artist: attr(node, 'ARTIST'), bpm, duration, cues, hotLoops, managedHotLoops, gridAnchor, loadCue, fadeIn, fadeOut, ...(keyName ? {musicalKey: keyName} : {}),
       album: read(first(node, 'ALBUM'), 'TITLE'), genre: read(info, 'GENRE'), label: read(info, 'LABEL'), comments: read(info, 'COMMENT'), year,
       rating: read(info, 'RANKING') ? Math.min(5, Math.round(numeric(info, 'RANKING') / 51)) : null,
       rekordbox: {attributes: bpm ? {AverageBpm: String(bpm)} : {}, tempos: bpm ? [{Inizio: String(gridAnchor), Bpm: String(bpm), Metro: '4/4', Battito: '1'}] : [], marks}});
@@ -131,6 +144,49 @@ export function parseTraktorNml(text, Parser = globalThis.DOMParser) {
   }
   for (const container of children(doc.documentElement, 'PLAYLISTS')) for (const node of children(container, 'NODE')) visit(node, [], 0);
   return {tracks, playlists, warnings: [...new Set(warnings)]};
+}
+// Writes a collection.nml with the fields this app can also import. Traktor identifies files by volume + folders + name.
+export function exportTraktorNml(tracks, playlists = []) {
+  if (!Array.isArray(tracks) || tracks.length > 5000 || !Array.isArray(playlists) || playlists.length > 100) throw new Error('Export supports 5000 tracks and 100 playlists.');
+  const keys = new Map(), ms = seconds => (seconds * 1000).toFixed(6);
+  const entries = tracks.map(track => {
+    let uri; try { uri = new URL(track.location); } catch { throw new Error('Invalid export file location.'); }
+    if (uri.protocol !== 'file:' || uri.pathname.endsWith('/')) throw new Error('Export requires file URIs.');
+    const parts = uri.pathname.split('/').filter(Boolean).map(decodeURIComponent), file = parts.pop();
+    let volume = '';
+    if (/^[A-Za-z]:$/.test(parts[0])) volume = parts.shift();
+    else if (parts[0] === 'Volumes' && parts.length > 1) volume = parts.splice(0, 2)[1];
+    else volume = 'Macintosh HD';
+    const dir = parts.map(part => '/:' + part).join('') + '/:';
+    keys.set(track.id, volume + dir + file);
+    const cue = (type, slot, start, length = 0, name = '') => element('CUE_V2', {NAME: name, TYPE: String(type), START: ms(start), LEN: ms(length), REPEATS: '-1', HOTCUE: String(slot)});
+    let marks = track.bpm ? cue(4, -1, track.gridAnchor || 0, 0, 'AutoGrid') : '';
+    if (track.loadCue > 0) marks += cue(3, -1, track.loadCue);
+    if (track.fadeIn > 0) marks += cue(1, -1, track.fadeIn);
+    if (track.fadeOut > 0) marks += cue(2, -1, track.fadeOut);
+    for (let slot = 0; slot < 8; slot++) {
+      const position = track.cues?.[slot]; if (position === null || position === undefined) continue;
+      const loop = track.hotLoops?.[slot];
+      marks += loop ? cue(5, slot, loop.start, loop.end - loop.start) : cue(0, slot, position);
+    }
+    const info = {PLAYTIME: String(Math.floor(track.duration || 0)), PLAYTIME_FLOAT: (track.duration || 0).toFixed(6), GENRE: track.genre || '', LABEL: track.label || '', COMMENT: track.comments || ''};
+    if (track.rating != null) info.RANKING = String(Math.round(track.rating * 51));
+    if (track.year) info.RELEASE_DATE = `${track.year}/1/1`;
+    const tonality = track.musicalKey ?? track.rekordbox?.attributes?.Tonality, keyValue = nmlKeyValue(tonality);
+    if (tonality) info.KEY = String(tonality);
+    return element('ENTRY', {TITLE: track.title, ARTIST: track.artist || ''},
+      element('LOCATION', {DIR: dir, FILE: file, VOLUME: volume}) + element('ALBUM', {TITLE: track.album || ''}) + element('INFO', info) + (keyValue === null ? '' : element('MUSICAL_KEY', {VALUE: String(keyValue)})) +
+      (track.bpm ? element('TEMPO', {BPM: Number(track.bpm).toFixed(6), BPM_QUALITY: '100'}) : '') + marks);
+  }).join('');
+  const nodes = playlists.map(playlist => {
+    const references = playlist.trackIds.filter(id => keys.has(id)).map(id => element('ENTRY', {}, element('PRIMARYKEY', {TYPE: 'TRACK', KEY: keys.get(id)})));
+    return element('NODE', {TYPE: 'PLAYLIST', NAME: playlist.name}, element('PLAYLIST', {ENTRIES: String(references.length), TYPE: 'LIST'}, references.join('')));
+  }).join('');
+  const result = '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n' + element('NML', {VERSION: '19'},
+    element('HEAD', {COMPANY: 'www.native-instruments.com', PROGRAM: 'Traktor'}) + element('COLLECTION', {ENTRIES: String(tracks.length)}, entries) +
+    element('PLAYLISTS', {}, element('NODE', {TYPE: 'FOLDER', NAME: '$ROOT'}, element('SUBNODES', {COUNT: String(playlists.length)}, nodes)))) + '\n';
+  if (new TextEncoder().encode(result).length > NML_LIMIT) throw new Error('Export NML exceeds 50 MB.');
+  return result;
 }
 export async function materializeLibrary(parsed) {
   const tracks = await Promise.all(parsed.tracks.map(async t => {

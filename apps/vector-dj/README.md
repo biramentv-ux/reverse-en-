@@ -128,7 +128,7 @@ The Electron desktop static server now allows same-origin microphone only, still
 
 ## Импорт на Traktor collection.nml
 
-В Library Exchange избери `collection.nml`. Влизат заглавия, изпълнители, BPM, първият grid anchor, hot cue 1–8, hot loops и плейлистите. Аудиото се свързва ръчно, както при Rekordbox XML. Не се импортират тонални ключове, cue без hot cue слот и допълнителни grid markers. Лимити: 50 MB, 5000 песни, 100 плейлиста.
+В Library Exchange избери `collection.nml`. Влизат заглавия, изпълнители, BPM, първият grid anchor, hot cue 1–8, hot loops и плейлистите. Аудиото се свързва ръчно, както при Rekordbox XML. `Export Traktor NML` прави `collection.nml` със същите полета за траковете, които имат файлов път. Импортирай го от Traktor, не презаписвай своя файл. Не се импортират тонални ключове, cue без hot cue слот и допълнителни grid markers. Лимити: 50 MB, 5000 песни, 100 плейлиста.
 
 ## FLUX режим
 
@@ -140,3 +140,31 @@ The Electron desktop static server now allows same-origin microphone only, still
 - **◀ LOOP / LOOP ▶:** мести активния loop с една негова дължина.
 - **GAIN / AUTO GAIN:** ±12 dB; AUTO изравнява трака към около -14 dBFS RMS при зареждане, без да минава пиковете над 0 dBFS.
 - **KEY SHIFT:** ±6 полутона, само при включен KEY (key lock).
+
+## Микрофон
+
+`MIC ON` в миксера пуска микрофона към master-а, така че влиза и в записа. Ползвай слушалки, за да няма микрофония. Няма talkover (автоматично приглушаване на деките).
+
+## Talkover, loop recorder, load cue и тонални ключове
+
+- **TALKOVER:** при включен микрофон деките се свалят с около 12 dB, докато говориш.
+- **LOOP REC:** записва 1, 2 или 4 такта от master-а от следващия такт на SYNC LEADER в избрания sample pad. Записаните pad-ове се пазят в браузъра и след reload (не влизат в .vectorbackup).
+- **SET LOAD CUE:** тракът стартира от тази точка при всяко зареждане. Пренася се в NML (cue тип load).
+- **NML тонални ключове:** импорт и експорт на `MUSICAL_KEY`. Fade-in и fade-out маркерите също се пренасят.
+
+## Темпо диапазон и Cruise mode
+
+- **±8 / ±16 / ±50%:** изборът е до tempo плъзгача. ±50% работи само без KEY; BEAT SYNC остава в ±16%.
+- **CRUISE:** пуска библиотеката по ред на дек A и B с 8-секунден crossfade. Почита SET FADE IN / FADE OUT и подравнява beat-овете при преход, когато разликата в темпото е до ±16%. Пауза на свирещия дек задържа Cruise.
+
+## Slicer, keyboard mode и release FX
+
+- **SLICER 1–8:** държиш, за да въртиш един beat от текущата двутактова фраза; пускаш и песента продължава в тайминг.
+- **KEYBOARD CUE:** свири избрания hot cue на ±5 полутона. Изисква включен KEY.
+- **VINYL BRAKE / ECHO OUT / BACKSPIN:** спират дека с ефект.
+
+## My Tag, цветове, active loop и phrases
+
+- **COLOR / MY TAGS:** на заредения трак; търсачката в библиотеката намира и по тях.
+- **SAVE ACTIVE LOOP:** записва текущия loop; при следващо свирене декът влиза в него сам, когато стигне до началото му.
+- **PHRASE:** цветна лента под waveform-а (intro, verse, build, drop, break, outro). Приблизителна оценка по силата на звука на всеки 8 такта, не истински музикален анализ.

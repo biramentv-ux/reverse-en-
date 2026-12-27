@@ -1,5 +1,6 @@
 import {quantizedSampleStart,syncRate} from './sampler.js';
 import {registerPitch} from './pitch.js';
+import {saveRecording,loadRecording,deleteRecording} from './loop-rec.js';
 export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClock=()=>null}){
   const $=s=>document.querySelector(s),pads=[...document.querySelectorAll('.sample-pad')];
   let assignments=Array(4).fill(null),epoch=0,formInitialized=false;const generations=[0,0,0,0],gateSerial=[0,0,0,0],busy=[false,false,false,false],pendingLoads=Array(4).fill(null),heldPointers=Array(4).fill(null),gateOwners=Array(4).fill(null),loadedKeys=Array(4).fill(''),signatures=Array(4).fill('');
@@ -49,7 +50,7 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
       if(signatures[i]===signature)return;signatures[i]=signature;
       pads[i].classList.toggle('loaded',!!a);pads[i].classList.toggle('playing',playing);pads[i].classList.toggle('queued',queued);pads[i].disabled=busy[i]&&a?.mode!=='gate';pads[i].setAttribute('aria-busy',String(busy[i]));
       pads[i].setAttribute('aria-label',a?`Play sample pad ${i+1}`:`Sample pad ${i+1}: empty`);pads[i].setAttribute('aria-pressed',String(playing));
-      pads[i].querySelector('.sample-name').textContent=busy[i]?'Loading…':a?(getTracks().find(t=>t.id===a.trackId)?.title||'Source unavailable'):'Load a sample';
+      pads[i].querySelector('.sample-name').textContent=busy[i]?'Loading…':a?(getTracks().find(t=>t.id===a.trackId)?.title||(a.trackId==='loop-rec'&&slot?.name)||'Source unavailable'):'Load a sample';
       pads[i].querySelector('.sample-meta').textContent=a?`${a.duration.toFixed(2)}s · ${a.mode==='loop'?'LOOP':a.mode==='gate'?'GATE':'ONE SHOT'} · ${queued?'QUEUED':slot?.buffer?'READY':'SAVED'}`:'ONE SHOT';
     });
     $('#sampler-volume-value').textContent=`${Math.round(Number($('#sampler-volume').value)*100)}%`;
@@ -58,6 +59,12 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
     const a=assignments[i];if(!a)throw new Error('Choose a source track and load a sample into this pad.');
     if(engine.sampler?.slots[i].buffer&&loadedKeys[i]===key(a))return true;
     if(busy[i])return share&&pendingLoads[i]?.generation===generations[i]?pendingLoads[i].promise:false;
+    if(a.trackId==='loop-rec'){
+      await engine.init();const stored=await loadRecording(i,engine.ctx);
+      if(!stored)throw new Error('The recorded loop is no longer stored in this browser.');
+      if(assignments[i]!==a)return false;
+      apply();engine.sampler.assign(i,stored.buffer,{name:stored.name});loadedKeys[i]=key(a);signatures[i]='';render();return true;
+    }
     const track=getTracks().find(t=>t.id===a.trackId);if(!track)throw new Error('The sample source is missing from this browser library.');
     const generation=generations[i];busy[i]=true;render();
     const pending={generation,promise:null};pendingLoads[i]=pending;pending.promise=(async()=>{try{
@@ -73,7 +80,7 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
   function release(i,source=null){if(source==='pointer'||source===null)heldPointers[i]=null;if(assignments[i]?.mode!=='gate'||source!==null&&gateOwners[i]!==source)return;gateOwners[i]=null;generations[i]++;busy[i]=false;engine.sampler?.stop(i);render();}
   function stopAll(){epoch++;heldPointers.fill(null);gateOwners.fill(null);engine.sampler?.stopAll();render();}
   pads.forEach((pad,i)=>{const endPointer=event=>{if(heldPointers[i]===null||event.pointerId!==heldPointers[i])return;release(i,'pointer');};pad.onpointerdown=event=>{if(assignments[i]?.mode==='gate'&&!event.shiftKey&&event.button===0&&heldPointers[i]===null){heldPointers[i]=event.pointerId;pad.setPointerCapture?.(event.pointerId);trigger(i,'pointer').catch(onError);}};pad.onpointerup=endPointer;pad.onpointercancel=endPointer;pad.onlostpointercapture=endPointer;pad.onkeydown=event=>{if(assignments[i]?.mode==='gate'&&(event.key===' '||event.key==='Enter')){event.preventDefault();if(!event.repeat)trigger(i,'pad-key').catch(onError);}};pad.onkeyup=event=>{if(assignments[i]?.mode==='gate'&&(event.key===' '||event.key==='Enter')){event.preventDefault();release(i,'pad-key');}};pad.addEventListener('sampler-trigger',event=>trigger(i,`midi:${event.detail}`).catch(onError));pad.addEventListener('sampler-release',event=>release(i,`midi:${event.detail}`));pad.onclick=event=>{
-    if(event.shiftKey){heldPointers[i]=null;gateOwners[i]=null;generations[i]++;busy[i]=false;assignments[i]=null;loadedKeys[i]='';engine.sampler?.clear(i);save();render();return;}
+    if(event.shiftKey){heldPointers[i]=null;gateOwners[i]=null;generations[i]++;busy[i]=false;if(assignments[i]?.trackId==='loop-rec')deleteRecording(i).catch(onError);assignments[i]=null;loadedKeys[i]='';engine.sampler?.clear(i);save();render();return;}
     if(assignments[i]?.mode==='gate'&&event.detail>0)return;
     return trigger(i).catch(onError);
   };});
@@ -91,5 +98,12 @@ export function mountSampler({engine,getTracks,decodeTrack,notify,onError,getClo
   $('#sampler-volume').oninput=()=>{apply();save();render();};
   quantize.onchange=save;sync.onchange=save;
   $('#sampler-route').onchange=()=>{apply();save();if($('#sampler-route').value==='headphones'&&engine.outputMode!=='split')notify('Headphone routing uses split output. Choose it in Audio settings.');};
-  render();return {refreshSources,render,trigger,release,stopAll};
+  // A recorded loop has no library track behind it.
+  function addRecording(i,buffer,name){
+    apply();const region=engine.sampler.assign(i,buffer,{name});
+    heldPointers[i]=null;gateOwners[i]=null;generations[i]++;busy[i]=false;signatures[i]='';
+    assignments[i]={trackId:'loop-rec',start:region.start,duration:region.duration,mode:'loop'};loadedKeys[i]=key(assignments[i]);save();render();
+    saveRecording(i,engine.sampler.slots[i].buffer,name).catch(()=>notify('The loop plays now, but browser storage could not keep it.'));
+  }
+  render();return {addRecording,refreshSources,render,trigger,release,stopAll};
 }

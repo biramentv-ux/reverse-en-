@@ -145,3 +145,32 @@ export class FluxReverseController{
     this.release();this.flux=false;
   }
 }
+
+// Release FX: each one ends with the deck paused at a sensible position.
+export function releaseFx(deck,kind,beatSeconds){
+  if(!deck?.buffer||!deck.playing)throw Error('Play the deck before using a release effect');
+  if(!Number.isFinite(beatSeconds)||beatSeconds<=0||beatSeconds>2)throw RangeError('Invalid beat length');
+  const ctx=deck.ctx,now=ctx.currentTime,position=deck.position(),rate=deck.rateAtTime(now),source=deck.source;
+  // Ignore the finish if the DJ already paused, sought or reloaded.
+  const finish=(seconds,stopAt,done)=>setTimeout(()=>{if(deck.source===source&&deck.playing){deck.pause();deck.seek(Math.max(0,Math.min(deck.buffer.duration-.01,stopAt)));}done?.();},seconds*1000);
+  if(kind==='brake'){
+    if(deck.keyLocked)throw Error('Turn off KEY before using Vinyl Brake');
+    const time=beatSeconds*2;source.playbackRate.setValueAtTime(rate,now);source.playbackRate.linearRampToValueAtTime(.05,now+time);
+    return finish(time,position+rate*time/2);
+  }
+  if(kind==='echo'){
+    const {echo,room}=deck.fx,gain=deck.sourceGain.gain;deck.fx.setAmounts(.8,room);
+    gain.setValueAtTime(1,now+beatSeconds);gain.linearRampToValueAtTime(0,now+beatSeconds+.03);
+    return finish(beatSeconds+.05,position+rate*beatSeconds,()=>setTimeout(()=>deck.fx.setAmounts(echo,room),beatSeconds*6000));
+  }
+  if(kind==='backspin'){
+    if(deck.stems)throw Error('Backspin is not available while stems are loaded');
+    const slice=reverseSlice(ctx,deck.buffer,position),reversed=ctx.createBufferSource(),gain=ctx.createGain(),time=1;
+    reversed.buffer=slice;reversed.connect(gain);gain.connect(deck.trim??deck.low);
+    reversed.playbackRate.setValueAtTime(3,now);reversed.playbackRate.linearRampToValueAtTime(.3,now+time);
+    gain.gain.setValueAtTime(1,now+time*.8);gain.gain.linearRampToValueAtTime(0,now+time);
+    deck.pause();reversed.start(now);reversed.stop(now+time);reversed.onended=()=>{reversed.disconnect();gain.disconnect();};
+    return null;
+  }
+  throw Error('Unknown release effect');
+}

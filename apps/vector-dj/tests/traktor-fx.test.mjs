@@ -15,6 +15,7 @@ function ctxFixture(){
     createGain(){return {...node(),gain:param(1)};},
     createBiquadFilter(){return {...node(),type:'lowpass',frequency:param(350),Q:param(1),gain:param(0)};},
     createDelay(){return {...node(),delayTime:param(0)};},
+    createChannelMerger(){return node();},
     createConvolver(){return {...node(),buffer:null};},
     createWaveShaper(){return {...node(),curve:null,oversample:'none'};},
     createOscillator(){return {...node(),type:'sine',frequency:param(1),start(){},stop(){}};},
@@ -66,6 +67,21 @@ test('Every 43-name catalog effect builds a real original Web Audio processing p
   assert.throws(()=>fx.select('unknown name'),/Unknown effect/);
   fx.dispose();
   }finally{globalThis.AudioWorkletNode=previous;}
+});
+test('No deck effect is a copy of another: every one builds its own graph or settings',()=>{
+  const context=ctxFixture(),fx=new BrowserFxProcessor(context);
+  const signature=name=>{
+    fx.select(name);fx.setTempo(128);fx.setParameters([.3,.6,.8]);
+    return JSON.stringify([...fx.sources,...fx.audioNodes].map(n=>[n.type,n.frequency?.value,n.Q?.value,n.gain?.value,n.delayTime?.value,n.buffer?.length,n.connections.length]));
+  };
+  const effects=TRAKTOR_DECK_FX.filter(e=>e.kind!=='buffer');
+  const seen=new Map();
+  for(const effect of effects){
+    const id=signature(effect.id);
+    assert.equal(seen.get(id),undefined,`${effect.id} duplicates ${seen.get(id)}`);
+    seen.set(id,effect.id);
+  }
+  fx.dispose();
 });
 test('Group FX chains three independent slots, mixers support all nine available choices',()=>{
   const context=ctxFixture(),fx=new BrowserFxRack(context);

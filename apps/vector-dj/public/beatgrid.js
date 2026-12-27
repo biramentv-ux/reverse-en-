@@ -221,3 +221,52 @@ export function detectTempoMarkers(samples,sampleRate) {
     return marker(Math.max(0,my-slope*mx),bpm,from%4+1);
   });
 }
+
+// Rough song structure from loudness per 8 bars. An estimate, not musical analysis.
+export function estimatePhrases(samples,sampleRate,bpm,anchor=0){
+  if(!samples?.length||!(sampleRate>0)||!(bpm>0))return [];
+  const duration=samples.length/sampleRate,size=60/bpm*32;let start=((anchor%size)+size)%size;
+  const edges=[0];for(let t=start||size;t<duration-1;t+=size)edges.push(t);edges.push(duration);
+  // Loudness per block, plus the energy below ~150 Hz that shows whether the kick and bass are in.
+  const smooth=1-Math.exp(-2*Math.PI*150/sampleRate),bass=[];let low=null;
+  const levels=edges.slice(0,-1).map((from,i)=>{
+    let sum=0,deep=0,count=0;
+    for(let n=Math.floor(from*sampleRate),end=Math.floor(edges[i+1]*sampleRate);n<end;n++){
+      low=low===null?samples[n]:low+smooth*(samples[n]-low);sum+=samples[n]*samples[n];deep+=low*low;count++;
+    }
+    bass.push(Math.sqrt(deep/Math.max(1,count)));
+    return Math.sqrt(sum/Math.max(1,count));
+  });
+  const top=Math.max(...levels)||1,deepest=Math.max(...bass)||1;
+  const names=levels.map((level,i)=>{
+    const loud=level/top;
+    if(i===0&&loud<.75)return 'intro';
+    if(i===levels.length-1&&loud<.75)return 'outro';
+    const kick=bass[i]/deepest,nextDrop=(levels[i+1]??0)/top>=.8&&(bass[i+1]??0)/deepest>=.6;
+    if(loud>=.8&&kick>=.6)return 'drop';
+    if(nextDrop)return 'build';
+    if(loud<.5||kick<.35)return 'break';
+    return 'verse';
+  });
+  const out=[];
+  names.forEach((name,i)=>{const last=out.at(-1);if(last?.name===name)last.end=edges[i+1];else out.push({name,start:edges[i],end:edges[i+1]});});
+  return out;
+}
+
+// Where the separated vocal stem is actually singing: [{start,end}] in seconds.
+export function estimateVocals(samples,sampleRate){
+  if(!samples?.length||!(sampleRate>0))return [];
+  const size=Math.max(1,Math.round(sampleRate*.25)),levels=[];
+  for(let from=0;from<samples.length;from+=size){
+    let sum=0,count=0;for(let n=from,end=Math.min(samples.length,from+size);n<end;n+=4){sum+=samples[n]*samples[n];count++;}
+    levels.push(Math.sqrt(sum/Math.max(1,count)));
+  }
+  let peak=0;for(const level of levels)if(level>peak)peak=level;
+  const gate=Math.max(.01,peak*.15),regions=[];
+  levels.forEach((level,i)=>{
+    if(level<gate)return;
+    const start=i*size/sampleRate,end=Math.min(samples.length,(i+1)*size)/sampleRate,last=regions.at(-1);
+    if(last&&start-last.end<1)last.end=end;else regions.push({start,end});
+  });
+  return regions.filter(r=>r.end-r.start>=.75);
+}

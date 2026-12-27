@@ -6,20 +6,105 @@ const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,Number(n)||0));
 const hz=(a,b,t)=>a*Math.pow(b/a,clamp(t));
 const toNumber=x=>Number.isFinite(Number(x))?Number(x):0;
 let irCache=new WeakMap();
-function roomImpulse(ctx){
-  if(irCache.has(ctx))return irCache.get(ctx);
-  const rate=ctx.sampleRate||48000,len=Math.ceil(rate*1.7);
+function roomImpulse(ctx,seconds=1.7,decay=4.5){
+  let rooms=irCache.get(ctx);if(!rooms)irCache.set(ctx,rooms=new Map());
+  const id=seconds+':'+decay;if(rooms.has(id))return rooms.get(id);
+  const rate=ctx.sampleRate||48000,len=Math.ceil(rate*seconds);
   const buffer=ctx.createBuffer(2,len,rate);let seed=348719;
   for(let c=0;c<2;c++){
     const data=buffer.getChannelData(c);
     for(let i=0;i<len;i++){
       seed=(Math.imul(seed,1664525)+1013904223)|0;
       const t=i/rate;
-      data[i]=(seed/2147483648)*Math.exp(-4.5*t)*(1-.3*t);
+      data[i]=(seed/2147483648)*Math.exp(-decay*t)*(1-.5*t/seconds);
     }
   }
-  irCache.set(ctx,buffer);return buffer;
+  rooms.set(id,buffer);return buffer;
 }
+// Effects with their own topology; everything that feeds back passes through a DelayNode and stays below unity.
+function buildVariant(fx,kind){
+  const ctx=fx.ctx,keep=node=>{fx.audioNodes.push(node);return node;};
+  const filter=(type,q)=>{const f=keep(ctx.createBiquadFilter());f.type=type;if(q!==undefined)f.Q.value=q;return f;};
+  const amp=value=>keep(gain(ctx,value)),delay=max=>keep(ctx.createDelay(max));
+  const chain=(...nodes)=>{nodes.reduce((a,b)=>(a.connect(b),b));return nodes;};
+  const lfo=type=>{const o=ctx.createOscillator();o.type=type;o.start();fx.sources.push(o);return o;};
+  const input=amp(1),output=amp(1);let units;
+  if(kind==='delay-pingpong'){
+    const tone=filter('lowpass',-3),left=delay(8),right=delay(8),toRight=amp(.4),toLeft=amp(.4),merger=keep(ctx.createChannelMerger(2));
+    chain(input,tone,left,toRight,right,toLeft,left);
+    left.connect(merger,0,0);right.connect(merger,0,1);merger.connect(output);
+    units={tone,left,right,toRight,toLeft};
+  }else if(kind==='delay-ramp'){
+    const tone=filter('lowpass',-3),line=delay(8),feedback=amp(.5),ramp=lfo('sawtooth'),depth=amp(0);
+    chain(input,tone,line,output);chain(line,feedback,tone);chain(ramp,depth);depth.connect(line.delayTime);
+    units={tone,line,feedback,ramp,depth};
+  }else if(kind==='reverb-ice'){
+    const conv=keep(ctx.createConvolver());conv.buffer=roomImpulse(ctx,2.6,2.2);
+    const loop=delay(1),color=filter('bandpass',4),icing=amp(.5);
+    chain(input,conv,output);chain(conv,loop,color,icing,loop);icing.connect(output);
+    units={conv,loop,color,icing};
+  }else if(kind==='reverb-t3'){
+    const high=filter('highpass'),low=filter('lowpass'),pre=delay(1),conv=keep(ctx.createConvolver());
+    conv.buffer=roomImpulse(ctx,3.2,1.5);chain(input,high,low,pre,conv,output);
+    units={high,low,pre,conv};
+  }else if(kind==='flanger-flux'){
+    const line=delay(.05),feedback=amp(.5),sweep=lfo('triangle'),depth=amp(.0002);
+    chain(input,line,output);chain(line,feedback,line);chain(sweep,depth);depth.connect(line.delayTime);input.connect(output);
+    units={line,feedback,sweep,depth};
+  }else if(kind==='phaser-flux'){
+    const stages=Array.from({length:6},()=>filter('allpass')),loop=delay(.05),feedback=amp(.4);
+    chain(input,...stages,output);chain(stages.at(-1),loop,feedback,stages[0]);input.connect(output);
+    units={stages,loop,feedback};
+  }else{
+    // 24 dB per octave: two identical stages in series.
+    const lows=[filter('lowpass'),filter('lowpass')];
+    if(kind==='filter92'){
+      const highs=[filter('highpass'),filter('highpass')];chain(input,...highs,...lows,output);units={highs,lows};
+    }else{
+      const sweep=lfo(kind==='filter92-pulse'?'square':'triangle'),depth=amp(400);
+      chain(input,...lows,output);chain(sweep,depth);for(const f of lows)depth.connect(f.frequency);
+      units={lows,sweep,depth};
+    }
+  }
+  // Resonant variants turn themselves down so they stay near the level of the dry signal.
+  units.output=output;fx.units=units;fx.fxInput=input;fx.fxOutput=output;
+}
+function applyVariant(fx,kind){
+  const ctx=fx.ctx,p=fx.params,u=fx.units,beat=60/fx.bpm,to=(param,value)=>set(param,value,ctx);
+  const division=[1/8,1/4,1/2,3/4,1,3/2,4][Math.min(6,Math.floor(p[2]*7))];
+  if(kind==='delay-pingpong'){
+    const seconds=Math.min(7.5,Math.max(.009,beat*division));
+    to(u.left.delayTime,seconds);to(u.right.delayTime,seconds);
+    to(u.toRight.gain,.05+p[1]*.75);to(u.toLeft.gain,.05+p[1]*.75);to(u.tone.frequency,hz(250,15000,1-p[0]));
+  }else if(kind==='delay-ramp'){
+    // The delay time slides from long to short, once every DURATION beats.
+    const base=Math.min(3.5,Math.max(.02,beat*division));
+    to(u.line.delayTime,base);to(u.depth.gain,-base*.8);
+    to(u.ramp.frequency,1/(beat*(1+Math.round(p[1]*15))));to(u.tone.frequency,hz(250,15000,1-p[0]));
+  }else if(kind==='reverb-ice'){
+    to(u.icing.gain,.1+p[0]*.82);to(u.color.frequency,hz(700,9000,p[1]));to(u.loop.delayTime,.015+p[2]*.18);
+  }else if(kind==='reverb-t3'){
+    to(u.low.frequency,hz(350,18000,p[0]));to(u.high.frequency,hz(25,1000,p[1]));to(u.pre.delayTime,p[2]*.25);
+  }else if(kind==='flanger-flux'){
+    to(u.feedback.gain,p[0]*.88);to(u.output.gain,.5*(1-p[0]*.6));to(u.line.delayTime,1/hz(60,1500,p[1]));
+    to(u.depth.gain,p[2]*.0004);to(u.sweep.frequency,.05+p[2]*.4);
+  }else if(kind==='phaser-flux'){
+    to(u.feedback.gain,p[0]*.82);to(u.output.gain,.5*(1-p[0]*.55));
+    u.stages.forEach((f,i)=>{to(f.frequency,Math.min(16000,hz(120,3000,p[1])*Math.pow(1+p[2],i)));to(f.Q,.7);});
+    to(u.loop.delayTime,.003);
+  }else if(kind==='filter92'){
+    for(const f of u.highs){to(f.frequency,hz(20,7000,p[0]));to(f.Q,p[1]*3);}
+    for(const f of u.lows){to(f.frequency,hz(250,20000,p[2]));to(f.Q,p[1]*3);}
+    to(u.output.gain,1-p[1]*.55);
+  }else{
+    const rates=[.25,.5,1,2,4],base=hz(180,9000,p[0]),pulse=kind==='filter92-pulse';
+    for(const f of u.lows){to(f.frequency,base);to(f.Q,(pulse?p[1]:p[2])*4);}
+    to(u.output.gain,1-(pulse?p[1]:p[2])*.6);
+    // D/RNG sets depth; SHAPE picks the LFO speed per beat (Pulse: AMT is depth, SOFTEN the speed).
+    to(u.depth.gain,base*.9*(pulse?p[2]:p[0]));to(u.sweep.frequency,fx.bpm/60*rates[Math.min(4,Math.floor((pulse?p[0]:p[1])*5))]);
+  }
+}
+const VARIANTS=new Set(['delay-pingpong','delay-ramp','reverb-ice','reverb-t3','flanger-flux','phaser-flux','filter92','filter92-lfo','filter92-pulse']);
 function set(param,value,ctx){
   const when=ctx.currentTime;
   if(!Number.isFinite(value))throw Error('Invalid DSP parameter value');
@@ -75,7 +160,9 @@ export class BrowserFxProcessor {
       last=node;return node;
     };
     const src=source=>{this.sources.push(source);return source;};
-    if(kind==='delay'){
+    if(VARIANTS.has(kind)){
+      buildVariant(this,kind);
+    }else if(kind==='delay'){
       const filter=connect(ctx.createBiquadFilter());
       filter.type='lowpass';
       const delay=connect(ctx.createDelay(8));
@@ -86,8 +173,9 @@ export class BrowserFxProcessor {
     }else if(kind==='reverb'){
       const high=connect(ctx.createBiquadFilter());high.type='highpass';
       const low=connect(ctx.createBiquadFilter());low.type='lowpass';
+      const pre=connect(ctx.createDelay(1));
       const conv=connect(ctx.createConvolver());conv.buffer=roomImpulse(ctx);
-      this.units={high,low,conv};
+      this.units={high,low,pre,conv};
     }else if(['flanger','flanger-pulse'].includes(kind)){
       const delay=connect(ctx.createDelay(.5));
       const oscillator=src(ctx.createOscillator());
@@ -197,7 +285,8 @@ export class BrowserFxProcessor {
     set(this.wet.gain,w,ctx);
     if(!this.name||!u)return;
     const kind=(this.type==='mixer'?MIXER_FX_BY_NAME:DECK_FX_BY_NAME).get(this.name).kind;
-    if(kind==='delay'){
+    if(VARIANTS.has(kind))applyVariant(this,kind);
+    else if(kind==='delay'){
       const bars=[1/32,1/16,1/8,3/16,1/4,3/8,1];
       const beats=this.name==='Dotted Delay'?0.75:this.name==='Dual Delay'?1.5:
         this.name==='Tape Delay'?Math.max(.0625,2-p[2]*1.85):4*bars[Math.min(6,Math.floor(p[2]*7))];
@@ -208,6 +297,7 @@ export class BrowserFxProcessor {
     }else if(kind==='reverb'){
       set(u.high.frequency,hz(25,1000,p[0]),ctx);
       set(u.low.frequency,hz(350,18000,p[1]),ctx);
+      if(u.pre)set(u.pre.delayTime,this.name==='Reverb'&&this.type==='deck'?p[2]*.12:0,ctx);
     }else if(kind==='flanger'||kind==='flanger-pulse'){
       set(u.delay.delayTime,.006+.018*p[0],ctx);
       set(u.mod.gain,.0005+.0075*p[1],ctx);

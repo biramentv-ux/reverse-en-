@@ -124,6 +124,8 @@ export class AudioEngine {
   setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
   setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
   setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
+  // Talkover lowers the decks (not the microphone or sampler) while active.
+  setDucked(ducked){for(const deck of this.decks)deck.duck?.gain.setTargetAtTime(ducked?.25:1,this.ctx.currentTime,ducked?.03:.25);}
   setMaster(value) { this.masterLevel = levelValue(value); if(this.maximizer)this.maximizer.apply();else if(this.master)this.master.gain.setTargetAtTime(this.masterLevel,this.ctx.currentTime,.015); }
   // Follow only while both transports remain unchanged. This deliberately
   // rejects unsupported transitions before changing either deck.
@@ -241,7 +243,8 @@ export class Deck {
     this.filter.connect(this.modeFilter1);this.modeFilter1.connect(this.modeFilter2);
     this.modeFilter2.connect(this.fx.input);this.fx.output.connect(this.traktorFx.input);
     this.traktorFx.output.connect(this.rekordboxFx.input);this.rekordboxFx.output.connect(this.level);
-    this.level.connect(this.meter);this.meter.connect(this.blend);this.blend.connect(engine.master);
+    this.duck=c.createGain();
+    this.level.connect(this.meter);this.meter.connect(this.duck);this.duck.connect(this.blend);this.blend.connect(engine.master);
     this.rekordboxFx.output.connect(this.cueSend); this.cueSend.connect(engine.cueBus);
   }
   setCue(enabled) { this.cueEnabled = !!enabled; this.cueSend.gain.setTargetAtTime(enabled ? 1 : 0, this.ctx.currentTime, .015); }
@@ -281,6 +284,7 @@ export class Deck {
   }
   async setKeyLock(enabled){
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
+    if(enabled&&(this.rate<.84-1e-9||this.rate>1.16+1e-9))throw new Error('Set the tempo within ±16% before turning on key lock.');
     if(enabled)await registerPitch(this.ctx);
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
     if(!this.buffer)throw new Error('Load a track first.');
@@ -368,8 +372,11 @@ export class Deck {
     this.recordState(this.ctx.currentTime,this.offset,false);
     if (playing && this.offset < this.buffer.duration - .001) this.play();
   }
+  // Key lock was measured only for ±16%; without it the deck accepts ±50%.
+  rateLimits(){return this.keyLocked?[.84,1.16]:[.5,1.5];}
   setRate(rate) {
-    if(!Number.isFinite(rate)||rate<.84-1e-9||rate>1.16+1e-9)throw new Error('Tempo is outside the supported ±16% range.');
+    const [low,high]=this.rateLimits();
+    if(!Number.isFinite(rate)||rate<low-1e-9||rate>high+1e-9)throw new Error(this.keyLocked?'Tempo is outside the supported ±16% key lock range.':'Tempo is outside the supported ±50% range.');
     this.nudge=null;
     this.engine.transportChanged(this);
     if(this.playing&&this.keyLocked&&this.voice?.when>this.ctx.currentTime){const when=this.voice.when,position=this.position();this.pause();this.offset=position;this.rate=rate;this.recordState(this.ctx.currentTime,position,false);this.play(when);return;}
@@ -381,7 +388,7 @@ export class Deck {
   }
   beginNudge(direction,source) {
     if(!this.playing||!this.source||this.ctx.currentTime<this.started||![1,-1].includes(direction)||typeof source!=='string'||!source||this.nudge)return false;
-    const baseRate=this.rateAtTime(this.ctx.currentTime),rate=Math.max(.84,Math.min(1.16,baseRate+direction*.03));if(Math.abs(rate-baseRate)<1e-9)return false;
+    const baseRate=this.rateAtTime(this.ctx.currentTime),rate=Math.max(this.rateLimits()[0],Math.min(this.rateLimits()[1],baseRate+direction*.03));if(Math.abs(rate-baseRate)<1e-9)return false;
     this.setRate(rate);this.nudge={source,baseRate,direction};return true;
   }
   endNudge(source) {
