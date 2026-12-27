@@ -270,3 +270,10 @@ export function estimateVocals(samples,sampleRate){
   });
   return regions.filter(r=>r.end-r.start>=.75);
 }
+
+// The first grid beat at or after a track position, and whether it starts a bar.
+export function nextBeat(track,position){
+  const grid=trackGrid(track,position),beat=60/grid.bpm,count=Math.ceil((position-grid.anchor)/beat-1e-6);
+  const inBar=(((count+gridBeatInBar(track,position)-1)%4)+4)%4;
+  return {position:grid.anchor+count*beat,downbeat:inBar===0};
+}

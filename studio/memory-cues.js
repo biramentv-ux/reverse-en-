@@ -70,3 +70,15 @@ export function renderMemory(root,track,deck,onRecall=()=>{},onChange=async()=>{
   }
   if(!points.length){const empty=document.createElement('p');empty.textContent='No saved memory points.';root.append(empty);}
 }
+
+// Copies memory cues into free Hot Cue slots; occupied slots and existing points are left alone.
+export function memoryToHotCues(track){
+  const cues=[...(track.cues||Array(16).fill(null))];let added=0;
+  for(const mark of memoryMarks(track)){
+    const slot=cues.findIndex(cue=>cue==null);
+    if(slot<0)break;
+    if(cues.some(cue=>cue!=null&&Math.abs(cue-mark.start)<.005))continue;
+    cues[slot]=mark.start;added++;
+  }
+  track.cues=cues;return added;
+}
