@@ -142,24 +142,36 @@ export class MidiClockOutput {
 
 // Passive tempo monitor, not Ableton Link and not automatic playback control.
 // Reads actual incoming MIDI Clock timestamps from a user-selected input.
+export const MIDI_CLOCK_INPUT_TIMEOUT_MS=500;
 export class MidiClockMonitor {
   constructor(){this.reset();}
-  reset(){this.lastPulse=null;this.intervals=[];this.bpm=null;this.running=false;this.locked=false;}
+  clearEstimate(){this.intervals=[];this.lastValidInterval=null;this.bpm=null;this.locked=false;}
+  reset(){this.lastPulse=null;this.running=false;this.clearEstimate();}
+  // Silence may arrive without a Stop message (unplugged cable, stalled clock).
+  // Do not preserve a BPM or transport claim without recent pulse evidence.
+  expire(time){
+    if(!Number.isFinite(time)||this.lastPulse===null||time-this.lastPulse<MIDI_CLOCK_INPUT_TIMEOUT_MS)return false;
+    this.reset();return true;
+  }
   observe(data,time){
     if(!data||data.length!==1||!Number.isFinite(time))return false;
     const kind=data[0];
     if(kind===MIDI_CLOCK.start||kind===MIDI_CLOCK.continue){
-      this.lastPulse=null;this.intervals=[];this.locked=false;this.running=true;
-      return true;
+      this.reset();this.running=true;return true;
     }
-    if(kind===MIDI_CLOCK.stop){
-      this.lastPulse=null;this.intervals=[];this.locked=false;this.running=false;return true;
-    }
+    if(kind===MIDI_CLOCK.stop){this.reset();return true;}
     if(kind!==MIDI_CLOCK.pulse)return false;
+    this.expire(time);
     if(this.lastPulse!==null){
       const dt=time-this.lastPulse;
-      if(dt<=0||dt>500){this.intervals=[];this.locked=false;this.bpm=null;}
+      // Isolated outliers do not lose the median lock, but a sustained stream
+      // of rejected intervals is not evidence that the old tempo is valid.
+      // Apply the expiry before accepting a new interval as well.
+      if(this.lastValidInterval!==null&&time-this.lastValidInterval>=MIDI_CLOCK_INPUT_TIMEOUT_MS)
+        this.clearEstimate();
+      if(dt<=0)this.clearEstimate();
       else if(dt>=5&&dt<=80){
+        this.lastValidInterval=time;
         this.intervals.push(dt);if(this.intervals.length>48)this.intervals.shift();
         if(this.intervals.length>=24){
           // Median is resistant to occasional late MIDI callbacks.
@@ -176,5 +188,5 @@ export class MidiClockMonitor {
     return true;
   }
   snapshot(){return {running:this.running,locked:this.locked,bpm:this.bpm,
-    samples:this.intervals.length};}
+    samples:this.intervals.length,receiving:this.lastPulse!==null};}
 }

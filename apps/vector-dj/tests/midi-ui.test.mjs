@@ -159,3 +159,33 @@ test('Pending Clock open is revoked by disconnect, hide, or Stop and cannot send
   assert.equal(ui.clock.running,true);assert.equal(sent[0],0xfa);assert.equal(errors.length,0);
   await ui.disconnect();
 });
+test('Passive Clock IN watchdog clears a locked BPM after silence with no extra MIDI callback',async t=>{
+  const {$,document,dom}=await domFixture(t);renderMixerLayout(document,['a','b','c','d']);
+  const before=Object.getOwnPropertyDescriptor(globalThis,'performance');
+  let stamp=1000;
+  Object.defineProperty(globalThis,'performance',{value:{now:()=>stamp},configurable:true});
+  t.after(()=>{if(before)Object.defineProperty(globalThis,'performance',before);else delete globalThis.performance;});
+  const input={id:'clock-input',name:'Synthetic clock source',state:'connected',open:async()=>{},close:async()=>{}};
+  const sent=[],out={id:'out',state:'connected',name:'Never auto-start',open:async()=>{},close:async()=>{},clear(){},send(data){sent.push(data[0]);}};
+  navigator.requestMIDIAccess=async()=>({inputs:new Map([[input.id,input]]),outputs:new Map([[out.id,out]])});
+  const errors=[],ui=mountMidi({beforeConnect:async()=>{},notify:()=>{},onError:e=>errors.push(e)});
+  await $('#midi-connect').onclick();
+  input.onmidimessage({data:new Uint8Array([0xfa])});
+  for(let i=0;i<32;i++){stamp=1000+i*20;input.onmidimessage({data:new Uint8Array([0xf8])});}
+  assert.equal(ui.clockMonitor.snapshot().locked,true);
+  assert.match($('#midi-clock-in').textContent,/125\.00 BPM detected/);
+  const last=stamp;
+  stamp=last+501; // no more input messages, only the watchdog can update the panel
+  for(let i=0;i<15&&ui.clockMonitor.snapshot().locked;i++)await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(ui.clockMonitor.snapshot().locked,false);
+  assert.equal(ui.clockMonitor.snapshot().bpm,null);
+  assert.match($('#midi-clock-in').textContent,/idle.*listening only/);
+  assert.equal(ui.clock.running,false);assert.equal(sent.length,0);
+  for(let i=0;i<25;i++){stamp=last+800+i*25;input.onmidimessage({data:new Uint8Array([0xf8])});}
+  assert.match($('#midi-clock-in').textContent,/100\.00 BPM detected/);
+  input.onmidimessage({data:new Uint8Array([0xfc])});
+  assert.match($('#midi-clock-in').textContent,/idle.*listening only/);
+  await $('#midi-disconnect').onclick();
+  assert.equal(ui.clockMonitor.snapshot().locked,false);
+  assert.equal(sent.length,0);assert.equal(errors.length,0);
+});
