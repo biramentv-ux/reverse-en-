@@ -16,3 +16,25 @@ export function keyRelationship(reference,candidate){
  return 'other';
 }
 export function isKeyMatch(reference,candidate){return ['same','relative','adjacent'].includes(keyRelationship(reference,candidate));}
+// Transposing by one semitone moves seven steps around the Camelot wheel.
+const wheel=n=>((n-1)%12+12)%12+1;
+export function transposeKey(value,semitones){
+ const key=parseMusicalKey(value);if(!key||!Number.isInteger(semitones))return null;
+ return wheel(key.number+7*semitones)+key.mode;
+}
+// Smallest shift (-5..+6) that makes candidate the same or the relative key of reference.
+export function keySyncShift(reference,candidate){
+ const a=parseMusicalKey(reference),b=parseMusicalKey(candidate);if(!a||!b)return null;
+ const shift=((7*(a.number-b.number))%12+12)%12;
+ return shift>6?shift-12:shift;
+}
+// Matching: a symmetric "these two work together" link between tracks.
+export function toggleMatch(a,b){
+ if(!a?.id||!b?.id||a.id===b.id)return null;
+ const linked=(a.matches||[]).includes(b.id);
+ for(const [track,other] of [[a,b],[b,a]]){
+  const rest=(track.matches||[]).filter(id=>id!==other.id);
+  track.matches=linked?rest:[...rest,other.id].slice(-50);
+ }
+ return !linked;
+}
