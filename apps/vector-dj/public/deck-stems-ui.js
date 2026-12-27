@@ -1,4 +1,5 @@
 // Per-deck stem controls. AI results are cached in this browser; chosen files are not.
+import {GrooveCircuit,GROOVES} from './groove-circuit.js';
 import {DECK_MODEL,DECK_MAX_SECONDS,installedModel,installModel,resampleToModelRate,stemKey,saveStems,loadStems} from './ai-stems-onnx.js';
 export const STEM_NAMES=['vocals','drums','bass','other'];
 // Match by file name when all four roles are named; otherwise keep the chosen order.
@@ -28,7 +29,7 @@ async function toDeckStems(stems,buffer,Offline){
   }
   return out;
 }
-export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,onError}){
+export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,onError,getTrack=()=>null,onStems=()=>{}}){
   const document=root.ownerDocument,make=(tag,props={})=>Object.assign(document.createElement(tag),props);
   const panel=make('div',{className:'deck-stems'}),input=make('input',{type:'file',multiple:true,accept:'audio/*,.wav,.flac,.aiff',hidden:true});
   const load=make('button',{type:'button',className:'stems-load',textContent:'STEMS…',title:'Load four pre-separated stems of this track'});
@@ -44,9 +45,14 @@ export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,on
     level.oninput=()=>{if(getDeck()?.stems)getDeck().setStem(i,{level:Number(level.value)});};
     strip.append(mute,level);panel.append(strip);return {mute,level};
   });
-  panel.append(remove);root.append(panel);
+  const circuit=new GrooveCircuit({getDeck,getTrack});
+  const groove=make('select',{className:'groove-pick'});groove.setAttribute('aria-label',`Deck ${letter} Groove Circuit drum loop`);
+  groove.append(make('option',{value:'',textContent:'GROOVE OFF'}),...Object.keys(GROOVES).map(name=>make('option',{value:name,textContent:'GROOVE '+name.toUpperCase()})));
+  groove.onchange=()=>{try{if(groove.value)circuit.start(groove.value);else circuit.stop();}catch(error){circuit.stop();groove.value='';onError(error);}shown='';render();};
+  panel.append(groove,remove);root.append(panel);
   let shown='';
   function render(){
+    circuit.sync();if(!circuit.active)groove.value='';
     const stems=getDeck()?.stems,state=stems?`${stems.muted}|${stems.solo}`:'none';if(state===shown)return;
     if(shown==='none'||!stems)strips.forEach(({level},i)=>{level.value=String(stems?.levels[i]??1);});
     shown=state;panel.classList.toggle('active',!!stems);
@@ -56,7 +62,7 @@ export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,on
   function attach(){
     const deck=getDeck();if(deck?.buffer!==ready.buffer){ready=null;ai.textContent='AI STEMS';throw new Error('The deck loaded another track; the AI stems were discarded.');}
     if(deck.playing){ai.textContent='LOAD AI STEMS';notify(`AI stems for deck ${letter} are ready. Pause the deck and press LOAD AI STEMS.`);return;}
-    deck.attachStems(ready.stems);ready=null;shown='';ai.textContent='AI STEMS';render();notify(`AI stems loaded on deck ${letter}.`);
+    deck.attachStems(ready.stems);onStems();ready=null;shown='';ai.textContent='AI STEMS';render();notify(`AI stems loaded on deck ${letter}.`);
   }
   async function separate(){
     const window=document.defaultView;await ensureAudio();const buffer=getDeck()?.buffer;
@@ -94,9 +100,9 @@ export function mountDeckStems({root,letter,getDeck,ensureAudio,decode,notify,on
       if(!buffer)throw new Error('Load the original track first.');if(deck.playing)throw new Error('Pause this deck before loading stems.');
       load.textContent='DECODING…';const stems=[];for(const file of files)stems.push(await decode(deck.ctx,await file.arrayBuffer()));
       if(deck.buffer!==buffer)throw new Error('The deck loaded another track; stems were discarded.');
-      deck.attachStems(stems);shown='';render();notify(`Stems loaded on deck ${letter}.`);
+      deck.attachStems(stems);onStems();shown='';render();notify(`Stems loaded on deck ${letter}.`);
     }catch(error){onError(error);}finally{load.textContent='STEMS…';input.value='';}
   };
-  remove.onclick=()=>{try{getDeck()?.detachStems();render();}catch(error){onError(error);}};
+  remove.onclick=()=>{try{circuit.stop();getDeck()?.detachStems();render();}catch(error){onError(error);}};
   return {render};
 }
