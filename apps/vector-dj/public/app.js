@@ -1,11 +1,11 @@
-import {renderMemory,adjacentMemoryMark,recallMemory,memoryToHotCues} from './memory-cues.js';
+import {renderMemory,adjacentMemoryMark,recallMemory} from './memory-cues.js';
 import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
 import { AudioEngine } from './engine.js';
 import { waveformBufferAsync, analyzeBpmAsync, synthesize } from './dsp.js';
-import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, waveformGridLines, waveformGridWindow, sourceGridSettings, tempoMarkers, addFlexMarker, updateFlexMarker, detectTempoMarkers,nextBeat,estimateVocals,estimatePhrases} from './beatgrid.js';
+import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, sourceGridSettings, addFlexMarker, updateFlexMarker, detectTempoMarkers,estimateVocals} from './beatgrid.js';
 import {mountSampler} from './sampler-ui.js';
-import {HistoryLog,PrepareList,captureRegion,MergeFx} from './performance-extras.js';
+import {HistoryLog,PrepareList} from './performance-extras.js';
 import {mountPatternPlayer} from './pattern-player-ui.js';
 import {mountPreviewDeck} from './preview-deck-ui.js';
 import {mountSmartPlaylists} from './smart-playlists-ui.js';
@@ -20,7 +20,7 @@ import {mountMidi} from './midi-ui.js';
 import {DECK_IDS} from './mixer-routing.js';
 import {renderMixerLayout} from './mixer-layout.js';
 import {mountCrates} from './crates-ui.js';
-import {parseMusicalKey,isKeyMatch,transposeKey,keySyncShift,toggleMatch} from './harmonic-key.js';
+import {parseMusicalKey,isKeyMatch,transposeKey,keySyncShift} from './harmonic-key.js';
 import {estimateMusicalKey} from './key-analysis.js';
 import {mountAudioOutputs} from './audio-outputs.js';
 import {mountDvsLab} from './dvs-lab-ui.js';
@@ -36,7 +36,6 @@ import {midiTargets} from './midi-targets.js';
 import {recordMasterLoop} from './loop-rec.js';
 import {Cruise} from './cruise.js';
 import {decodeAudio as decodeStemAudio} from './audio-decode.js';
-import {StreamingRecorderSink} from './record-to-file.js';
 import {AdaptiveSyncSupervisor} from './adaptive-sync.js';
 import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
@@ -46,6 +45,10 @@ import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PAT
 import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
 import {mountRekordboxLocalModes} from './rekordbox-local-modes-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
+import {createWaveformPainter,CUE_COLORS} from './waveform-draw.js';
+import {mountTrackTools,TRACK_COLORS} from './track-labels-ui.js';
+import {mountMixRecorder} from './mix-recorder-ui.js';
+import {mountDeckView} from './deck-view.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -53,6 +56,7 @@ const engine = new AudioEngine();
 engine.onError=error=>fail(error);
 engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.decks.indexOf(link.follower)].toUpperCase(),source=DECK_IDS[engine.decks.indexOf(changed)].toUpperCase();notify(`Deck ${follower} tempo follow stopped: deck ${source} transport changed.`);};
 const decks = DECK_IDS.map(id=>({id,track:null,loading:false,taps:[],loops:0}));
+const {drawWave,drawDetail}=createWaveformPainter({document,engine});
 renderMixerLayout(document,DECK_IDS);
 mountGlobalFxUnits({document,engine,notify,onError:fail});
 $('#sync-master').addEventListener('change',()=>{if(engine.stopTempoFollow())notify('Tempo follow stopped after changing the sync leader.');renderLibrary();});
@@ -115,8 +119,7 @@ const playLog=new HistoryLog(localStore),prepare=new PrepareList(localStore);
 function notePlayed(id){history.add(id);const track=tracks.find(t=>t.id===id);if(track)playLog.add(track);}
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null,cueBankUI=null;
 let fluxUI=[],flipUI=[];
-let recorder = null, recordingStarting = false, recordStarted = 0, recordingUrl = null, toastTimer, recordLimitTimer, importing = false;
-let pendingFileSink=null,activeFileWriter=null,recordingFilePicking=false;
+let toastTimer, importing = false;
 const demos = [
   { id: 'demo-1', title: 'After the last train', artist: 'VECTOR Originals · Deep house', bpm: 120, seed: 1, duration: 32 },
   { id: 'demo-2', title: 'Blue hour radio', artist: 'VECTOR Originals · Night drive', bpm: 124, seed: 2, duration: 64 * 60 / 124 },
@@ -405,191 +408,6 @@ async function toggle(index) {
   if(d.cueHold&&d.cueHold.track===d.track&&deck.playing&&deck.source===d.cueHold.source){d.cueHold=null;notePlayed(d.track.id);if(view==='history')renderLibrary();return;}
   if (deck.playing) deck.pause(); else { deck.play(); notePlayed(d.track.id); if (view === 'history') renderLibrary(); }
 }
-const CUE_COLORS={red:'#ff4d4d',orange:'#ff9f1c',yellow:'#ffd60a',green:'#3ddc84',aqua:'#2ec4e6',blue:'#4d7cff',purple:'#b07cff',pink:'#ff6fb5'};
-const TRACK_COLORS={pink:'🩷',red:'🔴',orange:'🟠',yellow:'🟡',green:'🟢',aqua:'🩵',blue:'🔵',purple:'🟣'};
-const PHRASE_COLORS={intro:'#4b7bd1',verse:'#6a6f78',build:'#d9a520',drop:'#e0524a',break:'#3fa96b',outro:'#7a5fc0'};
-function mountTrackLabels(){
-  decks.forEach((d,index)=>{
-    const panel=document.createElement('div');panel.className='track-labels';const letter=d.id.toUpperCase();
-    panel.innerHTML=`<label>COLOR <select class="track-color-pick" aria-label="Deck ${letter} track color"><option value="">none</option>${Object.keys(TRACK_COLORS).map(name=>`<option value="${name}">${TRACK_COLORS[name]} ${name}</option>`).join('')}</select></label>
-      <label>MY TAGS <input class="track-tags" maxlength="200" placeholder="warmup, vocal" aria-label="Deck ${letter} tags, separated by commas"></label>
-      <button type="button" class="active-loop-set" title="Engage this loop automatically when playback reaches it">SAVE ACTIVE LOOP</button><button type="button" class="active-loop-clear">CLEAR ACTIVE LOOP</button><output class="phrase-readout" title="Estimated from loudness"></output><button type="button" class="instant-double" title="Copy the other deck's track, position and tempo here">INSTANT DOUBLE</button><button type="button" class="half-double" aria-pressed="false" title="Let Beat Sync use half or double tempo">SYNC ×½ / ×2</button><button type="button" class="memory-to-hot">MEMORY → HOT CUE</button><button type="button" class="grid-lock" aria-pressed="false" title="Protect BPM and beatgrid from edits">ANALYSIS LOCK</button><button type="button" class="tick" aria-pressed="false" title="Metronome on the beatgrid">TICK</button><button type="button" class="censor-in">CENSOR IN</button><button type="button" class="censor-out">CENSOR OUT</button><button type="button" class="censor-clear">CLEAR CENSOR</button><button type="button" class="track-match" title="Link or unlink this track with the sync leader's track">MATCH WITH LEADER</button><output class="match-readout"></output><button type="button" class="mix-point-set">SET MIX POINT</button><button type="button" class="mix-point-clear">CLEAR MIX POINT</button><button type="button" class="mix-link" aria-pressed="false" title="Start this deck from its mix point when the sync leader reaches its own">MIX POINT LINK</button>`;
-    d.root.append(panel);
-    const save=action(async()=>{
-      const track=d.track;if(!track){notify('Load a track first.');return;}
-      track.color=panel.querySelector('.track-color-pick').value;
-      track.tags=[...new Set(panel.querySelector('.track-tags').value.split(',').map(t=>t.trim().slice(0,32)).filter(Boolean))].slice(0,10);
-      await persist(track);renderLibrary();
-    });
-    panel.querySelector('.track-color-pick').onchange=save;panel.querySelector('.track-tags').onchange=save;
-    for(const [selector,clear] of [['.mix-point-set',false],['.mix-point-clear',true]])panel.querySelector(selector).onclick=action(async()=>{
-      const track=d.track,deck=engine.decks[index];if(!track||!deck?.buffer){notify('Load a track first.');return;}
-      track.mixPoint=clear?null:deck.position();if(clear)armMixLink(d,false);await persist(track);
-      notify(clear?'Mix point cleared.':`Mix point saved at ${track.mixPoint.toFixed(2)}s.`);
-    });
-    panel.querySelector('.mix-link').onclick=action(async()=>{
-      if(d.linkArmed){armMixLink(d,false);notify('Mix Point Link off.');return;}
-      const leader=decks.find(deck=>deck.id===$('#sync-master').value);
-      if(leader===d){notify('This deck is the sync leader; arm the other deck.');return;}
-      if(d.track?.mixPoint==null||leader?.track?.mixPoint==null){notify('Set a mix point on this deck and on the sync leader.');return;}
-      if(engine.decks[index].playing){notify('Pause this deck before arming Mix Point Link.');return;}
-      armMixLink(d,true);notify('Armed: this deck starts when the leader reaches its mix point.');
-    });
-    const tools=document.createElement('div');tools.className='mix-tools';
-    tools.innerHTML=`<button type="button" class="wave-out" aria-label="Deck ${d.id.toUpperCase()} zoom detail waveform out">WAVE −</button><output class="wave-span">8s</output><button type="button" class="wave-in" aria-label="Deck ${d.id.toUpperCase()} zoom detail waveform in">WAVE +</button><button type="button" class="capture" title="Copy the loop, or 4 beats from the playhead, into a free sampler pad">CAPTURE</button><label>MERGE FX <input type="range" class="merge-level" min="0" max="1" step="0.01" value="0" aria-label="Deck ${d.id.toUpperCase()} Merge FX build-up"></label><button type="button" class="merge-drop">DROP</button>`;
-    panel.append(tools);
-    const zoom=factor=>{d.detailSeconds=Math.min(32,Math.max(2,(d.detailSeconds||8)*factor));tools.querySelector('.wave-span').textContent=`${d.detailSeconds}s`;};
-    tools.querySelector('.wave-in').onclick=()=>zoom(.5);tools.querySelector('.wave-out').onclick=()=>zoom(2);
-    $('.detail-wave',d.root).addEventListener('wheel',event=>{event.preventDefault();zoom(event.deltaY<0?.5:2);},{passive:false});
-    tools.querySelector('.capture').onclick=action(async()=>{
-      const deck=engine.decks?.[index];if(!d.track||!deck?.buffer){notify('Load a track first.');return;}
-      const region=captureRegion({loop:deck.loop,position:deck.position(),bpm:d.track.bpm,duration:deck.buffer.duration});
-      const pad=engine.sampler.slots.findIndex(slot=>!slot.buffer);
-      if(!region){notify('Nothing left to capture at the end of the track.');return;}
-      if(pad<0){notify('All sampler pads are full; clear one first.');return;}
-      const from=Math.round(region.start*deck.buffer.sampleRate),length=Math.round(region.duration*deck.buffer.sampleRate);
-      const cut=engine.ctx.createBuffer(deck.buffer.numberOfChannels,length,deck.buffer.sampleRate);
-      for(let c=0;c<cut.numberOfChannels;c++)cut.copyToChannel(deck.buffer.getChannelData(c).subarray(from,from+length),c);
-      samplerUI.addRecording(pad,cut,`${d.track.title}`.slice(0,40));notify(`Captured into sampler pad ${pad+1}.`);
-    });
-    d.merge=new MergeFx({getDeck:()=>engine.decks?.[index],
-      startRoll:beats=>{const deck=engine.decks[index],region=d.track&&beatLoopForTrack(d.track,deck.position(),beats,deck.buffer.duration,{quantize:!!d.track.quantize});return !!region&&!!fluxUI[index]?.controller.beginRoll(region,'merge');},
-      endRoll:()=>fluxUI[index]?.controller.release('merge')});
-    const lever=tools.querySelector('.merge-level');
-    lever.oninput=()=>{lever.value=d.merge.setLevel(lever.value);};
-    tools.querySelector('.merge-drop').onclick=action(async()=>{
-      lever.value=0;if(!d.merge.drop()){notify('Raise MERGE FX first.');return;}
-      // The drop also starts the other deck if it is loaded, paused and can be beat matched.
-      const other=index^1,next=decks[other],audio=engine.decks[other];
-      if(!next?.track||!audio?.buffer||audio.playing)return;
-      if(next.track.mixPoint!=null)audio.seek(next.track.mixPoint);
-      if(d.track?.bpm&&next.track.bpm)try{engine.syncTo(other,next.track,d.track,index);}catch(error){notify(error.message);}
-      if(!audio.playing)audio.play();
-      notePlayed(next.track.id);
-    });
-    panel.querySelector('.instant-double').onclick=action(async()=>{
-      const master=decks.findIndex(deck=>deck.id===$('#sync-master').value);
-      const from=master>=0&&master!==index?master:index^1,source=engine.decks[from],track=decks[from].track;
-      if(!track||!source?.buffer){notify('Load a track on the other deck first.');return;}
-      if(!await loadTrack(track,index))return;
-      const deck=engine.decks[index];
-      if(deck.keyLocked!==source.keyLocked)await deck.setKeyLock(source.keyLocked);
-      const playing=source.playing,when=deck.ctx.currentTime+.15;
-      deck.rate=source.rate;deck.offset=source.positionAtTime(when);
-      if(playing)deck.play(when);else deck.seek(deck.offset);
-      notify(`Instant double of deck ${decks[from].id.toUpperCase()}.`);
-    });
-    panel.querySelector('.half-double').onclick=event=>{
-      const deck=engine.decks?.[index];if(!deck){notify('Load a track first.');return;}
-      deck.halfDoubleSync=!deck.halfDoubleSync;
-      event.currentTarget.classList.toggle('active',deck.halfDoubleSync);event.currentTarget.setAttribute('aria-pressed',String(deck.halfDoubleSync));
-    };
-    panel.querySelector('.memory-to-hot').onclick=action(async()=>{
-      if(!d.track){notify('Load a track first.');return;}
-      const added=memoryToHotCues(d.track);
-      if(added){await persist(d.track);decks.filter(deck=>deck.track===d.track).forEach(updatePads);}
-      notify(added?`${added} memory cues copied to Hot Cues.`:'No memory cues to copy, or no free Hot Cue slot.');
-    });
-    panel.querySelector('.grid-lock').onclick=action(async()=>{
-      if(!d.track){notify('Load a track first.');return;}
-      d.track.gridLock=!d.track.gridLock;await persist(d.track);showLocks();
-      notify(d.track.gridLock?'Beatgrid and BPM locked.':'Beatgrid unlocked.');
-    });
-    // Capture phase: runs before the controls' own handlers.
-    for(const type of ['click','change'])d.root.addEventListener(type,event=>{
-      if(!d.track?.gridLock||!event.target.closest?.('.grid-controls,.tap,.bpm-input'))return;
-      event.stopImmediatePropagation();event.preventDefault();
-      if(event.target.matches('.bpm-input'))event.target.value=d.track.bpm||'';
-      notify('Analysis Lock is on for this track.');
-    },true);
-    panel.querySelector('.tick').onclick=event=>{
-      d.tick=!d.tick;d.tickAt=null;
-      event.currentTarget.classList.toggle('active',d.tick);event.currentTarget.setAttribute('aria-pressed',String(d.tick));
-    };
-    panel.querySelector('.censor-in').onclick=()=>{
-      if(!d.track||!engine.decks[index]?.buffer){notify('Load a track first.');return;}
-      d.censorIn={track:d.track,at:engine.decks[index].position()};notify('Censor start marked; press CENSOR OUT at the end.');
-    };
-    panel.querySelector('.censor-out').onclick=action(async()=>{
-      const from=d.censorIn,end=engine.decks[index]?.position();
-      if(!from||from.track!==d.track||!(end>from.at)){notify('Press CENSOR IN first, then CENSOR OUT later in the track.');return;}
-      d.track.censor=[...(d.track.censor||[]),{start:from.at,end}].slice(-32);d.censorIn=null;await persist(d.track);
-      notify(`Censored ${from.at.toFixed(2)}s–${end.toFixed(2)}s.`);
-    });
-    panel.querySelector('.censor-clear').onclick=action(async()=>{
-      if(!d.track)return;d.track.censor=[];engine.decks[index]?.setCensored(false);await persist(d.track);notify('Censor regions cleared.');
-    });
-    panel.querySelector('.track-match').onclick=action(async()=>{
-      const track=d.track,leader=decks.find(deck=>deck.id===$('#sync-master').value)?.track;
-      if(!track||!leader){notify('Load tracks on this deck and on the sync leader.');return;}
-      const linked=toggleMatch(track,leader);
-      if(linked===null){notify('Pick a sync leader with a different track.');return;}
-      await persist(track);await persist(leader);showMatches();renderLibrary();
-      notify(linked?'Tracks matched.':'Match removed.');
-    });
-    for(const [selector,clear] of [['.active-loop-set',false],['.active-loop-clear',true]])panel.querySelector(selector).onclick=action(async()=>{
-      const track=d.track,loop=engine.decks[index]?.loop;if(!track){notify('Load a track first.');return;}
-      if(!clear&&!loop){notify('Set a loop first, then save it as the active loop.');return;}
-      track.activeLoop=clear?null:{start:loop.start,end:loop.end};d.activeDone=true;await persist(track);notify(clear?'Active loop cleared.':'Active loop saved.');
-    });
-  });
-}
-function armMixLink(d,on){
-  d.linkArmed=on;d.linkLast=null;const button=$('.mix-link',d.root);
-  if(button){button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));}
-}
-// A timer rather than the animation frame, so it still fires while the tab is hidden.
-function runMixLinks(){
-  decks.forEach((d,index)=>{
-    if(!d.linkArmed)return;
-    const leaderIndex=decks.findIndex(deck=>deck.id===$('#sync-master').value),leader=decks[leaderIndex];
-    const audio=engine.decks[leaderIndex],deck=engine.decks[index],point=leader?.track?.mixPoint;
-    if(leaderIndex===index||point==null||d.track?.mixPoint==null||!deck?.buffer||deck.playing){armMixLink(d,false);return;}
-    if(!audio.playing){d.linkLast=null;return;}
-    const position=audio.position(),last=d.linkLast;d.linkLast={track:leader.track,position};
-    if(last?.track!==leader.track||!(last.position<point&&position>=point&&position-last.position<2))return;
-    armMixLink(d,false);
-    try{
-      deck.seek(d.track.mixPoint);
-      if(d.track.bpm&&leader.track.bpm)engine.syncTo(index,d.track,leader.track,leaderIndex);
-      if(!deck.playing)deck.play();
-      notePlayed(d.track.id);notify('Mix Point Link started the deck.');
-    }catch(error){fail(error);}
-  });
-}
-window.setInterval(runMixLinks,30);
-function showLocks(){
-  for(const d of decks){const button=$('.grid-lock',d.root);if(!button)continue;
-    button.classList.toggle('active',!!d.track?.gridLock);button.setAttribute('aria-pressed',String(!!d.track?.gridLock));
-  }
-}
-function runCensorAndTick(){
-  decks.forEach((d,index)=>{
-    const deck=engine.decks?.[index];if(!deck?.buffer||!d.track)return;
-    const playing=deck.playing,position=playing?deck.position():0;
-    deck.setCensored(playing&&(d.track.censor||[]).some(r=>position>=r.start-.015&&position<r.end));
-    if(!d.tick||!playing||!d.track.bpm)return;
-    const beat=nextBeat(d.track,position),now=deck.ctx.currentTime,when=now+(beat.position-position)/deck.rateAtTime(now);
-    if(when-now>.08||d.tickAt===beat.position)return;
-    d.tickAt=beat.position;
-    const click=deck.ctx.createOscillator(),gain=deck.ctx.createGain();
-    click.frequency.value=beat.downbeat?1760:1175;gain.gain.setValueAtTime(.35,when);gain.gain.exponentialRampToValueAtTime(.001,when+.03);
-    click.connect(gain);gain.connect(deck.trim);click.start(when);click.stop(when+.04);
-  });
-}
-window.setInterval(runCensorAndTick,15);
-function showMatches(){
-  for(const d of decks){const out=$('.match-readout',d.root);if(!out)continue;
-    const names=(d.track?.matches||[]).map(id=>tracks.find(t=>t.id===id)?.title).filter(Boolean);
-    out.textContent=names.length?'MATCHED: '+names.join(', '):'';
-  }
-}
-function showTrackLabels(d,track,buffer){
-  const panel=$('.track-labels',d.root);if(!panel)return;
-  panel.querySelector('.track-color-pick').value=track.color||'';panel.querySelector('.track-tags').value=(track.tags||[]).join(', ');
-  d.activeDone=false;d.lastPosition=0;armMixLink(d,false);d.merge?.reset();d.censorIn=null;d.tickAt=null;engine.decks[decks.indexOf(d)]?.setCensored(false);showLocks();showMatches();
-  d.phrases=track.bpm&&buffer.getChannelData?estimatePhrases(buffer.getChannelData(0),buffer.sampleRate,track.bpm,track.gridAnchor||0):[];
-}
 function renderLibrary() {
   const crate=crateUI?.current();if(view.startsWith('crate:')&&!crate)view='all';
   let filtered = (crate?crateUI.ordered(crate):tracks.filter(t => view === 'all' || view === 'favorites' && t.favorite || view === 'demo' && t.seed || view === 'history' && playLog.plays(historyDate||playLog.dates()[0]).some(p=>p.id===t.id) || view === 'prepare' && prepare.has(t.id))).filter(t=>`${t.title} ${t.artist} ${musicalKey(t)} ${t.genre||''} ${t.album||''} ${t.label||''} ${(t.tags||[]).join(' ')} ${t.color||''}`.toLowerCase().includes($('#search').value.toLowerCase()));
@@ -697,52 +515,6 @@ function renderListTools(){
   select.replaceChildren(...dates.map(date=>new Option(`${date} (${playLog.plays(date).length})`,date)));
   select.value=dates.includes(historyDate)?historyDate:dates[0]||'';
 }
-function drawWave(d, index, audioTime=engine.ctx?.currentTime||0) {
-  const canvas = $('.waveform', d.root), width = canvas.clientWidth, height = canvas.clientHeight, ratio = devicePixelRatio || 1;
-  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) { canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio); }
-  const c = canvas.getContext('2d'); c.setTransform(ratio,0,0,ratio,0,0); c.clearRect(0,0,width,height);
-  const color = ['#a9e755','#62bbf4','#edb48b','#bba4f4'][index];
-  const traktorAmplitudePalette=document.body.dataset.djSkin==='traktor';
-  c.strokeStyle = '#28313b'; c.lineWidth=1;
-  for (let i=1;i<8;i++) { c.beginPath();c.moveTo(width*i/8,0);c.lineTo(width*i/8,height);c.stroke(); }
-  c.beginPath();c.moveTo(0,height/2);c.lineTo(width,height/2);c.stroke();
-  if (!d.track) return;
-  const deck = engine.decks[index], pos = deck.positionAtTime(audioTime), fraction = pos / d.track.duration, peaks = d.track.peaks || [];
-  for(const phrase of d.phrases||[]){c.fillStyle=PHRASE_COLORS[phrase.name];c.fillRect(phrase.start/d.track.duration*width,height-4,Math.max(1,(phrase.end-phrase.start)/d.track.duration*width-1),4);}
-  c.fillStyle='#ff8ad8';for(const v of d.track.vocals||[])c.fillRect(v.start/d.track.duration*width,0,Math.max(1,(v.end-v.start)/d.track.duration*width),3);
-  if(d.track.mixPoint!=null){c.fillStyle='#ffffff';c.fillRect(d.track.mixPoint/d.track.duration*width,0,2,height);c.font='8px Consolas';c.fillText('MIX',d.track.mixPoint/d.track.duration*width+4,height-6);}
-  if(d.track.bpm){
-    const key=[d.track.bpm,d.track.gridAnchor,d.track.gridBeat,d.track.gridOverride,d.track.duration];
-    if(!d.gridCache||key.some((v,i)=>v!==d.gridCache.key[i])||d.gridCache.tempos!==tempoMarkers(d.track))d.gridCache={key,tempos:tempoMarkers(d.track),lines:waveformGridLines(d.track,d.track.duration)};
-    for(const line of d.gridCache.lines){const x=line.time/d.track.duration*width;c.strokeStyle=line.major?'#6d7b8a':'#303b46';c.beginPath();c.moveTo(x,0);c.lineTo(x,height);c.stroke();}
-  }
-  if (deck.loop) { c.fillStyle = color+'18'; c.fillRect(deck.loop.start/d.track.duration*width,0,(deck.loop.end-deck.loop.start)/d.track.duration*width,height); }
-  for (let x=0;x<width;x+=3) {
-    const peak = peaks[Math.floor(x / width * peaks.length)] || 0;
-    // Traktor-themed colors are based on peak AMPLITUDE ONLY; they do not
-    // pretend to be NI's frequency-domain Spectrum or RX Stems analysis.
-    const visual = peak>.72?'#fb945f':peak>.42?'#e755ac':peak>.20?'#696afb':'#3ed4fa';
-    c.fillStyle = traktorAmplitudePalette ? (x/width < fraction?visual:'#6e7480') :
-      x/width < fraction ? color : ['#52693d','#355a73','#715643','#58496f'][index];
-    const h = Math.max(1, peak * height * .9); c.fillRect(x, (height-h)/2,2,h);
-  }
-  d.track.cues.forEach((point, i) => { if (point == null) return; const x=point/d.track.duration*width;c.fillStyle=CUE_COLORS[d.track.cueColors?.[i]]||color;c.fillRect(x,0,CUE_COLORS[d.track.cueColors?.[i]]?2:1,height);c.font='8px Consolas';c.fillText(String(i+1),x+3,9); });
-  if(Number.isFinite(d.cuePoint)){const x=Math.min(width-2,Math.max(0,d.cuePoint/d.track.duration*width));c.fillStyle='#ffad4d';c.fillRect(x,0,2,height);c.font='9px Consolas';c.fillText('CUE',x+3,height-3);}
-  c.fillStyle='#f2f7ff';c.fillRect(Math.min(width-1,fraction*width),0,1,height);
-}
-function drawDetail(d,index,audioTime){
-  const canvas=$('.detail-wave',d.root),width=canvas.clientWidth,height=canvas.clientHeight,ratio=devicePixelRatio||1;
-  if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);}
-  const c=canvas.getContext('2d');c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,width,height);if(!d.track||!width||!height)return;
-  const deck=engine.decks[index],position=deck.positionAtTime(audioTime),span=d.detailSeconds||8,start=position-span/2,end=position+span/2,duration=deck.buffer.duration,peaks=d.detailPeaks||[],color=['#a9e755','#62bbf4','#edb48b','#bba4f4'][index];
-  const traktorAmplitudePalette=document.body.dataset.djSkin==='traktor';
-  if(deck.loop){const left=Math.max(0,(deck.loop.start-start)/span*width),right=Math.min(width,(deck.loop.end-start)/span*width);if(right>left){c.fillStyle=color+'18';c.fillRect(left,0,right-left,height);}}
-  for(const line of waveformGridWindow(d.track,duration,start,end)){const x=(line.time-start)/span*width;c.strokeStyle=line.major?'#8594a4':'#394656';c.beginPath();c.moveTo(x,0);c.lineTo(x,height);c.stroke();}
-  for(let x=0;x<width;x+=2){const at=start+x/width*span;if(at<0||at>=duration)continue;const first=Math.max(0,Math.floor(at/duration*peaks.length)),last=Math.min(peaks.length,Math.max(first+1,Math.ceil((at+2*span/width)/duration*peaks.length)));let peak=0;for(let i=first;i<last;i++)peak=Math.max(peak,peaks[i]||0);c.fillStyle=traktorAmplitudePalette?(at<position?(peak>.72?'#fb945f':peak>.42?'#e755ac':peak>.20?'#696afb':'#3ed4fa'):'#677486'):(at<position?color:['#52693d','#355a73','#715643','#58496f'][index]);const h=Math.max(1,peak*height*.88);c.fillRect(x,(height-h)/2,1.5,h);}
-  d.track.cues.forEach((point,i)=>{if(point==null||point<start||point>end)return;const x=(point-start)/span*width;c.fillStyle=CUE_COLORS[d.track.cueColors?.[i]]||color;c.fillRect(x,0,CUE_COLORS[d.track.cueColors?.[i]]?2:1,height);c.font='8px Consolas';c.fillText(String(i+1),x+2,9);});
-  if(Number.isFinite(d.cuePoint)&&d.cuePoint>=start&&d.cuePoint<=end){const x=(d.cuePoint-start)/span*width;c.fillStyle='#ffad4d';c.fillRect(x,0,2,height);c.font='9px Consolas';c.fillText('CUE',x+3,height-3);}
-  c.fillStyle='#f2f7ff';c.fillRect(width/2,0,1,height);
-}
 const meterData = new Uint8Array(256);
 function level(analyser) { analyser.getByteTimeDomainData(meterData); let sum=0; for(const n of meterData) sum+=((n-128)/128)**2;return Math.min(1,Math.sqrt(sum/meterData.length)*2); }
 function frame() {
@@ -787,114 +559,13 @@ function frame() {
     $('#audio-status').classList.toggle('ready',running);$('#audio-status').lastChild.textContent=running?' AUDIO READY':' AUDIO SUSPENDED';
     $('#status-detail').textContent=`${(engine.ctx.sampleRate/1000).toFixed(1)} kHz · ${Math.round((engine.ctx.baseLatency || 0)*1000)} ms reported base latency · ${engine.outputMode==='split'?'Split: L headphones / R master':engine.outputMode==='dual'?'Separate master / headphones':'Stereo master'}`;
   }
-  if(recorder?.state==='recording') {
-    $('#record-label').textContent=`Stop · ${time((performance.now()-recordStarted)/1000)}`;
-  }
+  mixRecorder.tick();
   flipUI.forEach(panel=>panel.tick());
   samplerUI?.render();
   requestAnimationFrame(frame);
 }
-async function recordMix(){
-  if(recorder?.state==='recording') {$('#record').disabled=true;recorder.stop();return;}
-  if(recorder||recordingStarting)return;
-  if(recordingUrl){if(!$('#recording-dialog').open)$('#recording-dialog').showModal();notify('Save or discard the current recording before starting another.');return;}
-  recordingStarting=true;$('#record').disabled=true;
-  try{await engine.init();}finally{recordingStarting=false;$('#record').disabled=false;}
-  if(!window.MediaRecorder) throw new Error('Recording is not supported in this browser. Try current Chrome.');
-  if(!engine.recordBus?.stream)throw new Error('Recording output is unavailable on this audio device.');
-  const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
-  if(!mime) throw new Error('No supported recording codec. Try current Chrome.');
-  const chunks=[];let recordingFailed=false;
-  const streamToFile=pendingFileSink;
-  pendingFileSink=null;
-  activeFileWriter=streamToFile?new StreamingRecorderSink(streamToFile):null;
-  recorder=new MediaRecorder(engine.recordBus.stream,{mimeType:mime});
-  recorder.ondataavailable=e=>{
-    if(!e.data.size)return;
-    if(activeFileWriter){
-      try{activeFileWriter.append(e.data);}
-      catch(error){
-        recordingFailed=true;
-        notify('Disk recording was interrupted: '+error.message);
-        if(recorder?.state==='recording')recorder.stop();
-      }
-    }else chunks.push(e.data);
-  };
-  recorder.onerror=()=>{recordingFailed=true;$('#record').disabled=true;notify('Recording failed. Checking whether any partial audio can be saved.');};
-  recorder.onstop=async()=>{
-    clearTimeout(recordLimitTimer);
-    const writer=activeFileWriter;activeFileWriter=null;
-    if(writer){
-      try {
-        if(recordingFailed)throw new Error('MediaRecorder stopped with an error.');
-        const result=await writer.finish();
-        notify('60-minute file recording saved: '+result.chunks+' chunks, '+
-          (result.bytes/1048576).toFixed(1)+' MiB. Verify the file with FFprobe.');
-      }catch(error){
-        await writer.abort();
-        notify('Disk recording failed: '+error.message+'. Do not use this file as verified evidence.');
-      }finally{
-        recorder=null;$('#record').disabled=false;$('#record').classList.remove('active');
-        $('#record-label').textContent='Record mix';$('#record-hour').disabled=false;
-      }
-      return;
-    }
-    const blob=new Blob(chunks,{type:mime});
-    recorder=null;$('#record').disabled=false;$('#record').classList.remove('active');$('#record-label').textContent='Record mix';$('#record-hour').disabled=false;
-    if(!blob.size){notify('No audio data was recorded. Please try again.');return;}
-    if(recordingUrl) URL.revokeObjectURL(recordingUrl);
-    recordingUrl=URL.createObjectURL(blob);$('#recording-preview').src=recordingUrl;$('#recording-download').href=recordingUrl;
-    $('#recording-download').download=`vector-mix-${new Date().toISOString().replace(/[:.]/g,'-')}.${mime.includes('ogg')?'ogg':'webm'}`;
-    $('#recording-size').textContent=`${recordingFailed?'INCOMPLETE RECORDING · ':''}${time((performance.now()-recordStarted)/1000)} · ${(blob.size/1024/1024).toFixed(2)} MB · ${mime.includes('ogg')?'OGG':'WebM'} / Opus`;
-    $('#recording-dialog').showModal();
-  };
-  try{recorder.start(1000);}
-  catch(error){
-    recorder=null;$('#record').disabled=false;
-    if(activeFileWriter){await activeFileWriter.abort();activeFileWriter=null;}
-    throw error;
-  }
-  recordStarted=performance.now();$('#record').classList.add('active');
-  $('#record-hour').disabled=true;
-  notify(activeFileWriter?'Recording directly to file. Click Stop to finish, max 60 minutes.':'Recording master into browser memory. Click Stop to save your mix.');
-  const maxMinutes=streamToFile?60:20;
-  recordLimitTimer=setTimeout(()=>{
-    if(recorder?.state==='recording'){
-      $('#record').disabled=true;recorder.stop();
-      notify(maxMinutes+' minute recording limit reached. Finalizing audio.');
-    }
-  },maxMinutes*60*1000);
-}
-$('#record').onclick=action(async()=>{if(!recordingFilePicking)await recordMix();});
-$('#record-hour').onclick=action(async()=>{
-  if(recorder||recordingStarting||recordingFilePicking||pendingFileSink||recordingUrl)
-    throw new Error('Finish or save the current recording before starting a file session.');
-  if(typeof window.showSaveFilePicker!=='function')
-    throw new Error('Direct-to-file recording needs File System Access API in a secure desktop browser, such as Chrome or Edge.');
-  recordingFilePicking=true;$('#record').disabled=true;$('#record-hour').disabled=true;
-  try{
-    const handle=await window.showSaveFilePicker({
-      suggestedName:'vector-master-60min-'+new Date().toISOString().slice(0,10)+'.webm',
-      types:[{description:'WebM recording',accept:{'audio/webm':['.webm']}}]
-    });
-    pendingFileSink=await handle.createWritable();
-    await recordMix();
-    if(!recorder)throw new Error('Recording could not start. The output file was not accepted.');
-  }finally{
-    if(!recorder){
-      try{await pendingFileSink?.abort();}catch{}
-      if(activeFileWriter){await activeFileWriter.abort();activeFileWriter=null;}
-      pendingFileSink=null;
-      $('#record').disabled=false;$('#record-hour').disabled=false;
-    }
-    recordingFilePicking=false;
-  }
-});
-$('#close-recording').onclick=()=>{$('#recording-preview').pause();$('#recording-dialog').close();};
-$('#recording-dialog').addEventListener('close',()=>{$('#recording-preview').pause();$('#recording-discard-confirmation').hidden=true;});
-$('#recording-discard').onclick=()=>{if(recordingUrl){$('#recording-discard-confirmation').hidden=false;$('#recording-discard-cancel').focus();}};
-$('#recording-discard-cancel').onclick=()=>{$('#recording-discard-confirmation').hidden=true;$('#recording-discard').focus();};
-$('#recording-discard-confirm').onclick=()=>{if(!recordingUrl)return;$('#recording-preview').pause();$('#recording-preview').removeAttribute('src');$('#recording-download').removeAttribute('href');URL.revokeObjectURL(recordingUrl);recordingUrl=null;$('#recording-dialog').close();notify('In-app recording discarded. Any downloaded file is unchanged.');};
+const mixRecorder=mountMixRecorder({document,window,engine,action,notify,time});
+mountDeckView({document,storage:localStore});
 $('#crossfade').oninput=e=>engine.setCrossfade(e.target.value);
 $('#center-fade').onclick=()=>{$('#crossfade').value=.5;engine.setCrossfade(.5);};
 $('#master').oninput=e=>{engine.setMaster(e.target.value);$('#master-value').textContent=`${Math.round(e.target.value*100)}%`;};
@@ -1036,7 +707,7 @@ document.addEventListener('keydown',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].in
 document.addEventListener('keyup',e=>{const i=['KeyZ','KeyX','KeyC','KeyV'].indexOf(e.code);if(i>=0&&heldSamplerKeys.delete(e.code))samplerUI?.release(i,'keyboard');});
 window.addEventListener('blur',()=>{decks.forEach(deck=>{deck.releaseHotCue?.();deck.releaseCue?.();});engine.decks.forEach(deck=>deck.endNudge());heldSamplerKeys.clear();for(let i=0;i<4;i++)samplerUI?.release(i);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){decks.forEach(deck=>{deck.releaseHotCue?.();deck.releaseCue?.();});engine.decks.forEach(deck=>deck.endNudge());}});
-window.addEventListener('beforeunload',e=>{if(recorder||recordingStarting||recordingFilePicking||recordingUrl){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(mixRecorder.hasUnsaved()){e.preventDefault();e.returnValue='';}});
 
 
 let restoringSession=false,sessionDirty=false,lastRecoveryFingerprint='';
@@ -1061,7 +732,7 @@ function saveRecoveryPoint(){
   }
 }
 restoreSessionButton.onclick=action(async()=>{
-  if(restoringSession||recorder||recordingStarting||recordingFilePicking||engine.decks.some(deck=>deck.playing) || decks.some(deck=>deck.loading)){
+  if(restoringSession||mixRecorder.isRecording()||engine.decks.some(deck=>deck.playing) || decks.some(deck=>deck.loading)){
     notify('Pause all decks, wait for track loading and stop recording before restoring a saved set.');return;
   }
   const snapshot=sessionRecovery.read();
@@ -1127,7 +798,9 @@ window.addEventListener('pagehide',saveRecoveryPoint);
 window.addEventListener('beforeunload',saveRecoveryPoint);
 
 renderDecks();
-mountTrackLabels();
+const {showTrackLabels}=mountTrackTools({document,window,engine,decks,
+  getTracks:()=>tracks,getSampler:()=>samplerUI,getFlux:index=>fluxUI[index],
+  action,notify,fail,persist,renderLibrary,loadTrack,updatePads,notePlayed});
 mountTempoRanges();
 mountCruise();
 fluxUI=decks.map((entry,index)=>mountFluxReverse({root:entry.root,letter:entry.id.toUpperCase(),

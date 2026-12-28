@@ -134,7 +134,7 @@ test('Performance/advanced switch is persisted, presentation-only and reversible
 test('All four deck visual colors and amplitude palette documented as cosmetic only',async()=>{
   const root=new URL('../public/',import.meta.url),read=name=>readFile(new URL(name,root),'utf8');
   const [css,index,app,worker]=await Promise.all([
-    read('traktor-cockpit.css'),read('index.html'),read('app.js'),read('service-worker.js')
+    read('traktor-cockpit.css'),read('index.html'),read('waveform-draw.js'),read('service-worker.js')
   ]);
   for(const klass of ['.deck-a','.deck-b','.deck-c','.deck-d',
     '.traktor-cockpit','.tc-fx-unit','.tc-sync-panel','.four-channels',
@@ -151,12 +151,12 @@ test('All four deck visual colors and amplitude palette documented as cosmetic o
   assert.match(index,/href="traktor-cockpit\.css"/);
   assert.match(index,/src="traktor-cockpit\.js"/);
   assert.ok(index.indexOf('studio-pro.css')<index.indexOf('traktor-cockpit.css'));
-  assert.match(worker,/vector-studio-shell-v71/);
+  assert.match(worker,/vector-studio-shell-v72/);
 });
 test('Bulgarian translations and strict offline asset manifest include the two new files',async()=>{
   const root=new URL('../public/',import.meta.url),read=name=>readFile(new URL(name,root),'utf8');
   const shell=JSON.parse(await read('web-app-shell.json'));
-  assert.equal(shell.files.length,152);
+  assert.equal(shell.files.length,156);
   for(const name of ['traktor-cockpit.css','traktor-cockpit.js']){
     assert.ok(shell.files.includes(name));
     assert.ok((await read('service-worker.js')).includes('"'+name+'"'));

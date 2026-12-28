@@ -113,13 +113,13 @@ test('HUD modules and CSS are packaged offline across web/desktop and Android/iO
   assert.match(hud,/\.cue-button/);
   assert.match(kit,/SPDX-License-Identifier: Apache-2\.0/);
   const files=JSON.parse(manifest).files;
-  assert.equal(files.length,152);
-  assert.equal(new Set(files).size,152);
+  assert.equal(files.length,156);
+  assert.equal(new Set(files).size,156);
   for(const asset of ['estella-ui-kit.js','estella-performance-hud.js','estella-performance-hud.css']){
     assert.ok(files.includes(asset));assert.ok(worker.includes('"'+asset+'"'));
   }
   for(const rule of ['.eh-carousel','.eh-card','data-dj-skin="traktor"',
     'prefers-reduced-motion','max-width:620px'])
     assert.ok(css.includes(rule),rule);
-  assert.match(worker,/vector-studio-shell-v71-remix-capture-atomic/);
+  assert.match(worker,/vector-studio-shell-v72-remix-atomic-module-split/);
 });
