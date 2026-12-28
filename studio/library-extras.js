@@ -126,7 +126,7 @@ export function writeId3(source,track){
       at+=10+size;
     }
     audio=bytes.subarray(end);
-  }else if(!(bytes[0]===0xFF&&(bytes[1]&0xE0)===0xE0))throw new Error('Tags can be written into MP3 files only.');
+  }else if(!(bytes[0]===0xFF&&(bytes[1]&0xE0)===0xE0))throw new Error('Tags can be written into MP3, FLAC and M4A files only.');
   const sizeBytes=(n,safe)=>safe?[n>>21&127,n>>14&127,n>>7&127,n&127]:[n>>>24&255,n>>16&255,n>>8&255,n&255];
   const frame=(id,body)=>Uint8Array.from([...id].map(c=>c.charCodeAt(0)).concat(sizeBytes(body.length,version===4),[0,0],Array.from(body)));
   const utf16=text=>{const out=[0xFF,0xFE];for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);out.push(c&255,c>>8);}return out;};
@@ -142,6 +142,130 @@ export function writeId3(source,track){
   out.set([73,68,51,version,0,0,...sizeBytes(size,true)]);
   let at=10;for(const f of frames){out.set(f,at);at+=f.length;}
   out.set(audio,at);return out;
+}
+
+const concat=parts=>{
+  const out=new Uint8Array(parts.reduce((sum,p)=>sum+p.length,0));
+  let at=0;for(const part of parts){out.set(part,at);at+=part.length;}
+  return out;
+};
+const u32=n=>Uint8Array.of(n>>>24&255,n>>16&255,n>>8&255,n&255);
+const utf8=text=>new TextEncoder().encode(text);
+const ascii=text=>Uint8Array.from(text,c=>c.charCodeAt(0));
+const artBytes=art=>{
+  if(!ART_PATTERN.test(art||''))return null;
+  const [head,data]=art.split(',');
+  return {type:head.slice(5,-7),data:ascii(atob(data))};
+};
+// Same rule as MP3: with existing tags only the edited fields are replaced.
+const editedFields=(track,tagged)=>{
+  const explicit=Array.isArray(track.id3EditedFields)?track.id3EditedFields:null;
+  return field=>!tagged||explicit===null||explicit.includes(field);
+};
+
+const VORBIS={title:['TITLE'],artist:['ARTIST'],album:['ALBUM'],genre:['GENRE'],label:['LABEL','ORGANIZATION'],year:['DATE','YEAR'],comments:['COMMENT','DESCRIPTION']};
+export function writeFlac(source,track){
+  const bytes=source instanceof Uint8Array?source:new Uint8Array(source);
+  if(latin1(bytes.subarray(0,4))!=='fLaC')throw new Error('Not a FLAC file.');
+  const blocks=[];let at=4,last=false;
+  while(!last){
+    if(at+4>bytes.length)throw new Error('Damaged FLAC metadata.');
+    last=!!(bytes[at]&128);const type=bytes[at]&127,size=be(bytes,at+1,3);
+    if(at+4+size>bytes.length)throw new Error('Damaged FLAC metadata.');
+    blocks.push({type,body:bytes.subarray(at+4,at+4+size)});at+=4+size;
+  }
+  const le=(b,i)=>(b[i]|b[i+1]<<8|b[i+2]<<16|b[i+3]<<24)>>>0;
+  const le32=n=>Uint8Array.of(n&255,n>>8&255,n>>16&255,n>>>24&255);
+  const comment=blocks.find(b=>b.type===4),changed=editedFields(track,!!comment);
+  let vendor=utf8('VECTOR'),entries=[];
+  if(comment){
+    const body=comment.body;let i=4+le(body,0);
+    vendor=body.subarray(4,i);const count=le(body,i);i+=4;
+    for(let n=0;n<count;n++){
+      const size=le(body,i);if(i+4+size>body.length)throw new Error('Damaged FLAC comments.');
+      entries.push(body.subarray(i+4,i+4+size));i+=4+size;
+    }
+  }
+  for(const [field,keys] of Object.entries(VORBIS)){
+    if(!changed(field))continue;
+    entries=entries.filter(entry=>!keys.includes(new TextDecoder().decode(entry).split('=')[0].toUpperCase()));
+    if(track[field])entries.push(utf8(`${keys[0]}=${track[field]}`));
+  }
+  const kept=blocks.filter(b=>b.type!==4&&b.type!==1&&!(b.type===6&&changed('art')&&be(b.body,0)===3));
+  kept.splice(1,0,{type:4,body:concat([le32(vendor.length),vendor,le32(entries.length),...entries.flatMap(e=>[le32(e.length),e])])});
+  const art=changed('art')&&artBytes(track.art);
+  if(art)kept.push({type:6,body:concat([u32(3),u32(art.type.length),ascii(art.type),u32(0),u32(0),u32(0),u32(0),u32(0),u32(art.data.length),art.data])});
+  if(kept.some(b=>b.body.length>0xFFFFFF))throw new Error('Tag block is too large for FLAC.');
+  return concat([ascii('fLaC'),...kept.flatMap((b,i)=>[Uint8Array.of(b.type|(i===kept.length-1?128:0),b.body.length>>16&255,b.body.length>>8&255,b.body.length&255),b.body]),bytes.subarray(at)]);
+}
+
+const boxes=data=>{
+  const list=[];
+  for(let at=0;at<data.length;){
+    let size=be(data,at),head=8;
+    if(size===1){size=be(data,at+8,8);head=16;}else if(size===0)size=data.length-at;
+    if(at+8>data.length||size<head||at+size>data.length)throw new Error('Damaged MP4 structure.');
+    list.push({type:latin1(data.subarray(at+4,at+8)),at,size,body:data.subarray(at+head,at+size),raw:data.subarray(at,at+size)});
+    at+=size;
+  }
+  return list;
+};
+const box=(type,...parts)=>{const body=concat(parts);return concat([u32(body.length+8),ascii(type),body]);};
+const ITUNES={title:['\xA9nam'],artist:['\xA9ART'],album:['\xA9alb'],genre:['\xA9gen','gnre'],year:['\xA9day'],comments:['\xA9cmt'],art:['covr']};
+export function writeMp4(source,track){
+  const bytes=source instanceof Uint8Array?source:new Uint8Array(source);
+  if(latin1(bytes.subarray(4,8))!=='ftyp')throw new Error('Not an MP4/M4A file.');
+  const top=boxes(bytes),moov=top.find(b=>b.type==='moov');
+  if(!moov||top.some(b=>b.type==='moof'))throw new Error('Fragmented MP4 files are not supported.');
+  const children=boxes(moov.body),udta=children.find(b=>b.type==='udta');
+  const udtaChildren=udta?boxes(udta.body):[],meta=udtaChildren.find(b=>b.type==='meta');
+  // ISO files carry version/flags before the children of meta, QuickTime ones do not.
+  const skip=meta&&latin1(meta.body.subarray(4,8))!=='hdlr'?4:0;
+  const metaChildren=meta?boxes(meta.body.subarray(skip)):[],ilst=metaChildren.find(b=>b.type==='ilst');
+  const changed=editedFields(track,!!ilst);
+  let items=ilst?boxes(ilst.body):[];
+  const data=(kind,value)=>box('data',u32(kind),u32(0),value);
+  for(const [field,types] of Object.entries(ITUNES)){
+    if(!changed(field))continue;
+    items=items.filter(item=>!types.includes(item.type));
+    const art=field==='art'&&artBytes(track.art);
+    let added=null;
+    if(art)added=box('covr',data(art.type==='image/png'?14:13,art.data));
+    else if(field!=='art'&&track[field])added=box(types[0],data(1,utf8(String(track[field]))));
+    if(added)items.push({raw:added,type:types[0]});
+  }
+  const list=box('ilst',...items.map(i=>i.raw));
+  const hdlr=box('hdlr',u32(0),u32(0),ascii('mdirappl'),u32(0),u32(0),Uint8Array.of(0));
+  const others=metaChildren.filter(b=>b.type!=='ilst').map(b=>b.raw);
+  if(!meta)others.push(hdlr);
+  const newMeta=box('meta',meta?meta.body.subarray(0,skip):u32(0),...others,list);
+  const newUdta=box('udta',...udtaChildren.filter(b=>b.type!=='meta').map(b=>b.raw),newMeta);
+  const newMoov=box('moov',...children.filter(b=>b.type!=='udta').map(b=>b.raw),newUdta);
+  // Audio after moov shifts, so the chunk offsets that point there move with it.
+  const delta=newMoov.length-moov.size,end=moov.at+moov.size;
+  const shift=data=>{
+    for(const b of boxes(data)){
+      if(['trak','mdia','minf','stbl'].includes(b.type))shift(b.body);
+      else if(b.type==='stco'||b.type==='co64'){
+        const width=b.type==='stco'?4:8,count=be(b.body,4);
+        for(let i=0;i<count;i++){
+          const at=8+i*width;let value=be(b.body,at,width);
+          if(value<end)continue;
+          value+=delta;
+          for(let n=width-1;n>=0;n--){b.body[at+n]=value%256;value=Math.floor(value/256);}
+        }
+      }
+    }
+  };
+  if(delta)shift(newMoov.subarray(8));
+  return concat([bytes.subarray(0,moov.at),newMoov,bytes.subarray(end)]);
+}
+// Picks the writer from the file content, not its name.
+export function writeTags(source,track){
+  const bytes=source instanceof Uint8Array?source:new Uint8Array(source);
+  if(latin1(bytes.subarray(0,4))==='fLaC')return {data:writeFlac(bytes,track),extension:'flac',mime:'audio/flac'};
+  if(latin1(bytes.subarray(4,8))==='ftyp')return {data:writeMp4(bytes,track),extension:'m4a',mime:'audio/mp4'};
+  return {data:writeId3(bytes,track),extension:'mp3',mime:'audio/mpeg'};
 }
 
 export const BANKS_KEY='vector-cue-banks-v1',BANK_SLOTS=8;

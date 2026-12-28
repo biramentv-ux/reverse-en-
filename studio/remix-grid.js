@@ -34,7 +34,8 @@ export function validateRemixSet(input){
          typeof cell.name!=='string'||cell.name.length>160||!REMIX_MODES.includes(cell.mode)||
          !Number.isFinite(cell.start)||cell.start<0||cell.start>1000000||
          !Number.isFinite(cell.duration)||cell.duration<.05||cell.duration>30||
-         typeof cell.reverse!=='boolean'||typeof cell.sync!=='boolean')
+         typeof cell.reverse!=='boolean'||typeof cell.sync!=='boolean'||
+         !Number.isInteger(cell.pitch??0)||Math.abs(cell.pitch??0)>12)
         throw Error('Invalid Remix cell '+i+':'+k);
       return {...cell,trackId:cell.trackId,name:cell.name,
         start:cell.start,duration:cell.duration,mode:cell.mode,reverse:cell.reverse,sync:cell.sync};
@@ -128,10 +129,11 @@ export class RemixGrid {
     s.output.gain.setTargetAtTime(muted?0:s.volume,this.ctx.currentTime,.012);
   }
   assign(slot,index,buffer,{trackId='session',name='Sample',start=0,
-    duration=2,mode='one-shot',reverse=false,sync=false}={}){
+    duration=2,mode='one-shot',reverse=false,sync=false,pitch=0}={}){
     if(typeof trackId!=='string'||trackId.length>200||typeof name!=='string'||
        name.length>160||!REMIX_MODES.includes(mode)||typeof reverse!=='boolean'||
-       typeof sync!=='boolean')throw Error('Invalid Remix cell metadata');
+       typeof sync!=='boolean'||!Number.isInteger(pitch)||Math.abs(pitch)>12)
+      throw Error('Invalid Remix cell metadata');
     const s=this.slot(slot);this.cell(slot,index);
     const region=remixRegion(buffer,start,duration);
     const offset=Math.floor(region.start*buffer.sampleRate),
@@ -142,7 +144,7 @@ export class RemixGrid {
     // Preparing an inactive sample must not interrupt the currently playing cell.
     if(s.active?.index===index)this.stop(slot);
     const entry={trackId,name,start:offset/buffer.sampleRate,
-      duration:length/buffer.sampleRate,mode,reverse,sync,audio:reverse?reversedBuffer(this.ctx,audio):audio};
+      duration:length/buffer.sampleRate,mode,reverse,sync,...(pitch?{pitch}:{}),audio:reverse?reversedBuffer(this.ctx,audio):audio};
     s.cells[index]=entry;
     return {...entry,audio:undefined};
   }
@@ -158,6 +160,9 @@ export class RemixGrid {
     const ctx=this.ctx,at=quantizedRemixTime(ctx.currentTime,bpm,anchor,this.quantize);
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=cell.audio;source.loop=cell.mode==='loop';
+    // Sampler-style pitch: the cell also plays faster or slower.
+    const rate=Math.pow(2,(cell.pitch||0)/12);
+    if(cell.pitch)source.playbackRate.setValueAtTime(rate,at);
     source.connect(gain);gain.connect(s.output);
     gain.gain.setValueAtTime(0,ctx.currentTime);
     gain.gain.setValueAtTime(0,at);
@@ -169,7 +174,7 @@ export class RemixGrid {
       if(s.active===voice)s.active=null;
     };
     source.start(at);
-    if(!source.loop)source.stop(at+cell.audio.duration+.005);
+    if(!source.loop)source.stop(at+cell.audio.duration/rate+.005);
     return voice;
   }
   release(slot,owner=null){
@@ -199,7 +204,7 @@ export class RemixGrid {
       slots:this.slots.map(slot=>({volume:slot.volume,muted:slot.muted,filter:slot.filterValue,
         cells:slot.cells.map(cell=>cell?{
           trackId:cell.trackId,name:cell.name,start:cell.start,duration:cell.duration,
-          mode:cell.mode,reverse:cell.reverse,sync:cell.sync
+          mode:cell.mode,reverse:cell.reverse,sync:cell.sync,...(cell.pitch?{pitch:cell.pitch}:{})
         }:null)}))});
   }
   dispose(){this.stopAll();for(const slot of this.slots){slot.output.disconnect();slot.filter.disconnect();}}
