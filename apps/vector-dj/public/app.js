@@ -399,16 +399,21 @@ async function toggle(index) {
 // Large collections are drawn a page at a time; filtering and sorting still cover every track.
 const ROW_PAGE=200;
 let rowLimit=ROW_PAGE,rowQuery='',panelTimer=null;
-function refreshTrackPanels(){
-  panelTimer=null;
+function updateRowPager(shownCount,totalCount){
   let more=$('#more-rows');
-  if(filtered.length>shown.length){
-    if(!more){more=document.createElement('button');more.type='button';more.id='more-rows';more.className='quiet';$('#empty-state').before(more);}
-    more.hidden=false;more.textContent=`SHOW MORE · ${shown.length} of ${filtered.length}`;
+  if(totalCount>shownCount){
+    if(!more){more=document.createElement('button');more.type='button';more.id='more-rows';more.className='quiet';more.setAttribute('aria-controls','tracks');$('#empty-state').before(more);}
+    more.hidden=false;more.textContent=`SHOW MORE · ${shownCount} of ${totalCount}`;
     more.onclick=()=>{rowLimit+=ROW_PAGE;renderLibrary();};
   }else if(more)more.hidden=true;
-  // The track pickers rebuild one option per track, so big libraries do it once after the list paints.
-  if(panelTimer)clearTimeout(panelTimer);
+}
+function refreshTrackPanels(){
+  panelTimer=null;
+  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();cueBankUI?.refresh();previewUI?.refresh();smartUI?.refresh();suggestionsUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
+}
+function scheduleTrackPanels(){
+  // Coalesce expensive full-collection picker rebuilds; the page itself stays synchronous.
+  if(panelTimer!==null){clearTimeout(panelTimer);panelTimer=null;}
   if(tracks.length>500)panelTimer=setTimeout(refreshTrackPanels,250);else refreshTrackPanels();
 }
 function renderLibrary() {
@@ -431,7 +436,7 @@ function renderLibrary() {
   renderListTools();
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
   $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
-  const query=JSON.stringify([view,sort,$('#search').value,harmonicFilter]);
+  const query=JSON.stringify([view,sort,$('#search').value,harmonicFilter,harmonicFilter?leaderKey:'',view==='history'?historyDate:'',smartUI?.active()||null]);
   if(query!==rowQuery){rowQuery=query;rowLimit=ROW_PAGE;}
   const shown=filtered.slice(0,rowLimit),byId=new Map(tracks.map(t=>[t.id,t]));
   $('#tracks').innerHTML = shown.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">${ART_PATTERN.test(t.art||'')?`<img src="${t.art}" alt="">`:'◉'}</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
@@ -445,7 +450,8 @@ function renderLibrary() {
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
   });
-  samplerUI?.refreshSources();rekordboxUI?.refresh();rbxMetadataUI?.refresh();cueBankUI?.refresh();previewUI?.refresh();smartUI?.refresh();suggestionsUI?.refresh();remixUI?.refresh();scratchBanksUI?.refresh();flipUI.forEach(panel=>panel.refresh());
+  updateRowPager(shown.length,filtered.length);
+  scheduleTrackPanels();
 }
 const legacyAudioHashes=new Map();
 const MAX_AUDIO_FILE_BYTES=256*1024*1024;
