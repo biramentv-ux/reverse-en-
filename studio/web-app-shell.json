@@ -111,6 +111,7 @@
     "performance-extras.js",
     "library-extras.js",
     "deck-view.js",
+    "deck-template.js",
     "mix-recorder-ui.js",
     "track-labels-ui.js",
     "waveform-draw.js",
