@@ -71,3 +71,20 @@ test('title-only saved edit keeps unedited ID3v2.3 and v2.4 metadata and full co
     assert.ok(cleared.frames.get('TALB').includes(Buffer.from('New album','utf16le')));assert.deepEqual(cleared.frames.get('TPE1'),a.frames.get('TPE1'));
   }
 });
+
+test('FLAC and M4A copies keep foreign tags and move chunk offsets',async()=>{
+  const {writeTags}=await import('../public/library-extras.js');
+  const flac=Uint8Array.from([...Buffer.from('fLaC'),0x80,0,0,34,...Array(34).fill(0),9,9]);
+  const tagged=writeTags(flac,{title:'New'});
+  assert.equal(tagged.extension,'flac');
+  assert.ok(Buffer.from(tagged.data).includes('TITLE=New'));
+  assert.deepEqual([...tagged.data.slice(-2)],[9,9]);
+  const u32=n=>[n>>>24&255,n>>16&255,n>>8&255,n&255];
+  const box=(type,body)=>[...u32(body.length+8),...Buffer.from(type),...body];
+  const ftyp=box('ftyp',[...Buffer.from('M4A ')]);
+  const moov=offset=>box('moov',box('trak',box('mdia',box('minf',box('stbl',box('stco',[0,0,0,0,...u32(1),...u32(offset)]))))));
+  const offset=ftyp.length+moov(0).length+8;
+  const out=writeTags(Uint8Array.from([...ftyp,...moov(offset),...box('mdat',[7,7,7])]),{title:'New'}).data;
+  const at=Buffer.from(out).indexOf('stco')+12;
+  assert.deepEqual([...out.slice(Buffer.from(out).readUInt32BE(at))],[7,7,7]);
+});

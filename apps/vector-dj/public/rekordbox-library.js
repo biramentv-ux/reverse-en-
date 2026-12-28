@@ -43,7 +43,7 @@ export function mountRekordboxMetadataEditor({document:doc=document,getTracks,on
     '<img class="rbx-meta-preview" alt="Cover art" width="64" height="64" hidden>'+
     '<button class="rbx-meta-nocover" type="button">REMOVE COVER</button>'+
     '<button class="rbx-meta-save" type="button">SAVE TAGS</button>'+
-    '<button class="rbx-meta-export" type="button">DOWNLOAD TAGGED MP3</button></div>'+
+    '<button class="rbx-meta-export" type="button">DOWNLOAD TAGGED COPY</button></div>'+
     '<output class="rbx-meta-status" role="status" aria-live="polite">Select a local track and edit its tags.</output>';
   library.before(element);
   const $=s=>element.querySelector(s),select=$('.rbx-meta-track'),status=$('.rbx-meta-status');

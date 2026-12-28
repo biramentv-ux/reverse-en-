@@ -34,6 +34,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
     '<label>LENGTH (s) <input id="remix-length" type="number" min=".05" max="30" step=".05" value="2"></label>'+
     '<label>MODE <select id="remix-mode">'+REMIX_MODES.map(m=>'<option>'+m+'</option>').join('')+'</select></label>'+
     '<label><input id="remix-reverse" type="checkbox">REVERSE SAMPLE</label>'+
+    '<label>PITCH (st) <input id="remix-pitch" type="number" min="-12" max="12" step="1" value="0" title="Changes speed together with pitch"></label>'+
     '<button id="remix-assign" type="button">＋ LOAD CELL</button>'+
     '<button id="remix-clear" type="button">CLEAR CELL</button></div>'+
     '<div class="remix-columns">'+Array.from({length:4},(_,slot)=>
@@ -59,7 +60,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
     if(item){
       $('#remix-source').value=item.trackId;$('#remix-start').value=item.start;
       $('#remix-length').value=item.duration;$('#remix-mode').value=item.mode;
-      $('#remix-reverse').checked=item.reverse;
+      $('#remix-reverse').checked=item.reverse;$('#remix-pitch').value=item.pitch||0;
     }
     $$('.remix-cell').forEach(button=>button.classList.toggle('selected',
       Number(button.closest('.remix-column').dataset.slot)===slot&&
@@ -123,6 +124,7 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
     const duration=info?.duration??Number($('#remix-length').value);
     const mode=info?.mode||$('#remix-mode').value;
     const reverse=info?.reverse??$('#remix-reverse').checked;
+    const pitch=info?info.pitch||0:Math.round(Number($('#remix-pitch')?.value)||0);
     const key=slot+':'+index,token=Symbol(key),epoch=resetEpoch;
     cellLoads.set(key,token);
     pendingLoads++;$('#remix-assign').disabled=true;
@@ -132,11 +134,11 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       const audio=await decodeTrack(track);
       if(disposed||epoch!==resetEpoch||cellLoads.get(key)!==token)return false;
       const result=engine.remix.assign(slot,index,audio,{
-        trackId:track.id,name:track.title,start,duration,mode,reverse,sync:false
+        trackId:track.id,name:track.title,start,duration,mode,reverse,sync:false,pitch
       });
       state.slots[slot].cells[index]={
         trackId:result.trackId,name:result.name,start:result.start,
-        duration:result.duration,mode,reverse,sync:false
+        duration:result.duration,mode,reverse,sync:false,...(pitch?{pitch}:{})
       };
       save();render();message('Loaded local Remix cell '+(slot+1)+':'+(index+1)+'.');
       return true;

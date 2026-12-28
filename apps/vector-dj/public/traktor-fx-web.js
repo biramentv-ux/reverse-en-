@@ -181,9 +181,11 @@ export class BrowserFxProcessor {
       const oscillator=src(ctx.createOscillator());
       oscillator.type=kind==='flanger-pulse'?'square':'sine';
       const mod=gain(ctx,.004);oscillator.connect(mod);mod.connect(delay.delayTime);
+      const feedback=gain(ctx,.3);
+      delay.connect(feedback);feedback.connect(delay);
       oscillator.start();
-      this.audioNodes.push(mod);
-      this.units={delay,oscillator,mod};
+      this.audioNodes.push(mod,feedback);
+      this.units={delay,oscillator,mod,feedback};
     }else if(kind==='phaser'||kind==='phaser-pulse'){
       const stages=[];
       for(let i=0;i<4;i++){const f=connect(ctx.createBiquadFilter());f.type='allpass';stages.push(f);}
@@ -299,9 +301,11 @@ export class BrowserFxProcessor {
       set(u.low.frequency,hz(350,18000,p[1]),ctx);
       if(u.pre)set(u.pre.delayTime,this.name==='Reverb'&&this.type==='deck'?p[2]*.12:0,ctx);
     }else if(kind==='flanger'||kind==='flanger-pulse'){
-      set(u.delay.delayTime,.006+.018*p[0],ctx);
-      set(u.mod.gain,.0005+.0075*p[1],ctx);
-      set(u.oscillator.frequency,.04+Math.pow(p[2],2)*12,ctx);
+      // SPRD/SHAPE widens the sweep, FEEDB is the resonance, RATE/AMNT the speed.
+      set(u.delay.delayTime,.006+.018*(p[0]??.5),ctx);
+      set(u.mod.gain,.0005+.0055*(p[0]??.5),ctx);
+      set(u.feedback.gain,.82*(p[1]??.4),ctx);
+      set(u.oscillator.frequency,.04+Math.pow(p[2]??.3,2)*12,ctx);
     }else if(kind==='phaser'||kind==='phaser-pulse'){
       u.stages.forEach((f,i)=>{
         set(f.frequency,hz(180,3500,p[0])*(1+i*.27),ctx);
