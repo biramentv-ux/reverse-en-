@@ -5,21 +5,25 @@ export function mountMixRecorder({document,window,engine,action,notify,time}){
   const $=selector=>document.querySelector(selector);
   let recorder=null,recordingStarting=false,recordStarted=0,recordingUrl=null,recordLimitTimer;
   let pendingFileSink=null,activeFileWriter=null,recordingFilePicking=false;
-  async function recordMix(){
+  function recordingMime(){
+    if(!window.MediaRecorder)throw new Error('Recording is not supported in this browser. Try current Chrome.');
+    const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>window.MediaRecorder.isTypeSupported(t));
+    if(!mime)throw new Error('No supported recording codec. Try current Chrome.');
+    return mime;
+  }
+  async function recordMix(selectedMime){
     if(recorder?.state==='recording') {$('#record').disabled=true;recorder.stop();return;}
     if(recorder||recordingStarting)return;
     if(recordingUrl){if(!$('#recording-dialog').open)$('#recording-dialog').showModal();notify('Save or discard the current recording before starting another.');return;}
     recordingStarting=true;$('#record').disabled=true;
     try{await engine.init();}finally{recordingStarting=false;$('#record').disabled=false;}
-    if(!window.MediaRecorder) throw new Error('Recording is not supported in this browser. Try current Chrome.');
     if(!engine.recordBus?.stream)throw new Error('Recording output is unavailable on this audio device.');
-    const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
-    if(!mime) throw new Error('No supported recording codec. Try current Chrome.');
+    const mime=selectedMime||recordingMime();
     const chunks=[];let recordingFailed=false;
     const streamToFile=pendingFileSink;
     pendingFileSink=null;
     activeFileWriter=streamToFile?new StreamingRecorderSink(streamToFile):null;
-    recorder=new MediaRecorder(engine.recordBus.stream,{mimeType:mime});
+    recorder=new window.MediaRecorder(engine.recordBus.stream,{mimeType:mime});
     recorder.ondataavailable=e=>{
       if(!e.data.size)return;
       if(activeFileWriter){
@@ -82,14 +86,16 @@ export function mountMixRecorder({document,window,engine,action,notify,time}){
       throw new Error('Finish or save the current recording before starting a file session.');
     if(typeof window.showSaveFilePicker!=='function')
       throw new Error('Direct-to-file recording needs File System Access API in a secure desktop browser, such as Chrome or Edge.');
+    // Select the actual encoder before the picker creates a file, and reuse it for the recorder.
+    const mime=recordingMime(),container=mime.split(';',1)[0],extension=container==='audio/ogg'?'ogg':'webm';
     recordingFilePicking=true;$('#record').disabled=true;$('#record-hour').disabled=true;
     try{
       const handle=await window.showSaveFilePicker({
-        suggestedName:'vector-master-60min-'+new Date().toISOString().slice(0,10)+'.webm',
-        types:[{description:'WebM recording',accept:{'audio/webm':['.webm']}}]
+        suggestedName:'vector-master-60min-'+new Date().toISOString().slice(0,10)+'.'+extension,
+        types:[{description:(extension==='ogg'?'OGG':'WebM')+' recording',accept:{[container]:['.'+extension]}}]
       });
       pendingFileSink=await handle.createWritable();
-      await recordMix();
+      await recordMix(mime);
       if(!recorder)throw new Error('Recording could not start. The output file was not accepted.');
     }finally{
       if(!recorder){
