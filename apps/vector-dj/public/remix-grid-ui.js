@@ -239,9 +239,17 @@ export function mountRemixGrid({document:doc=document,engine,getTracks,getDeckTr
       const start=deck.loop?deck.loop.start:deck.position();
       const duration=Math.min(30,deck.loop?deck.loop.end-deck.loop.start:240/(track.bpm||120),deck.buffer.duration-start);
       const slot=selectedSlot,cell=selectedCell;
-      state.slots[slot].cells[cell]={trackId:track.id,name:track.title,start,duration,mode:'loop',reverse:false,sync:false};
-      ensureState();
-      engine.remix.assign(slot,cell,deck.buffer,{trackId:track.id,name:track.title,start,duration,mode:'loop'});
+      if(!ensureState())throw Error('Remix audio is not ready.');
+      // Validate and prepare actual frames before replacing the UI or stored
+      // descriptor. A capture near the track end must leave the previous
+      // cell playable and exportable if assign rejects the region.
+      const result=engine.remix.assign(slot,cell,deck.buffer,{trackId:track.id,name:track.title,start,duration,mode:'loop'});
+      // The completed capture supersedes a pending same-cell decode and any
+      // pending launch in this slot. Other slots and already-held gates keep
+      // their ownership; capture is preparation, never an implicit trigger.
+      cellLoads.delete(slot+':'+cell);slotEpoch[slot]++;
+      state.slots[slot].cells[cell]={trackId:result.trackId,name:result.name,start:result.start,
+        duration:result.duration,mode:result.mode,reverse:result.reverse,sync:result.sync};
       save();render();message('Captured deck '+'ABCD'[index]+' into slot '+(slot+1)+', cell '+(cell+1)+'.');
     }catch(error){message(error.message);onError(error);}
   };
