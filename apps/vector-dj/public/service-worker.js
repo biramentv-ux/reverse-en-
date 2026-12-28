@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v72-remix-atomic-module-split';
+const VERSION = 'vector-studio-shell-v73-deck-template';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -79,6 +79,7 @@ const CACHEABLE_FILES = new Set([
   "performance-extras.js",
   "library-extras.js",
   "deck-view.js",
+  "deck-template.js",
   "mix-recorder-ui.js",
   "track-labels-ui.js",
   "waveform-draw.js",
