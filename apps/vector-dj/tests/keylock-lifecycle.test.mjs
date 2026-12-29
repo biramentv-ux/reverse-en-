@@ -37,3 +37,19 @@ test('Changing key lock during asynchronous module loading requires the deck to 
   const e=new AudioEngine();e.buildGraph(ctx);const d=e.decks[0];d.load(ctx.createBuffer(1,480000,48000));
   const change=d.setKeyLock(true);d.play();loaded();await assert.rejects(change,/Pause/);assert.equal(d.keyLocked,false);
 });
+
+test('Key lock rejects tempo changes outside its supported range while the worklet loads',async()=>{
+  for(const rate of [.83,1.17]){
+    const ctx=new SchedulingContext();let loaded;ctx.audioWorklet.addModule=()=>new Promise(resolve=>{loaded=resolve;});
+    const e=new AudioEngine();e.buildGraph(ctx);const d=e.decks[0];d.load(ctx.createBuffer(1,48000,48000));
+    const change=d.setKeyLock(true);d.setRate(rate);loaded();
+    await assert.rejects(change,/within ±16%/);assert.equal(d.keyLocked,false);assert.equal(d.pitchBuffer,null);assert.equal(d.rate,rate);
+    d.setRate(1);await d.setKeyLock(true);assert.equal(d.keyLocked,true);
+  }
+});
+test('Key lock permits a valid tempo change during module loading',async()=>{
+  const ctx=new SchedulingContext();let loaded;ctx.audioWorklet.addModule=()=>new Promise(resolve=>{loaded=resolve;});
+  const e=new AudioEngine();e.buildGraph(ctx);const d=e.decks[0];d.load(ctx.createBuffer(1,48000,48000));
+  const change=d.setKeyLock(true);d.setRate(1.16);loaded();await change;
+  assert.equal(d.keyLocked,true);assert.equal(d.rate,1.16);assert.ok(d.pitchBuffer);
+});

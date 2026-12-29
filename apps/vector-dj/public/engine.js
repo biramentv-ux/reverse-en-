@@ -294,6 +294,8 @@ export class Deck {
     if(enabled&&(this.rate<.84-1e-9||this.rate>1.16+1e-9))throw new Error('Set the tempo within ±16% before turning on key lock.');
     if(enabled)await registerPitch(this.ctx);
     if(this.playing)throw new Error('Pause this deck before changing key lock.');
+    // The tempo control can change while the AudioWorklet module is loading.
+    if(enabled&&(this.rate<.84-1e-9||this.rate>1.16+1e-9))throw new Error('Set the tempo within ±16% before turning on key lock.');
     if(!this.buffer)throw new Error('Load a track first.');
     this.pitchBuffer=enabled?paddedPitchBuffer(this.ctx,this.stems?.buffer??this.buffer):null;this.keyLocked=!!enabled;if(!enabled)this.keyShift=0;
   }
