@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v80-keylock-rate-guard';
+const VERSION = 'vector-studio-shell-v81-audio-device-refresh';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
