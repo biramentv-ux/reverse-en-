@@ -56,7 +56,7 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const engine = new AudioEngine();
 engine.onError=error=>fail(error);
 engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.decks.indexOf(link.follower)].toUpperCase(),source=DECK_IDS[engine.decks.indexOf(changed)].toUpperCase();notify(`Deck ${follower} tempo follow stopped: deck ${source} transport changed.`);};
-const decks = DECK_IDS.map(id=>({id,track:null,loading:false,taps:[],loops:0}));
+const decks = DECK_IDS.map(id=>({id,track:null,loading:false,loadGeneration:0,taps:[],loops:0}));
 const {drawWave,drawDetail}=createWaveformPainter({document,engine});
 renderMixerLayout(document,DECK_IDS);
 mountGlobalFxUnits({document,engine,notify,onError:fail});
@@ -349,6 +349,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
   if (d.loading) return false;
   if (engine.decks[index]?.playing) { notify(`Pause deck ${d.id.toUpperCase()} before loading a new track.`); return false; }
   d.loading = true;
+  d.loadGeneration++;
   $$('button,input,select', d.root).forEach(e => e.disabled = true);
   $('.deck-state', d.root).textContent = 'LOADING';
   try {
@@ -392,7 +393,11 @@ async function decodeTrack(track){
 }
 async function toggle(index) {
   const d = decks[index]; if (!d.track || d.loading) return;
-  await engine.init(); const deck = engine.decks[index];
+  const generation=d.loadGeneration;
+  await engine.init();
+  // Resume can yield to a replacement or same-track reload; never play a superseded deck.
+  if(d.loading||d.loadGeneration!==generation||!d.track)return;
+  const deck = engine.decks[index];
   if(d.cueHold&&d.cueHold.track===d.track&&deck.playing&&deck.source===d.cueHold.source){d.cueHold=null;notePlayed(d.track.id);if(view==='history')renderLibrary();return;}
   if (deck.playing) deck.pause(); else { deck.play(); notePlayed(d.track.id); if (view === 'history') renderLibrary(); }
 }
