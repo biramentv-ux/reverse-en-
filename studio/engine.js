@@ -122,8 +122,9 @@ export class AudioEngine {
   }
   setCueMix(value) {this.cueMix=levelValue(value);if(this.ctx){this.cuePflMix.gain.setTargetAtTime(1-this.cueMix,this.ctx.currentTime,.015);this.cueMasterMix.gain.setTargetAtTime(this.cueMix,this.ctx.currentTime,.015);}}
   setCueLevel(value) { this.cueLevel = levelValue(value); if (this.ctx) this.cueVolume.gain.setTargetAtTime(this.cueLevel, this.ctx.currentTime, 0.015); }
-  setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade),this.ctx.currentTime,.015));}
-  setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
+  setCrossfade(x) {channelBlend('left',x);this.fade=Math.max(0,Math.min(1,Number(x)));if(!this.ctx)return;this.decks.forEach((deck,index)=>deck.blend.gain.setTargetAtTime(channelBlend(this.assignments[index],this.fade,this.curve),this.ctx.currentTime,.015));}
+  setCrossfadeCurve(curve){if(!['smooth','linear','cut'].includes(curve))throw new Error('Unknown crossfader curve.');this.curve=curve;this.setCrossfade(this.fade);}
+  setDeckAssignment(index,assignment){if(!Number.isInteger(index)||index<0||index>=DECK_IDS.length)throw new Error('Unknown mixer channel.');const gain=channelBlend(assignment,this.fade,this.curve);this.assignments[index]=assignment;if(this.ctx)this.decks[index].blend.gain.setTargetAtTime(gain,this.ctx.currentTime,.015);}
   // Talkover lowers the decks (not the microphone or sampler) while active.
   setDucked(ducked){for(const deck of this.decks)deck.duck?.gain.setTargetAtTime(ducked?.25:1,this.ctx.currentTime,ducked?.03:.25);}
   setMaster(value) { this.masterLevel = levelValue(value); if(this.maximizer)this.maximizer.apply();else if(this.master)this.master.gain.setTargetAtTime(this.masterLevel,this.ctx.currentTime,.015); }

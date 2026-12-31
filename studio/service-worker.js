@@ -1,5 +1,5 @@
 /* VECTOR DJ offline shell. Never cache imported music, API responses, or user data. */
-const VERSION = 'vector-studio-shell-v80-keylock-rate-guard';
+const VERSION = 'vector-studio-shell-v81-library-mixer-tools';
 const CACHEABLE_FILES = new Set([
   "adaptive-sync.js",
   "ai-stems-onnx.js",
@@ -78,6 +78,7 @@ const CACHEABLE_FILES = new Set([
   "groove-circuit.js",
   "performance-extras.js",
   "library-extras.js",
+  "library-tools.js",
   "deck-view.js",
   "deck-template.js",
   "mix-recorder-ui.js",

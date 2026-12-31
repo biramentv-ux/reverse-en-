@@ -1,5 +1,9 @@
-export function crossfade(value) {
+export const CROSSFADE_CURVES=Object.freeze(['smooth','linear','cut']);
+export function crossfade(value, curve='smooth') {
   const x = Math.max(0, Math.min(1, Number(value)));
+  if(curve==='linear')return [1-x, x];
+  // Scratch cut: each side is at full level almost the whole way across.
+  if(curve==='cut')return [Math.min(1,(1-x)*20), Math.min(1,x*20)];
   return [Math.cos(x * Math.PI / 2), Math.sin(x * Math.PI / 2)];
 }
 export function positionAt(offset, elapsed, rate, duration, loop) {
@@ -114,4 +118,13 @@ export function synthesize(sampleRate, bpm, seed = 1, bars = 16) {
     samples[i] = (kick + hat + clap + bass + arp) * Math.max(0, fade);
   }
   return samples;
+}
+
+export const FADER_CURVES=Object.freeze(['linear','smooth','sharp']);
+// Channel fader position (0..1) to gain. 'smooth' opens late (fine control at the bottom), 'sharp' opens early.
+export function faderGain(value,curve='linear'){
+  const x=Math.max(0,Math.min(1,Number(value)||0));
+  if(curve==='smooth')return x*x;
+  if(curve==='sharp')return Math.sqrt(x);
+  return x;
 }

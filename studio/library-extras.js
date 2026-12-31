@@ -288,6 +288,7 @@ export class HotCueBanks{
     this.save();return this.banks.length-1;
   }
   remove(bank){this.banks.splice(bank,1);this.save();}
+  forget(trackId){for(const bank of this.banks)bank.slots=bank.slots.map(slot=>slot?.trackId===trackId?null:slot);this.save();}
   set(bank,slot,value){
     if(!this.banks[bank]||!Number.isInteger(slot)||slot<0||slot>=BANK_SLOTS||!validSlot(value))throw new Error('Invalid bank slot.');
     this.banks[bank].slots[slot]=value;this.save();
