@@ -1,5 +1,5 @@
 import {FluxReverseController,releaseFx} from './flux-reverse.js';
-export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onLoadCue=null,getSlice=()=>null,getBeatSeconds=()=>.5,onError=()=>{},onKeySync=null,onCueColor=null,getCueColor=()=>'',cueColorNames=[]}){
+export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,onLoadCue=null,getSlice=()=>null,getBeatSeconds=()=>.5,onError=()=>{},onKeySync=null,onCueColor=null,getCueColor=()=>'',cueColorNames=[],onCueName=null,getCueName=()=>''}){
   if(!root||!getDeck||!getCues)throw Error('Flux requires a real live deck');
   const doc=root.ownerDocument,controller=new FluxReverseController(getDeck);
   const panel=doc.createElement('div');panel.className='flux-transport';
@@ -20,6 +20,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     Array.from({length:16},(_,i)=>'<option value="'+i+'">HOT CUE '+String(i+1).padStart(2,'0')+'</option>').join('')+'</select></label>'+
     '<button type="button" class="flux-hold" title="Hold to jump to selected cue, release to resume virtual playhead">HOLD CUE</button>'+
     '<label>COLOR <select class="cue-color" aria-label="Deck '+letter+' Hot Cue color"><option value="">none</option>'+cueColorNames.map(name=>'<option value="'+name+'">'+name+'</option>').join('')+'</select></label>'+
+    '<label>NAME <input class="cue-name" maxlength="40" placeholder="Drop, Vocal…" aria-label="Deck '+letter+' Hot Cue name"></label>'+
     '<button type="button" class="load-cue-set" title="Start this track here every time it is loaded">SET LOAD CUE</button><button type="button" class="load-cue-clear">CLEAR LOAD CUE</button>'+
     '<button type="button" class="fade-in-set" title="Cruise starts this track here">SET FADE IN</button><button type="button" class="fade-out-set" title="Cruise starts mixing out here">SET FADE OUT</button><button type="button" class="fade-clear">CLEAR FADES</button>')+
     page('roll',
@@ -131,7 +132,13 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   $('.deck-gain').oninput=()=>{const deck=getDeck();if(!deck){showGain();return;}deck.autoGain=false;deck.setGainDb(Number($('.deck-gain').value));showGain();};
   $('.auto-gain').onclick=()=>{const deck=getDeck();if(!deck){status('Load a track first.');return;}deck.setAutoGain(!deck.autoGain);showGain();};
   $('.key-sync').onclick=()=>{try{status(onKeySync?.()||'Key Sync is unavailable.');}catch(error){status(error.message);}showGain();};
-  const showCueColor=()=>{$('.cue-color').value=getCueColor(Number($('.flux-target').value));};
+  const showCueColor=()=>{const slot=Number($('.flux-target').value);$('.cue-color').value=getCueColor(slot);$('.cue-name').value=getCueName(slot);};
+  $('.cue-name').onfocus=showCueColor;
+  $('.cue-name').onchange=async()=>{
+    const name=$('.cue-name').value.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,40);
+    try{status(await onCueName?.(Number($('.flux-target').value),name)||'Load a track first.');}catch(error){status(error.message);onError(error);}
+    showCueColor();
+  };
   $('.flux-target').onchange=showCueColor;
   $('.cue-color').onchange=async()=>{
     try{status(await onCueColor?.(Number($('.flux-target').value),$('.cue-color').value)||'Load a track first.');}catch(error){status(error.message);onError(error);}

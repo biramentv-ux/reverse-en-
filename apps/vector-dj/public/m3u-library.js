@@ -80,3 +80,16 @@ export function validateM3UPlaylistName(value){
   if(!result||result.length>52)throw Error('M3U crate name must be 1–52 characters');
   return result;
 }
+
+const oneLine=value=>String(value??'').replace(/[\u0000-\u001f\u007f]+/g,' ').trim();
+// A browser never learns where a file lives on disk: use the imported library path when there is one, else the file name.
+function playlistPath(track){
+  try{const uri=new URL(track.location);if(uri.protocol==='file:')return oneLine(decodeURIComponent(uri.pathname).replace(/^\/([A-Za-z]:)/,'$1'));}catch{}
+  return oneLine(track.blob?.name||`${track.artist||'Unknown'} - ${track.title}`);
+}
+export function playlistM3U8(tracks){
+  return '#EXTM3U\n'+tracks.map(t=>`#EXTINF:${Math.round(t.duration||0)},${oneLine(t.artist)} - ${oneLine(t.title)}\n${playlistPath(t).replace(/^#/,'./#')}\n`).join('');
+}
+export function playlistText(tracks){
+  return tracks.map((t,i)=>`${i+1}. ${oneLine(t.artist)} - ${oneLine(t.title)}${t.bpm?` [${t.bpm} BPM]`:''}\n`).join('');
+}

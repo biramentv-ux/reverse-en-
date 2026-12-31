@@ -2,7 +2,17 @@ const NAME_LIMIT=60,CRATE_LIMIT=100,TRACK_LIMIT=5000;
 export const CRATE_KEY='vector-crates-v1';
 export async function withCrateLock(change,locks=globalThis.navigator?.locks){return locks?.request?locks.request(CRATE_KEY,change):change();}
 const cleanText=(value,max,label)=>{if(typeof value!=='string'||!value.trim()||value.length>max||/[\u0000-\u001f\u007f]/.test(value))throw new Error(`Invalid ${label}.`);return value.trim();};
-export function crateName(value){return cleanText(value,NAME_LIMIT,'crate name (1–60 characters)');}
+// Folders live in the name: "Folder / Sub / Name". Each part keeps the 60 character limit.
+export const FOLDER_SEPARATOR=' / ';
+export function crateName(value){
+  const parts=cleanText(value,200,'crate name (1–200 characters with folders)').split(FOLDER_SEPARATOR);
+  if(parts.length>8)throw new Error('Crate folders can be at most 7 levels deep.');
+  return parts.map(part=>cleanText(part,NAME_LIMIT,'crate name (1–60 characters)')).join(FOLDER_SEPARATOR);
+}
+export function folderPath(folder,name){
+  const parts=String(folder||'').split('/').map(part=>part.trim()).filter(Boolean);
+  return crateName([...parts,String(name)].join(FOLDER_SEPARATOR));
+}
 export function validateCatalog(value){
   if(value?.format!=='vector-crates'||value.version!==1||!Array.isArray(value.crates)||value.crates.length>CRATE_LIMIT)throw new Error('Use an VECTOR crates backup with at most 100 crates.');
   const ids=new Set(),names=new Set();
