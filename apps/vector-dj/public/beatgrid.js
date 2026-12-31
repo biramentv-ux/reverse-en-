@@ -277,3 +277,22 @@ export function nextBeat(track,position){
   const inBar=(((count+gridBeatInBar(track,position)-1)%4)+4)%4;
   return {position:grid.anchor+count*beat,downbeat:inBar===0};
 }
+
+// Per-track undo for grid edits. It watches the fields, so every editor (BPM box, TAP, ×2, AUTO GRID, XML restore) is covered.
+const GRID_FIELDS=['bpm','gridAnchor','gridBeat','gridOverride','flexGrid'];
+export class GridHistory{
+  constructor(limit=20){this.limit=limit;this.seen=new Map();this.stacks=new Map();}
+  snapshot(track){return {...Object.fromEntries(GRID_FIELDS.map(key=>[key,track[key]])),estimated:track.estimated};}
+  observe(track){
+    const last=this.seen.get(track.id);
+    if(last&&GRID_FIELDS.every(key=>last[key]===track[key]))return;
+    if(last){const stack=this.stacks.get(track.id)||[];stack.push(last);if(stack.length>this.limit)stack.shift();this.stacks.set(track.id,stack);}
+    this.seen.set(track.id,this.snapshot(track));
+  }
+  depth(track){return this.stacks.get(track.id)?.length||0;}
+  undo(track){
+    this.observe(track);const previous=this.stacks.get(track.id)?.pop();
+    if(!previous)return false;
+    Object.assign(track,previous);this.seen.set(track.id,previous);return true;
+  }
+}

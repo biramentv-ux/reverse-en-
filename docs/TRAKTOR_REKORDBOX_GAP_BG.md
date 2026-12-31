@@ -42,9 +42,9 @@
 | 4 ✅ | Сортиране по всички колони | S |
 | 5 ✅ | EQ kill бутони | S |
 | 6 ✅ | Криви на crossfader и фейдъри | S |
-| 7 | Grid BPM ×2/÷2 и undo | S–M |
-| 8 | Повече loop размери и мърдане на IN/OUT | S |
-| 9 | Избираем beat jump | S |
+| 7 ✅ | Grid BPM ×2/÷2 и undo | S–M |
+| 8 ✅ | Повече loop размери и мърдане на IN/OUT | S |
+| 9 ✅ | Избираем beat jump | S |
 | 10 | Имена на hot cue | S–M |
 | 11 | Папки с playlists | M |
 | 12 | Експорт на playlist като M3U8/TXT | S |
@@ -69,6 +69,11 @@
 - Сортиране по Title, Genre, Album, Rating, BPM, Time: нагоре → надолу → изключено.
 - `KILL` за High/Mid/Low на четирите канала (-60 dB; силно рязане, не пълна изолация).
 - Crossfader: Smooth / Linear / Scratch cut. Channel фейдъри: Linear / Smooth / Sharp.
+
+### Направено: 7–9
+- `BPM ÷2`, `BPM ×2`, `UNDO GRID` (до 20 стъпки на трак, до презареждане на страницата). Спазват `ANALYSIS LOCK`. При flex grid ×2/÷2 важи за текущата секция.
+- Loop 1/32, 1/16 и 128 beat; `IN ◀▶` и `OUT ◀▶` местят краищата с 1/32 beat (10 ms без BPM).
+- Beat jump с избираем размер от 1/2 до 64 beat, пази се за всеки дек. Старите ±4 и ±16 остават за MIDI и телефона.
 
 ## Невъзможни само с браузър
 Ableton Link, Pro DJ Link, официален Pioneer USB export, излъчване към Icecast (иска сървър), Beatport/Beatsource/стрийминг (партньорски достъп), DMX светлини, фабрична HID поддръжка.
