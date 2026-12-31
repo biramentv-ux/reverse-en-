@@ -81,5 +81,6 @@ export function mountCrates({getTracks,getView,setView,onChange,notify,onError})
       }
     }));onChange();
   }
-  return {current,render,rowControls,importPlaylists,snapshot:()=>store.snapshot(),ordered:crate=>crateTracks(crate,getTracks())};
+  const purge=id=>withCrateLock(()=>store.commit(crates=>{for(const crate of crates)crate.trackIds=crate.trackIds.filter(x=>x!==id);}));
+  return {current,render,rowControls,importPlaylists,purge,snapshot:()=>store.snapshot(),ordered:crate=>crateTracks(crate,getTracks())};
 }

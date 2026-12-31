@@ -88,11 +88,11 @@ test('new catalog is in the offline web shell and browser application',async()=>
   const [manifest,worker,ui]=await Promise.all([
     read('web-app-shell.json'),read('service-worker.js'),read('midi-ui.js')]);
   const files=JSON.parse(manifest).files;
-  assert.equal(files.length,157);
+  assert.equal(files.length,158);
   for(const file of ['rekordbox-mapping-packs.js','rekordbox-mapping-ui.js']){
     assert.ok(files.includes(file),file);
     assert.ok(worker.includes('"'+file+'"'),file);
   }
   assert.match(ui,/mountRekordboxMappingPacks/);
-  assert.match(worker,/vector-studio-shell-v80/);
+  assert.match(worker,/vector-studio-shell-v81/);
 });

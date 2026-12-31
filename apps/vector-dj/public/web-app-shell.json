@@ -110,6 +110,7 @@
     "groove-circuit.js",
     "performance-extras.js",
     "library-extras.js",
+    "library-tools.js",
     "deck-view.js",
     "deck-template.js",
     "mix-recorder-ui.js",

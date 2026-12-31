@@ -48,7 +48,7 @@ test('Library navigation, favorites, sorting, crate creation and deletion work i
   $('[data-view="favorites"]').click();assert.equal(document.querySelectorAll('#tracks tr').length,1);
   $('[data-view="history"]').click();assert.equal(document.querySelectorAll('#tracks tr').length,0);assert.equal($('#empty-state').hidden,false);
   $('[data-view="demo"]').click();assert.equal(document.querySelectorAll('#tracks tr').length,3);
-  $('#sort-title').click();assert.equal($('#sort-title').getAttribute('aria-pressed'),'true');$('#sort-title').click();assert.equal($('#sort-title').getAttribute('aria-pressed'),'false');
+  $('#sort-title').click();assert.equal($('#sort-title').getAttribute('aria-pressed'),'true');$('#sort-title').click();assert.equal($('#sort-title').dataset.direction,'down');$('#sort-title').click();assert.equal($('#sort-title').getAttribute('aria-pressed'),'false');
   $('#sort-bpm').click();assert.equal($('#sort-bpm').getAttribute('aria-pressed'),'true');
   $('#crate-new').click();$('#crate-name').value='Warm-up';await $('#crate-form').onsubmit({preventDefault(){}});
   assert.equal($('#view-title').textContent,'Warm-up');assert.equal(document.querySelectorAll('#tracks tr').length,0);

@@ -2,7 +2,7 @@ import {renderMemory,adjacentMemoryMark,recallMemory} from './memory-cues.js';
 import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
 import { AudioEngine } from './engine.js';
-import { waveformBufferAsync, analyzeBpmAsync, synthesize } from './dsp.js';
+import { waveformBufferAsync, analyzeBpmAsync, synthesize ,faderGain,FADER_CURVES} from './dsp.js';
 import { beatPhase, quantizeTrackPosition, trackGrid, gridBeatInBar, beatLoopForTrack, beatJumpPosition, beatJumpLoop, sourceGridSettings, addFlexMarker, updateFlexMarker, detectTempoMarkers,estimateVocals} from './beatgrid.js';
 import {mountSampler} from './sampler-ui.js';
 import {HistoryLog,PrepareList} from './performance-extras.js';
@@ -22,6 +22,7 @@ import {renderMixerLayout} from './mixer-layout.js';
 import {mountCrates} from './crates-ui.js';
 import {parseMusicalKey,isKeyMatch,transposeKey,keySyncShift} from './harmonic-key.js';
 import {estimateMusicalKey} from './key-analysis.js';
+import {sortTracks,nextSort,SORT_COLUMNS,mountLibraryImport,mountBatchAnalysis} from './library-tools.js';
 import {mountAudioOutputs} from './audio-outputs.js';
 import {mountDvsLab} from './dvs-lab-ui.js';
 import {mountM3ULibrary} from './m3u-library-ui.js';
@@ -120,7 +121,7 @@ const playLog=new HistoryLog(localStore),prepare=new PrepareList(localStore);
 function notePlayed(id){history.add(id);const track=tracks.find(t=>t.id===id);if(track)playLog.add(track);}
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null,cueBankUI=null;
 let fluxUI=[],flipUI=[];
-let toastTimer, importing = false;
+let toastTimer, importing = false, faderCurve = 'linear';
 const demos = [
   { id: 'demo-1', title: 'After the last train', artist: 'VECTOR Originals · Deep house', bpm: 120, seed: 1, duration: 32 },
   { id: 'demo-2', title: 'Blue hour radio', artist: 'VECTOR Originals · Night drive', bpm: 124, seed: 2, duration: 64 * 60 / 124 },
@@ -318,7 +319,7 @@ function renderDecks() {
       input.nextElementSibling.textContent = name === 'filter' ? (value === 100 ? 'OPEN' : `${Math.round(40 * 500 ** (value / 100))} Hz`) : `${value} dB`;
       if (!engine.ctx) return;
       const param = name === 'filter' ? engine.decks[i].filter.frequency : engine.decks[i][name].gain;
-      param.setTargetAtTime(name === 'filter' ? 40 * 500 ** (value / 100) : value, engine.ctx.currentTime, 0.015);
+      param.setTargetAtTime(name === 'filter' ? 40 * 500 ** (value / 100) : input.dataset.kill ? -60 : value, engine.ctx.currentTime, 0.015);
     };
   }));
 }
@@ -357,7 +358,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     mixerModelsUI?.apply();masterMaxUI?.apply();
     // Apply controls changed before the first audio interaction.
     ['high','mid','low','filter'].forEach(name => decks.forEach(x => $(`#${name}-${x.id}`).oninput()));
-    decks.forEach((x, i) => engine.decks[i].level.gain.setTargetAtTime(Number($(`#volume-${x.id}`).value), engine.ctx.currentTime, .015));
+    decks.forEach((x, i) => engine.decks[i].level.gain.setTargetAtTime(faderGain($(`#volume-${x.id}`).value,faderCurve), engine.ctx.currentTime, .015));
     const buffer=await decodeTrack(track);
     if (!track.peaks || (buffer.numberOfChannels>1&&track.waveformVersion!==2)) { track.peaks = await waveformBufferAsync(buffer);track.waveformVersion=2;await persist(track); }
     const detailPeaks=await waveformBufferAsync(buffer,Math.max(1,Math.min(600000,Math.ceil(buffer.duration*100))));
@@ -432,25 +433,25 @@ function renderLibrary() {
   const leaderMatches=leader?.track?.matches||[];
   if(view==='history'&&sort==='default'){const order=playLog.plays(historyDate||playLog.dates()[0]).map(p=>p.id);filtered.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));}
   if(view==='prepare'&&sort==='default')filtered.sort((a,b)=>prepare.ids.indexOf(a.id)-prepare.ids.indexOf(b.id));
-  if (sort === 'title') filtered.sort((a,b) => a.title.localeCompare(b.title));
-  if (sort === 'bpm') filtered.sort((a,b) => (a.bpm || 0) - (b.bpm || 0));
+  sortTracks(filtered,sort);
   // Smart rules can hide occurrences; never reuse full-crate row indexes then.
   crateUI?.render({tracks:filtered,sort,query:$('#search').value,
     filterActive:harmonicFilter||!!smartUI?.active()});
   $('#view-title').textContent=smartUI?.active()?.name||crate?.name||{all:'All tracks',favorites:'Favorites',demo:'Demo collection',history:'Play history',prepare:'Preparation list'}[view];
   renderListTools();
   $$('[data-view]').forEach(button=>button.classList.toggle('selected',button.dataset.view===view));
-  $('#sort-title').setAttribute('aria-pressed',String(sort==='title'));$('#sort-bpm').setAttribute('aria-pressed',String(sort==='bpm'));
+  for(const column of Object.keys(SORT_COLUMNS)){const head=$(`#sort-${column}`);if(head){head.setAttribute('aria-pressed',String(sort.replace('-','')===column));head.dataset.direction=sort===column?'up':sort==='-'+column?'down':'';}}
   const query=JSON.stringify([view,sort,$('#search').value,harmonicFilter,harmonicFilter?leaderKey:'',view==='history'?historyDate:'',smartUI?.active()||null]);
   if(query!==rowQuery){rowQuery=query;rowLimit=ROW_PAGE;}
   const shown=filtered.slice(0,rowLimit),byId=new Map(tracks.map(t=>[t.id,t]));
-  $('#tracks').innerHTML = shown.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button></td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">${ART_PATTERN.test(t.art||'')?`<img src="${t.art}" alt="">`:'◉'}</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
+  $('#tracks').innerHTML = shown.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button>${t.seed?'':`<button class="delete-button" aria-label="Delete from collection: ${escape(t.title)}">✕</button>`}</td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">${ART_PATTERN.test(t.art||'')?`<img src="${t.art}" alt="">`:'◉'}</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
   $('#empty-state').hidden = filtered.length !== 0;
   $('#empty-state').textContent=crate?'No matching songs in this crate. Select songs in All tracks, then use Add selected.':'No tracks here yet. Import music or try another search.';
   $('#track-count').textContent = String(tracks.length).padStart(2,'0'); $('#all-count').textContent = tracks.length;
   $('#library-subtitle').textContent = `${filtered.length} track${filtered.length === 1 ? '' : 's'} · ${db ? 'Saved in this browser' : 'Session only'}`;
   $$('#tracks tr').forEach(row => {
     const track = byId.get(row.dataset.track);
+    const remove=$('.delete-button', row);if(remove)remove.onclick=action(()=>deleteTrack(track));
     $('.prepare-button', row).onclick = () => { prepare.toggle(track.id); renderLibrary(); };
     $('.favorite-button', row).onclick = action(async () => { track.favorite = !track.favorite; renderLibrary(); await persist(track); });
     $$('.load-button', row).forEach(button => button.onclick = action(() => loadTrack(track, Number(button.dataset.deck))));
@@ -488,6 +489,40 @@ async function importFiles(files) {
     }
     notify(`Imported ${imported} track${imported===1?'':'s'}${failed ? ` · ${failed} skipped (duplicate, unsupported or over limit)` : ''}${sessionOnly ? ` · ${sessionOnly} available this session only (not saved)` : ''}.`);
   } finally { importing = false; $('#import-button').disabled = false; $('#import-button').textContent = '＋ Import tracks'; $('#file-input').value = ''; }
+}
+// EQ kill buttons and the crossfader curve choice.
+function mountMixerTools(){
+  for(const [i,d] of decks.entries())for(const name of ['high','mid','low']){
+    const input=$(`#${name}-${d.id}`),button=document.createElement('button');
+    button.type='button';button.className='eq-kill';button.textContent='KILL';
+    button.setAttribute('aria-label',`Deck ${d.id.toUpperCase()} ${name} kill`);button.setAttribute('aria-pressed','false');
+    button.onclick=()=>{const on=button.getAttribute('aria-pressed')!=='true';button.setAttribute('aria-pressed',String(on));input.dataset.kill=on?'1':'';input.oninput();};
+    input.parentElement.after(button);
+  }
+  const select=document.createElement('select');select.id='crossfade-curve';select.setAttribute('aria-label','Crossfader curve');
+  for(const [value,label] of [['smooth','SMOOTH'],['linear','LINEAR'],['cut','SCRATCH CUT']]){const option=document.createElement('option');option.value=value;option.textContent=label;select.append(option);}
+  const saved=localStore?.getItem('vector-crossfade-curve');
+  if(['linear','cut'].includes(saved)){select.value=saved;engine.setCrossfadeCurve(saved);}
+  select.onchange=()=>{engine.setCrossfadeCurve(select.value);try{localStore?.setItem('vector-crossfade-curve',select.value);}catch{}};
+  $('#center-fade').after(select);
+  const fader=document.createElement('select');fader.id='fader-curve';fader.setAttribute('aria-label','Channel fader curve');
+  for(const [value,label] of [['linear','FADERS LINEAR'],['smooth','FADERS SMOOTH'],['sharp','FADERS SHARP']]){const option=document.createElement('option');option.value=value;option.textContent=label;fader.append(option);}
+  const savedFader=localStore?.getItem('vector-fader-curve');
+  if(FADER_CURVES.includes(savedFader))fader.value=faderCurve=savedFader;
+  fader.onchange=()=>{faderCurve=fader.value;decks.forEach(d=>$(`#volume-${d.id}`).dispatchEvent(new window.Event('input')));try{localStore?.setItem('vector-fader-curve',faderCurve);}catch{}};
+  select.after(fader);
+}
+// Removes the library record only; the audio file on disk is never touched.
+async function deleteTrack(track){
+  if(decks.some(d=>d.track===track))throw new Error('Load another track on that deck before deleting this one.');
+  if(!window.confirm(`Delete "${track.title}" from the collection? The file on your disk stays.`))return;
+  await writeQueues.get(track.id)?.catch(()=>{});
+  if(db)await dbTask('readwrite',store=>store.delete(track.id));
+  tracks=tracks.filter(t=>t!==track);recordVersions.delete(track.id);
+  if(prepare.has(track.id))prepare.toggle(track.id);
+  cueBankUI?.banks.forget(track.id);
+  await crateUI?.purge(track.id);
+  renderLibrary();notify(`Deleted ${track.title} from the collection.`);
 }
 // Relink every track whose audio is missing from the chosen files or folder.
 function mountRelocate(){
@@ -587,7 +622,7 @@ $('#crossfade').oninput=e=>engine.setCrossfade(e.target.value);
 $('#center-fade').onclick=()=>{$('#crossfade').value=.5;engine.setCrossfade(.5);};
 $('#master').oninput=e=>{engine.setMaster(e.target.value);$('#master-value').textContent=`${Math.round(e.target.value*100)}%`;};
 decks.forEach((d,i)=>$(`#assignment-${d.id}`).onchange=e=>engine.setDeckAssignment(i,e.target.value));
-decks.forEach((d,i)=>$(`#volume-${d.id}`).oninput=e=>{if(engine.ctx)engine.decks[i].level.gain.setTargetAtTime(Number(e.target.value),engine.ctx.currentTime,.015);});
+decks.forEach((d,i)=>$(`#volume-${d.id}`).oninput=e=>{if(engine.ctx)engine.decks[i].level.gain.setTargetAtTime(faderGain(e.target.value,faderCurve),engine.ctx.currentTime,.015);});
 $('#import-button').onclick=()=>$('#file-input').click();$('#file-input').onchange=action(e=>importFiles([...e.target.files]));
 $('#help-button').onclick=()=>$('#guide').showModal();$('#close-guide').onclick=()=>$('#guide').close();
 $('#audio-settings-button').onclick=()=>$('#audio-settings').showModal();
@@ -601,7 +636,7 @@ const cueMixRow=document.createElement('div');cueMixRow.innerHTML='<label class=
 $('#cue-mix').oninput=e=>{const value=Number(e.target.value);engine.setCueMix(value);$('#cue-mix-value').textContent=value===0?'PFL':value===1?'MASTER':`${Math.round((1-value)*100)}% PFL / ${Math.round(value*100)}% MASTER`;};
 const keyFilter=document.createElement('button');keyFilter.id='harmonic-match';keyFilter.type='button';keyFilter.textContent='KEY MATCH';keyFilter.setAttribute('aria-pressed','false');keyFilter.title='Filter by the sync leader’s original key tag. Listen to the mix; playback speed without KEY changes pitch.';$('#search').after(keyFilter);
 keyFilter.onclick=()=>{harmonicFilter=!harmonicFilter;renderLibrary();};
-$('#search').oninput=renderLibrary;$('#sort-title').onclick=()=>{sort=sort==='title'?'default':'title';renderLibrary();};$('#sort-bpm').onclick=()=>{sort=sort==='bpm'?'default':'bpm';renderLibrary();};
+$('#search').oninput=renderLibrary;for(const column of Object.keys(SORT_COLUMNS)){const head=$(`#sort-${column}`);if(head)head.onclick=()=>{sort=nextSort(sort,column);renderLibrary();};}
 $$('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;sort='default';renderLibrary();});
 document.addEventListener('keydown',action(async e=>{
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName) || e.target.isContentEditable || document.querySelector('dialog[open]'))return;
@@ -983,6 +1018,12 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,readCo
     Object.assign(track,edits);renderLibrary();
   },onError:fail});
 mountRelocate();
+mountLibraryImport({document,onFiles:importFiles,onError:fail});
+mountBatchAnalysis({document,getTracks:()=>{const listed=new Set($$('#tracks tr').map(row=>row.dataset.track));return tracks.length>listed.size&&view==='all'&&!$('#search').value?tracks:tracks.filter(t=>listed.has(t.id));},
+  decode:decodeTrack,estimateBpm:analyzeBpmAsync,estimateKey:estimateMusicalKey,hasKey:t=>!!musicalKey(t),
+  save:async(track,changes)=>{if(!await persist({...track,...changes}))throw new Error('Save failed.');Object.assign(track,changes);},
+  onDone:message=>{renderLibrary();decks.forEach(d=>{if(d.track)refreshTrackBpm(d.track);});notify(message);},onError:fail});
+mountMixerTools();
 cueBankUI=mountHotCueBanks({document,storage:localStore,getTracks:()=>tracks,getDecks:()=>DECK_IDS.map(id=>id.toUpperCase()),
   capture:index=>{
     const track=decks[index]?.track,deck=engine.decks[index];
