@@ -177,7 +177,8 @@ export function exportTraktorNml(tracks, playlists = []) {
     for (let slot = 0; slot < 8; slot++) {
       const position = track.cues?.[slot]; if (position === null || position === undefined) continue;
       const loop = track.hotLoops?.[slot];
-      marks += loop ? cue(5, slot, loop.start, loop.end - loop.start) : cue(0, slot, position);
+      const name = track.cueNames?.[slot] || '';
+      marks += loop ? cue(5, slot, loop.start, loop.end - loop.start, name) : cue(0, slot, position, 0, name);
     }
     const info = {PLAYTIME: String(Math.floor(track.duration || 0)), PLAYTIME_FLOAT: (track.duration || 0).toFixed(6), GENRE: track.genre || '', LABEL: track.label || '', COMMENT: track.comments || ''};
     if (track.rating != null) info.RANKING = String(Math.round(track.rating * 51));
@@ -188,13 +189,15 @@ export function exportTraktorNml(tracks, playlists = []) {
       element('LOCATION', {DIR: dir, FILE: file, VOLUME: volume}) + element('ALBUM', {TITLE: track.album || ''}) + element('INFO', info) + (keyValue === null ? '' : element('MUSICAL_KEY', {VALUE: String(keyValue)})) +
       (track.bpm ? element('TEMPO', {BPM: Number(track.bpm).toFixed(6), BPM_QUALITY: '100'}) : '') + marks);
   }).join('');
-  const nodes = playlists.map(playlist => {
+  const leaf = playlist => {
     const references = playlist.trackIds.filter(id => keys.has(id)).map(id => element('ENTRY', {}, element('PRIMARYKEY', {TYPE: 'TRACK', KEY: keys.get(id)})));
     return element('NODE', {TYPE: 'PLAYLIST', NAME: playlist.name}, element('PLAYLIST', {ENTRIES: String(references.length), TYPE: 'LIST'}, references.join('')));
-  }).join('');
+  };
+  const branch = node => [...node.folders].map(([name, child]) => element('NODE', {TYPE: 'FOLDER', NAME: name}, element('SUBNODES', {COUNT: String(child.folders.size + child.items.length)}, branch(child)))).join('') + node.items.map(leaf).join('');
+  const tree = playlistTree(playlists), nodes = branch(tree);
   const result = '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n' + element('NML', {VERSION: '19'},
     element('HEAD', {COMPANY: 'www.native-instruments.com', PROGRAM: 'Traktor'}) + element('COLLECTION', {ENTRIES: String(tracks.length)}, entries) +
-    element('PLAYLISTS', {}, element('NODE', {TYPE: 'FOLDER', NAME: '$ROOT'}, element('SUBNODES', {COUNT: String(playlists.length)}, nodes)))) + '\n';
+    element('PLAYLISTS', {}, element('NODE', {TYPE: 'FOLDER', NAME: '$ROOT'}, element('SUBNODES', {COUNT: String(tree.folders.size + tree.items.length)}, nodes)))) + '\n';
   if (new TextEncoder().encode(result).length > NML_LIMIT) throw new Error('Export NML exceeds 50 MB.');
   return result;
 }
@@ -202,7 +205,8 @@ export async function materializeLibrary(parsed) {
   const tracks = await Promise.all(parsed.tracks.map(async t => {
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t.location));
     const id = 'rb-' + Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
-    return {...t, id, blob: null, favorite: false, estimated: false};
+    const cueNames=(t.cues||[]).map((cue,slot)=>cue==null?'':String((t.rekordbox?.marks||[]).find(m=>Number(m.Num)===slot&&m.Name&&(m.Type==='0'||m.Type==='4'))?.Name||'').slice(0,40));
+    return {...t, id, blob: null, favorite: false, estimated: false, ...(cueNames.some(Boolean)?{cueNames}:{})};
   }));
   return {tracks, playlists: parsed.playlists.map(p => ({name: p.name, trackIds: p.indexes.map(i => tracks[i].id)})), warnings: parsed.warnings};
 }
@@ -250,7 +254,7 @@ export function exportRekordboxXml(tracks, playlists = []) {
       if(marks.some(mark=>mark.Type==='4'&&String(mark.Num)===String(slot)))throw new Error(`Hot cue ${slot+1} conflicts with a retained XML loop; resolve the source metadata before export.`);
       if(loop&&(!Number.isFinite(loop.start)||!Number.isFinite(loop.end)||loop.start!==position||loop.start<0||loop.end<=loop.start||loop.end>track.duration))throw new Error('A hot loop is outside the track.');
       const source=sourceMarks.find(mark=>mark.Type===(loop?'4':'0')&&Number(mark.Num)===slot);
-      const mark={...source,Name:source?.Name||'',Type:loop?'4':'0',Start:String(position),...(loop?{End:String(loop.end)}:{}),Num:String(slot)};
+      const mark={...source,Name:track.cueNames?.[slot]??source?.Name??'',Type:loop?'4':'0',Start:String(position),...(loop?{End:String(loop.end)}:{}),Num:String(slot)};
       // Keep the exact source RGB unless the color was changed here.
       const color=track.cueColors?.[slot];
       if(CUE_RGB[color]&&nearestCueColor(mark)!==color)[mark.Red,mark.Green,mark.Blue]=CUE_RGB[color].map(String);
@@ -259,13 +263,26 @@ export function exportRekordboxXml(tracks, playlists = []) {
     return element('TRACK',attrs,tempos.map(t=>element('TEMPO',t)).join('')+marks.map(mark=>element('POSITION_MARK',mark)).join(''));
   }).join('');
   const names=new Set();
-  const nodes=playlists.map(playlist=>{
-    if(typeof playlist.name!=='string'||!playlist.name.trim()||names.has(playlist.name)||!Array.isArray(playlist.trackIds))throw new Error('Export playlists require unique non-empty names and ordered track IDs.');
-    names.add(playlist.name);
+  for(const {name} of playlists){if(typeof name!=='string'||!name.trim()||names.has(name))throw new Error('Export playlists require unique non-empty names and ordered track IDs.');names.add(name);}
+  const leaf=playlist=>{
+    if(!Array.isArray(playlist.trackIds))throw new Error('Export playlists require unique non-empty names and ordered track IDs.');
     const references=playlist.trackIds.map(id=>{if(!ids.has(id))throw new Error(`Playlist ${playlist.name} contains a track without an exportable file location.`);return element('TRACK',{Key:ids.get(id)});}).join('');
     return element('NODE',{Type:'1',Name:playlist.name,KeyType:'0',Entries:String(playlist.trackIds.length)},references);
-  }).join('');
-  const result='<?xml version="1.0" encoding="UTF-8"?>\n'+element('DJ_PLAYLISTS',{Version:'1.0.0'},element('PRODUCT',{Name:'VECTOR DJ',Version:'0.1.0',Company:'Independent'})+element('COLLECTION',{Entries:String(tracks.length)},collection)+element('PLAYLISTS',{},element('NODE',{Type:'0',Name:'ROOT',Count:String(playlists.length)},nodes)))+'\n';
+  };
+  const branch=node=>[...node.folders].map(([name,child])=>element('NODE',{Type:'0',Name:name,Count:String(child.folders.size+child.items.length)},branch(child))).join('')+node.items.map(leaf).join('');
+  const tree=playlistTree(playlists),nodes=branch(tree);
+  const result='<?xml version="1.0" encoding="UTF-8"?>\n'+element('DJ_PLAYLISTS',{Version:'1.0.0'},element('PRODUCT',{Name:'VECTOR DJ',Version:'0.1.0',Company:'Independent'})+element('COLLECTION',{Entries:String(tracks.length)},collection)+element('PLAYLISTS',{},element('NODE',{Type:'0',Name:'ROOT',Count:String(tree.folders.size+tree.items.length)},nodes)))+'\n';
   if(new TextEncoder().encode(result).length>XML_LIMIT)throw new Error('Export XML exceeds 10 MB.');
   return result;
+}
+
+// "Folder / Sub / Name" playlist names become real folders in exported libraries.
+function playlistTree(playlists){
+  const root={folders:new Map(),items:[]};
+  for(const playlist of playlists){
+    const parts=playlist.name.split(' / '),name=parts.pop();let node=root;
+    for(const part of parts){if(!node.folders.has(part))node.folders.set(part,{folders:new Map(),items:[]});node=node.folders.get(part);}
+    node.items.push({...playlist,name});
+  }
+  return root;
 }
