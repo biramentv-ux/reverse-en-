@@ -15,6 +15,7 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
     '<button type="button" id="smart-new">＋ NEW</button>'+
     '<button type="button" id="smart-delete" disabled>DELETE</button>'+
     '<button type="button" id="smart-export">COPY JSON</button>'+
+    '<button type="button" id="smart-export-recovery" hidden>COPY ORIGINAL RECOVERY JSON</button>'+
     '<button type="button" id="smart-import">IMPORT JSON</button></div>'+
     '<div class="smart-editor"><label>NAME <input id="smart-name" maxlength="80" value="New Smart Playlist"></label>'+
     '<label>MATCH <select id="smart-match"><option value="all">ALL rules (AND)</option><option value="any">ANY rule (OR)</option></select></label>'+
@@ -24,6 +25,21 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
     '<output id="smart-status" role="status" aria-live="polite">Select a playlist or create one. Changes are not saved until SAVE RULES.</output>';
   library.before(root);
   const $=s=>root.querySelector(s),status=text=>{$('#smart-status').textContent=text;};
+  function showRecovery(){
+    const message=store.recoveryStatus();
+    if(!message)return false;
+    if(root.dataset.recovery!=='required'){
+      root.dataset.recovery='required';root.open=true;activeId=null;editingId=null;
+      const select=$('#smart-active'),option=doc.createElement('option');
+      option.value='';option.textContent='RECOVERY REQUIRED';select.replaceChildren(option);
+      for(const control of root.querySelectorAll('button,input,select'))control.disabled=true;
+      const copy=$('#smart-export-recovery');copy.hidden=!store.hasRecoveryJson();copy.disabled=copy.hidden;
+      $('#smart-json').value='';$('#smart-json').readOnly=true;
+      status(message+' Library tracks remain available. Copy the original JSON for manual recovery; do not overwrite it.');
+    }
+    return true;
+  }
+  function reportError(error){if(!showRecovery()){status(error.message);onError(error);}}
   const unique=()=>doc.defaultView?.crypto?.randomUUID?.().replace(/-/g,'').slice(0,24)||
     'smart'+Math.random().toString(36).slice(2,15);
   const fieldSelect=doc.createElement('select'),opSelect=doc.createElement('select');
@@ -69,8 +85,10 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
     $('#smart-rules').replaceChildren(...(playlist?.rules||[{field:'genre',op:'contains',value:'Techno'}]).map(ruleRow));
   };
   function refresh(){
-    const select=$('#smart-active');
-    const choices=store.all(),id=activeId;
+    if(showRecovery())return null;
+    const select=$('#smart-active'),id=activeId;
+    let choices;
+    try{choices=store.all();}catch(error){reportError(error);return null;}
     select.replaceChildren();
     const all=doc.createElement('option');all.value='';all.textContent='ALL TRACKS';select.append(all);
     for(const item of choices){
@@ -84,18 +102,22 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
     return choices.length;
   }
   $('#smart-active').onchange=()=>{
+    if(showRecovery())return;
     activeId=$('#smart-active').value||null;
     resetEditor(store.get(activeId));
     refresh();onChange();
   };
   $('#smart-new').onclick=()=>{
+    if(showRecovery())return;
     resetEditor();status('Define rules and save a new Smart Playlist.');
   };
   $('#smart-add-rule').onclick=()=>{
+    if(showRecovery())return;
     if($('#smart-rules').children.length>=8){status('Maximum of eight rules per Smart Playlist.');return;}
     $('#smart-rules').append(ruleRow());
   };
   $('#smart-save').onclick=()=>{
+    if(showRecovery())return;
     try{
       const name=$('#smart-name').value.trim(),rules=[...$('#smart-rules').children].map(row=>
         validateSmartRule({field:row.querySelectorAll('select')[0].value,
@@ -105,28 +127,44 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
       store.upsert(saved);editingId=saved.id;activeId=saved.id;
       refresh();onChange();
       status('Saved '+name+'. '+smartPlaylistTracks(getTracks(),saved).length+' matching track(s).');
-    }catch(error){status(error.message);onError(error);}
+    }catch(error){reportError(error);}
   };
   $('#smart-delete').onclick=()=>{
+    if(showRecovery())return;
     if(!editingId)return;
     try{
       store.delete(editingId);activeId=null;resetEditor();refresh();onChange();
       status('Smart Playlist deleted. Music files and crates were not modified.');
-    }catch(error){status(error.message);onError(error);}
+    }catch(error){reportError(error);}
   };
   $('#smart-export').onclick=()=>{
-    $('#smart-json').value=store.exportJson();status('Copy this JSON into your backup.');
+    if(showRecovery())return;
+    try{$('#smart-json').value=store.exportJson();status('Copy this JSON into your backup.');}
+    catch(error){reportError(error);}
+  };
+  $('#smart-export-recovery').onclick=()=>{
+    if(!showRecovery())return;
+    try{
+      const original=store.exportRecoveryJson(),transfer=$('#smart-json');
+      transfer.value=original;
+      if(transfer.value!==original){transfer.value='';throw Error('Recovery required: this text field cannot preserve the original bytes. Saved data is unchanged; use manual storage recovery.');}
+      status('Original recovery JSON copied below, unchanged. Save a separate copy before manual recovery.');
+    }catch(error){status(error.message);}
   };
   $('#smart-import').onclick=()=>{
+    if(showRecovery())return;
     try{
       const count=store.importJson($('#smart-json').value).length;
       activeId=null;resetEditor();refresh();onChange();
       status('Imported '+count+' Smart Playlist(s) after complete validation.');
-    }catch(error){status(error.message);onError(error);}
+    }catch(error){reportError(error);}
   };
   resetEditor();refresh();
-  return {element:root,store,refresh,
-    active:()=>store.get(activeId),
-    matches:track=>!activeId||!store.get(activeId)||smartPlaylistTracks([track],store.get(activeId)).length===1,
-    filtered:tracks=>{const current=store.get(activeId);return current?smartPlaylistTracks(tracks,current):tracks;}};
+  const active=()=>{
+    if(showRecovery())return null;
+    try{return store.get(activeId);}catch(error){reportError(error);return null;}
+  };
+  return {element:root,store,refresh,active,
+    matches:track=>{const current=active();return !current||smartPlaylistTracks([track],current).length===1;},
+    filtered:tracks=>{const current=active();return current?smartPlaylistTracks(tracks,current):tracks;}};
 }

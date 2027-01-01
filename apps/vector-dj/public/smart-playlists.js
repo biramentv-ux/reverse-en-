@@ -5,8 +5,24 @@ export const SMART_FIELDS=Object.freeze(['title','artist','genre','album','label
 export const SMART_OPERATORS=Object.freeze(['contains','equals','notEquals','gte','lte','between','isTrue','isFalse','lastDays']);
 const NUMBERS=new Set(['bpm','duration','rating','year','playCount']);
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
-export function today(now=new Date()){return [now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');}
-export function playCountOf(track){return Number.isInteger(track?.playCount)?track.playCount:Number(track?.rekordbox?.attributes?.PlayCount)||0;}
+// Date-only metadata uses the local calendar (not a UTC timestamp).
+function isCalendarDate(value){
+  if(typeof value!=='string'||value.length!==10||!DATE.test(value))return false;
+  const [year,month,day]=value.split('-').map(Number);
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  return year>=1&&month>=1&&month<=12&&day>=1&&day<=days[month-1];
+}
+export function today(now=new Date()){return [String(now.getFullYear()).padStart(4,'0'),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');}
+const validPlayCount=value=>Number.isSafeInteger(value)&&value>=0;
+// Preserve valid local counts first; malformed XML attributes are unknown (zero).
+export function playCountOf(track){
+  if(validPlayCount(track?.playCount))return track.playCount;
+  const raw=track?.rekordbox?.attributes?.PlayCount;
+  const count=typeof raw==='string'&&/^\d+$/.test(raw.trim())?Number(raw):raw;
+  return validPlayCount(count)?count:0;
+}
+export function nextPlayCount(track){return Math.min(Number.MAX_SAFE_INTEGER,playCountOf(track)+1);}
 export function operatorsFor(field){
   if(FLAGS.has(field))return ['isTrue','isFalse'];
   if(NUMBERS.has(field))return ['equals','notEquals','gte','lte','between'];
@@ -27,7 +43,7 @@ export function validateSmartRule(value){
     const text=String(value.value??'').trim();
     if(value.op==='lastDays'){if(!/^\d{1,4}$/.test(text)||Number(text)<1)throw Error('Last days needs a number from 1 to 9999');return {field:value.field,op:value.op,value:text};}
     const dates=(value.op==='between'?text.split(':'):[text]).map(piece=>piece.trim());
-    if(dates.length!==(value.op==='between'?2:1)||dates.some(d=>!DATE.test(d))||dates.length===2&&dates[0]>dates[1])throw Error('Dates are YYYY-MM-DD, between is start:end');
+    if(dates.length!==(value.op==='between'?2:1)||dates.some(d=>!isCalendarDate(d))||dates.length===2&&dates[0]>dates[1])throw Error('Dates are YYYY-MM-DD, between is start:end');
     return {field:value.field,op:value.op,value:dates.join(':')};
   }
   if(numeric){
@@ -63,17 +79,22 @@ export function validateSmartCollection(value){
   if(new Set(playlists.map(p=>p.id)).size!==playlists.length)throw Error('Duplicate playlist IDs');
   return {version:1,playlists};
 }
+const RECOVERY_MESSAGE='Smart Playlist recovery required. Original saved data is unchanged; editing, import, and normal export are blocked.';
+function decodeSmartCollection(raw){
+  if(raw==null)return {version:1,playlists:[]};
+  if(typeof raw!=='string')throw Error(RECOVERY_MESSAGE);
+  return validateSmartCollection(JSON.parse(raw));
+}
 export function readSmartCollection(storage){
-  try{const raw=storage?.getItem(SMART_STORAGE_KEY);if(raw)return validateSmartCollection(JSON.parse(raw));}
-  catch{}
-  return {version:1,playlists:[]};
+  try{return decodeSmartCollection(storage?.getItem(SMART_STORAGE_KEY));}
+  catch{throw Error(RECOVERY_MESSAGE);}
 }
 export function matchSmartRule(track,rule,now=new Date()){
   const r=validateSmartRule(rule);
   if(r.field==='dateAdded'){
     const date=track?.addedAt||track?.rekordbox?.attributes?.DateAdded||'';
-    if(!DATE.test(date))return false;
-    if(r.op==='lastDays'){const from=new Date(now);from.setDate(from.getDate()-Number(r.value)+1);return date>=today(from);}
+    if(!isCalendarDate(date))return false;
+    if(r.op==='lastDays'){const upper=today(now),from=new Date(now);if(!isCalendarDate(upper))return false;from.setDate(from.getDate()-Number(r.value)+1);return date>=today(from)&&date<=upper;}
     const [a,b]=r.value.split(':');
     return r.op==='gte'?date>=a:r.op==='lte'?date<=a:date>=a&&date<=b;
   }
@@ -118,33 +139,68 @@ export function smartPlaylistTracks(tracks,playlist){
 export class SmartPlaylistStore{
   constructor(storage){
     this.storage=storage||null;
-    this.value=readSmartCollection(this.storage);
+    this.value=null;
+    this.validatedRaw=undefined;
+    this.recovery=null;
+    try{this.checkAvailable();}catch{} // Keep the application usable, but never treat invalid data as empty.
   }
-  all(){return this.value.playlists.map(p=>({...p,rules:p.rules.map(rule=>({...rule}))}));}
+  checkAvailable(){
+    if(this.recovery)throw Error(this.recovery.message);
+    let raw;
+    try{
+      raw=this.storage?.getItem(SMART_STORAGE_KEY);
+      if(this.value===null||raw!==this.validatedRaw){
+        this.value=decodeSmartCollection(raw);
+        this.validatedRaw=raw;
+      }
+    }catch{
+      // Sticky recovery until reload after deliberate repair; no mutation or automatic migration.
+      this.recovery={message:RECOVERY_MESSAGE,raw:typeof raw==='string'?raw:null};
+      this.value=null;
+      throw Error(RECOVERY_MESSAGE);
+    }
+  }
+  recoveryStatus(){try{this.checkAvailable();return null;}catch{return this.recovery.message;}}
+  hasRecoveryJson(){return this.recoveryStatus()!==null&&this.recovery.raw!==null;}
+  exportRecoveryJson(){
+    if(!this.hasRecoveryJson())throw Error('No original recovery JSON is available.');
+    return this.recovery.raw; // Exact captured string, not a validated export.
+  }
+  all(){this.checkAvailable();return this.value.playlists.map(p=>({...p,rules:p.rules.map(rule=>({...rule}))}));}
   get(id){return this.all().find(p=>p.id===id)||null;}
   write(next){
+    const expectedRaw=this.validatedRaw;
+    this.checkAvailable();
+    if(expectedRaw!==this.validatedRaw)throw Error('Smart Playlists changed in another session. Review before saving.');
     const safe=validateSmartCollection({version:1,playlists:next});
+    // Recheck synchronously before writing, including corruption detected after this store opened.
+    this.checkAvailable();
+    if(expectedRaw!==this.validatedRaw)throw Error('Smart Playlists changed in another session. Review before saving.');
     // Commit memory only after persistence, rather than silently claiming durable save.
     if(this.storage){
-      this.storage.setItem(SMART_STORAGE_KEY,JSON.stringify(safe));
+      const raw=JSON.stringify(safe);
+      this.storage.setItem(SMART_STORAGE_KEY,raw);
+      this.validatedRaw=raw;
     }
     this.value=safe;
     return this.all();
   }
   upsert(playlist){
+    this.checkAvailable();
     const p=validateSmartPlaylist(playlist);
     const others=this.all().filter(item=>item.id!==p.id);
     return this.write([...others,p]);
   }
   delete(id){
-    const before=this.value.playlists.length;
-    this.write(this.all().filter(p=>p.id!==id));
+    const current=this.all(),before=current.length;
+    this.write(current.filter(p=>p.id!==id));
     return this.value.playlists.length<before;
   }
   importJson(json){
+    this.checkAvailable();
     if(typeof json!=='string'||json.length>64000)throw Error('Smart Playlist JSON is too large');
     const parsed=validateSmartCollection(JSON.parse(json));
     return this.write(parsed.playlists);
   }
-  exportJson(){return JSON.stringify(this.value,null,2);}
+  exportJson(){this.checkAvailable();return JSON.stringify(this.value,null,2);}
 }
