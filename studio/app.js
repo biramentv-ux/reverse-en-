@@ -43,7 +43,7 @@ import {mountTraktorFxPanel} from './traktor-fx-ui.js';
 import {mountRekordboxFxPanel} from './rekordbox-fx-ui.js';
 import {mountCueAssistant} from './intelligent-cue-ui.js';
 import {mountRekordboxMetadataEditor} from './rekordbox-library.js';
-import {matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN,writeTags,editedId3Fields} from './library-extras.js';
+import {collectionReport,reportText,matchMissing,isMissing,coverFromAudio,thumbnail,mountHotCueBanks,ART_PATTERN,writeTags,editedId3Fields} from './library-extras.js';
 import {mountRekordboxSuggestions} from './rekordbox-suggestions-ui.js';
 import {mountRekordboxLocalModes} from './rekordbox-local-modes-ui.js';
 import {mountGlobalFxUnits} from './global-fx-ui.js';
@@ -353,7 +353,7 @@ function renderDecks() {
   }));
 }
 function refreshTrackBpm(track) { decks.forEach((d,i)=>{if(d.track===track){ $('.bpm-input', d.root).value = track.bpm || ''; $('.bpm-estimate', d.root).textContent = track.estimated ? '~ EST.' : '';engine.decks[i].setBpm(track.bpm||120);applyDeckFx(i);}}); }
-function applyDeckFx(index){const d=decks[index];if(!d.track)return;const deck=engine.decks[index],fx=deck.fx;fx.setAmounts(d.track.bpm?Number($('.fx-echo',d.root).value):0,Number($('.fx-room',d.root).value));const beats=Number($('.fx-division',d.root).value);if(beats!==fx.beats){fx.setTiming(deck.bpm*deck.rateAtTime(engine.ctx.currentTime),beats,Math.max(engine.ctx.currentTime,deck.started));if(deck.scheduledRates.length)deck.refreshScheduledEcho();}$('.fx-room-value',d.root).textContent=`${Math.round(fx.room*100)}%`;}
+function applyDeckFx(index){const d=decks[index];if(!d.track)return;const deck=engine.decks[index],fx=deck.fx;fx.setAmounts(d.track.bpm?Number($('.fx-echo',d.root).value):0,Number($('.fx-room',d.root).value));const beats=Number($('.fx-division',d.root).value);if(beats!==fx.beats){fx.setTiming(Math.min(400,Math.max(40,deck.bpm*deck.rateAtTime(engine.ctx.currentTime))),beats,Math.max(engine.ctx.currentTime,deck.started));if(deck.scheduledRates.length)deck.refreshScheduledEcho();}$('.fx-room-value',d.root).textContent=`${Math.round(fx.room*100)}%`;}
 function refreshGrid(track) { decks.filter(d=>d.track===track).forEach(d=>{ $('.grid-anchor',d.root).textContent=`${(track.gridAnchor||0).toFixed(3)}s`;$('.quantize',d.root).classList.toggle('active',!!track.quantize);$('.quantize',d.root).setAttribute('aria-pressed',String(!!track.quantize)); }); }
 function disableLoopsForTrack(track) { decks.forEach((d, i) => { if (d.track === track) { engine.decks[i].setLoop(0, 120); d.loops = 0; } }); }
 function setTempoRange(d,range){
@@ -361,8 +361,8 @@ function setTempoRange(d,range){
   const select=$('.tempo-range',d.root);if(select)select.value=String(range);
 }
 function setTempo(index, percent) {
-  const d = decks[index],limit=engine.decks[index]?.keyLocked?16:50; percent = Math.max(-limit, Math.min(limit, percent));
-  if(Math.abs(percent)>Number($('.tempo',d.root).max))setTempoRange(d,Math.abs(percent)>16?50:16);
+  const d = decks[index],locked=engine.decks[index]?.keyLocked; percent = Math.max(locked?-16:-90, Math.min(locked?16:100, percent));
+  if(Math.abs(percent)>Number($('.tempo',d.root).max))setTempoRange(d,Math.abs(percent)>50?100:Math.abs(percent)>16?50:16);
   engine.decks[index].setRate(1 + percent / 100);
   // Preserve internal audio rate precision; normalize only display controls.
   const shown = Number(percent.toFixed(2));
@@ -732,12 +732,12 @@ mountMic();
 function mountTempoRanges(){
   decks.forEach((d,index)=>{
     const select=document.createElement('select');select.className='tempo-range';
-    select.setAttribute('aria-label',`Deck ${d.id.toUpperCase()} tempo range`);select.title='±50% works only with KEY off';
-    for(const range of [8,16,50]){const option=document.createElement('option');option.value=String(range);option.textContent=`±${range}%`;select.append(option);}
+    select.setAttribute('aria-label',`Deck ${d.id.toUpperCase()} tempo range`);select.title='±50% and ±100% work only with KEY off; the slow side stops at −90%';
+    for(const range of [8,16,50,100]){const option=document.createElement('option');option.value=String(range);option.textContent=`±${range}%`;select.append(option);}
     select.value='16';$('.tempo-row',d.root).append(select);
     select.onchange=action(async()=>{
       const range=Number(select.value),deck=engine.decks[index];
-      if(range>16&&deck?.keyLocked){select.value='16';throw new Error('Turn off KEY before using the ±50% range.');}
+      if(range>16&&deck?.keyLocked){select.value='16';throw new Error('Turn off KEY before using a range above ±16%.');}
       const current=Number($('.tempo',d.root).value);setTempoRange(d,range);
       if(deck&&Math.abs(current)>range)setTempo(index,current);
     });
@@ -1063,7 +1063,30 @@ rbxMetadataUI=mountRekordboxMetadataEditor({document,getTracks:()=>tracks,readCo
     if(!await persist({...track,...edits}))throw Error('Metadata save failed; previous saved tags were preserved');
     Object.assign(track,edits);renderLibrary();
   },onError:fail});
+function mountCollectionCheck(){
+  const bar=document.createElement('details');bar.id='collection-check';bar.className='cue-banks';
+  bar.innerHTML='<summary>CHECK COLLECTION</summary><div class="cue-bank-tools"><button type="button" class="check-run">RUN CHECK</button><button type="button" class="check-export" disabled>Export TXT</button><output role="status"></output></div><div class="check-results"></div>';
+  $('.library').before(bar);let report=null;
+  bar.querySelector('.check-run').onclick=()=>{
+    report=collectionReport(tracks,{hasKey:t=>!!musicalKey(t)});
+    const problems=report.sections.filter(s=>s.tracks.length);
+    bar.querySelector('output').textContent=`${report.total} tracks · ${problems.length?problems.length+' kinds of findings':'nothing to fix'}`;
+    bar.querySelector('.check-results').replaceChildren(...problems.map(({label,tracks:list})=>{
+      const box=document.createElement('details'),title=document.createElement('summary'),items=document.createElement('ul');
+      title.textContent=`${label}: ${list.length}`;
+      items.append(...list.slice(0,200).map(t=>Object.assign(document.createElement('li'),{textContent:[t.artist,t.title].filter(Boolean).join(' - ')})));
+      if(list.length>200)items.append(Object.assign(document.createElement('li'),{textContent:`…and ${list.length-200} more in the TXT export`}));
+      box.append(title,items);return box;
+    }));
+    bar.querySelector('.check-export').disabled=false;
+  };
+  bar.querySelector('.check-export').onclick=()=>{
+    const url=URL.createObjectURL(new Blob([reportText(report)],{type:'text/plain'}));
+    Object.assign(document.createElement('a'),{href:url,download:'vector-collection-check.txt'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+}
 mountRelocate();
+mountCollectionCheck();
 mountLibraryImport({document,onFiles:importFiles,onError:fail});
 mountBatchAnalysis({document,getTracks:()=>{const listed=new Set($$('#tracks tr').map(row=>row.dataset.track));return tracks.length>listed.size&&view==='all'&&!$('#search').value?tracks:tracks.filter(t=>listed.has(t.id));},
   decode:decodeTrack,estimateBpm:analyzeBpmAsync,estimateKey:estimateMusicalKey,hasKey:t=>!!musicalKey(t),

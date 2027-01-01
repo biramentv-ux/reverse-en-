@@ -336,3 +336,23 @@ export function mountHotCueBanks({document:doc,storage,getTracks,getDecks,captur
   render();
   return {element:panel,refresh:render,banks};
 }
+// What is wrong or incomplete in a collection. Pure: the caller decides how a key is read.
+export function collectionReport(tracks,{hasKey=t=>!!t.musicalKey}={}){
+  const own=tracks.filter(t=>!t.seed),where=test=>own.filter(test),groups=new Map();
+  for(const t of own){
+    const id=[t.artist,t.title].map(v=>String(v||'').trim().toLowerCase()).join('\u0000')+'\u0000'+Math.round((Number(t.duration)||0)/2);
+    if(!groups.has(id))groups.set(id,[]);groups.get(id).push(t);
+  }
+  return {total:own.length,sections:[
+    ['Missing audio file',where(isMissing)],
+    ['No BPM',where(t=>!(t.bpm>0))],
+    ['Estimated BPM, not verified',where(t=>t.bpm>0&&t.estimated)],
+    ['No musical key',where(t=>!hasKey(t))],
+    ['No artist',where(t=>!String(t.artist||'').trim())],
+    ['No genre',where(t=>!String(t.genre||'').trim())],
+    ['Possible duplicates',[...groups.values()].filter(g=>g.length>1).flat()]
+  ].map(([label,list])=>({label,tracks:list}))};
+}
+export function reportText({total,sections}){
+  return [`VECTOR collection check · ${total} tracks (demo loops excluded)`,...sections.flatMap(({label,tracks})=>['',`${label}: ${tracks.length}`,...tracks.map(t=>`  ${[t.artist,t.title].filter(Boolean).join(' - ')}`)])].join('\n')+'\n';
+}

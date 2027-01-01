@@ -8,3 +8,7 @@
 .seq-grid{display:grid;gap:4px;overflow-x:auto}.seq-row{display:grid;grid-template-columns:24px repeat(16,minmax(18px,1fr));gap:3px;align-items:center;font-size:9px;color:var(--muted)}
 .seq-step{min-height:26px;min-width:0;padding:0;background:#20252d}.seq-step.beat{background:#2b323d}.seq-step.on{background:#e3bf8f;border-color:#e3bf8f}
 .padfx-slot .rbx-pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#wav-recorder{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:6px 14px;font-size:10px}
+#wav-recorder button{font-size:10px}#wav-record[aria-pressed="true"]{color:#ff6b6b;border-color:#ff6b6b}
+#wav-parts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;list-style:none;margin:0;padding:0}
+.check-results{font-size:11px;max-height:260px;overflow:auto}

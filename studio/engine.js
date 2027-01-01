@@ -19,6 +19,8 @@ function levelValue(value) {
   return n;
 }
 
+// Echo and FX accept a narrower tempo span than the ±100% pitch fader can reach.
+const fxTempo=bpm=>Math.min(400,Math.max(40,bpm));
 export class AudioEngine {
   constructor() { this.ctx = null; this.decks = []; this.assignments=[...DEFAULT_ASSIGNMENTS];this.masterLevel = 0.75; this.fade = 0.5; this.outputMode = 'stereo'; this.cueLevel = 0.6; this.cueMix=0; this.cuePlayer=null;this.masterSinkId='';this.outputSwitching=false; this.tempoFollows = new Map(); }
   async init() {
@@ -285,8 +287,8 @@ export class Deck {
     this.keyShift=semitones;
     for(const voice of this.voices)voice.processor?.parameters.get('pitchSemitones').setValueAtTime(semitones,this.ctx.currentTime);
   }
-  setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();this.traktorFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));this.rekordboxFx.setTempo(this.bpm*this.rateAtTime(this.ctx.currentTime));}
-  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(this.bpm*this.rateAtTime(now));this.traktorFx.setTempo(this.bpm*this.rateAtTime(now));this.rekordboxFx.setTempo(this.bpm*this.rateAtTime(now));for(const event of this.scheduledRates)this.fx.setTiming(event.followerBpm*event.rate,this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);
+  setBpm(bpm){if(!Number.isFinite(bpm)||bpm<=0)throw new Error('Invalid track BPM.');this.bpm=bpm;this.refreshScheduledEcho();this.traktorFx.setTempo(fxTempo(this.bpm*this.rateAtTime(this.ctx.currentTime)));this.rekordboxFx.setTempo(fxTempo(this.bpm*this.rateAtTime(this.ctx.currentTime)));}
+  refreshScheduledEcho(){const now=this.ctx.currentTime;this.scheduledRates=this.scheduledRates.filter(event=>event.time>now);this.fx.setTiming(fxTempo(this.bpm*this.rateAtTime(now)));this.traktorFx.setTempo(fxTempo(this.bpm*this.rateAtTime(now)));this.rekordboxFx.setTempo(fxTempo(this.bpm*this.rateAtTime(now)));for(const event of this.scheduledRates)this.fx.setTiming(fxTempo(event.followerBpm*event.rate),this.fx.beats,event.time);this.fx.bpm=this.bpm*this.rateAtTime(now);
     const index=this.engine.decks.indexOf(this);
     if(index>=0)this.engine.globalFx?.updateTempo(index);
   }
@@ -355,12 +357,12 @@ export class Deck {
     if(processor){output.connect(processor);processor.connect(gain);}else output.connect(gain);
     gain.connect(this.trim);
     when = Math.max(when, this.ctx.currentTime+preroll);
-    this.fx.setTiming(this.bpm*this.rate,this.fx.beats,when);
+    this.fx.setTiming(fxTempo(this.bpm*this.rate),this.fx.beats,when);
     gain.gain.setValueAtTime(0, this.ctx.currentTime); gain.gain.setValueAtTime(0, when); gain.gain.linearRampToValueAtTime(1, when + 0.008);
     this.source = s; this.sourceGain = gain; this.started = when; this.playing = true;
     const voice={source:s,gain,processor,when,stemGains:mix?.gains};this.voice=voice;this.voices.add(voice);this.recordState(when,this.offset,true);
     if(processor)processor.onprocessorerror=()=>{if(this.voice===voice&&this.ctx.state!=='closed'){this.pause();this.keyLocked=false;this.pitchBuffer=null;this.engine.onError?.(new Error('Key lock stopped because the audio processor failed. This deck is paused; reload or play with key lock off.'));}};
-    s.onended = () => {s.disconnect();mix?.nodes.forEach(node=>node.disconnect());gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate);this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);this.engine.onDeckEnded?.(this);}};
+    s.onended = () => {s.disconnect();mix?.nodes.forEach(node=>node.disconnect());gain.disconnect();if(processor){processor.disconnect();processor.port.close();}this.voices.delete(voice);if(this.source===s){this.engine.transportChanged(this);const nudge=this.nudge;this.nudge=null;this.rate=nudge?.baseRate??this.rateAtTime(this.ctx.currentTime);this.scheduledRates=[];this.fx.setTiming(fxTempo(this.bpm*this.rate));this.playing=false;this.offset=this.buffer.duration;this.source=null;this.voice=null;this.endedSource=s;this.recordState(this.ctx.currentTime,this.offset,false);this.engine.onDeckEnded?.(this);}};
     s.start(when-preroll,Math.max(0,prefix+this.offset-(preroll-latency)*this.rate));
     if(processor)this.scheduleEnd(voice,when);
   }
@@ -369,7 +371,7 @@ export class Deck {
     if(this.nudge)this.endNudge();
     this.engine.transportChanged(this);
     when = Math.max(when, this.ctx.currentTime);
-    this.offset = this.positionAtTime(when);this.rate=this.rateAtTime(when); this.playing = false;this.scheduledRates=[];this.fx.setTiming(this.bpm*this.rate,this.fx.beats,when);
+    this.offset = this.positionAtTime(when);this.rate=this.rateAtTime(when); this.playing = false;this.scheduledRates=[];this.fx.setTiming(fxTempo(this.bpm*this.rate),this.fx.beats,when);
     this.recordState(when,this.offset,false);
     for(const voice of this.voices){voice.gain.gain.cancelScheduledValues(this.ctx.currentTime);voice.gain.gain.setValueAtTime(voice.gain.gain.value,Math.max(this.ctx.currentTime,when-.008));voice.gain.gain.linearRampToValueAtTime(0,when+.008);voice.source.stop(when+.025);}
     this.source=null;this.voice=null;
@@ -382,18 +384,18 @@ export class Deck {
     this.recordState(this.ctx.currentTime,this.offset,false);
     if (playing && this.offset < this.buffer.duration - .001) this.play();
   }
-  // Key lock was measured only for ±16%; without it the deck accepts ±50%.
-  rateLimits(){return this.keyLocked?[.84,1.16]:[.5,1.5];}
+  // Key lock was measured only for ±16%; without it the deck accepts −90%…+100%.
+  rateLimits(){return this.keyLocked?[.84,1.16]:[.1,2];}
   setRate(rate) {
     const [low,high]=this.rateLimits();
-    if(!Number.isFinite(rate)||rate<low-1e-9||rate>high+1e-9)throw new Error(this.keyLocked?'Tempo is outside the supported ±16% key lock range.':'Tempo is outside the supported ±50% range.');
+    if(!Number.isFinite(rate)||rate<low-1e-9||rate>high+1e-9)throw new Error(this.keyLocked?'Tempo is outside the supported ±16% key lock range.':'Tempo is outside the supported −90% to +100% range.');
     this.nudge=null;
     this.engine.transportChanged(this);
     if(this.playing&&this.keyLocked&&this.voice?.when>this.ctx.currentTime){const when=this.voice.when,position=this.position();this.pause();this.offset=position;this.rate=rate;this.recordState(this.ctx.currentTime,position,false);this.play(when);return;}
     this.scheduledRates=[];const rawWhen=this.ctx.currentTime,when=this.playing&&this.keyLocked?Math.max(this.started,rawWhen+pitchLatency(rate)):Math.max(this.started,rawWhen);
     const position=this.positionAtTime(when);this.rate=rate;this.offset=position;this.started=when;
     this.recordState(when,position,this.playing);
-    this.fx.setTiming(this.bpm*rate,this.fx.beats,when);
+    this.fx.setTiming(fxTempo(this.bpm*rate),this.fx.beats,when);
     if (this.source) {this.source.playbackRate.cancelScheduledValues(rawWhen);this.source.playbackRate.setValueAtTime(rate,rawWhen);if(this.voice.processor){const param=this.voice.processor.parameters.get('playbackRate');param.cancelScheduledValues(rawWhen);param.setValueAtTime(rate,rawWhen);this.scheduleEnd(this.voice,when);}}
   }
   beginNudge(direction,source) {

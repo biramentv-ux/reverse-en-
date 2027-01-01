@@ -41,3 +41,12 @@ export class StreamingRecorderSink{
     try{await this.writable.abort?.();}catch{}
   }
 }
+// Stereo 16-bit PCM chunks (interleaved Int16Array) to a WAV file.
+export function wavBlob(chunks,sampleRate){
+  const bytes=chunks.reduce((sum,chunk)=>sum+chunk.byteLength,0),header=new DataView(new ArrayBuffer(44));
+  const text=(at,value)=>{for(let i=0;i<value.length;i++)header.setUint8(at+i,value.charCodeAt(i));};
+  text(0,'RIFF');header.setUint32(4,36+bytes,true);text(8,'WAVE');text(12,'fmt ');header.setUint32(16,16,true);
+  header.setUint16(20,1,true);header.setUint16(22,2,true);header.setUint32(24,sampleRate,true);header.setUint32(28,sampleRate*4,true);
+  header.setUint16(32,4,true);header.setUint16(34,16,true);text(36,'data');header.setUint32(40,bytes,true);
+  return new Blob([header.buffer,...chunks],{type:'audio/wav'});
+}
