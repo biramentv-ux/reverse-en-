@@ -86,3 +86,25 @@ test('RESTORE SET and autosave wait for an in-flight deck load',async t=>{
   dom.window.dispatchEvent(new dom.window.Event('pagehide'));
   assert.ok(JSON.parse(localStorage.getItem(SESSION_KEY)).decks[1]);
 });
+
+function guardedCheckpoint(){return JSON.stringify({version:1,savedAt:Date.now()-1000,decks:[{trackId:'demo-1',position:2.5,rate:1.04,keyLocked:true,cueEnabled:true,loop:{start:2,end:4},controls:{high:-6,mid:2,low:0,filter:100,volume:.7,fxEcho:.1,fxRoom:0}},null,null,null],mixer:{master:.5,crossfade:.3,cueLevel:.4,cueMix:0,assignments:['thru','right','left','right'],syncLeader:'b'}});}
+function deferredSilentContext(t){
+ let entered,release,reject;const registration=new Promise((resolve,fail)=>{release=resolve;reject=fail;});const pending=new Promise(resolve=>{entered=resolve;});
+ const prev=Object.getOwnPropertyDescriptor(globalThis,'AudioContext');
+ class SilentContext extends SchedulingContext{constructor(){super();this.audioWorklet={addModule:async url=>{if(String(url).endsWith('orbit-pitch-processor.js')){entered();return registration;}}};}createBuffer(...args){const result=super.createBuffer(...args);result.copyToChannel=()=>{};return result;}}
+ globalThis.AudioContext=SilentContext;t.after(()=>{release();if(prev)Object.defineProperty(globalThis,'AudioContext',prev);else delete globalThis.AudioContext;});return {pending,release,reject};
+}
+for(const target of ['demo-2','demo-1'])test(`Restore reserves deck load through pending Key Lock registration (${target})`,{timeout:30000},async t=>{
+ const {$,dom}=await domFixture(t);dom.window.HTMLMediaElement.prototype.pause=()=>{};const ctx=deferredSilentContext(t),checkpoint=guardedCheckpoint();localStorage.setItem(SESSION_KEY,checkpoint);
+ await import(`../public/app.js?restore-guard=${target}-${crypto.randomUUID()}`);const load=id=>$(`#tracks [data-track="${id}"] [data-deck="0"]`).onclick();
+ assert.equal(await load('demo-3'),true);assert.equal($('#deck-a .deck-title').textContent,'Concrete & sunlight');
+ const restoring=$('#restore-session').onclick();await ctx.pending;assert.equal($('#deck-a .deck-state').textContent,'READY');assert.equal($('#deck-a .deck-title').textContent,'After the last train');
+ let attempted,afterTitle;try{attempted=await load(target);afterTitle=$('#deck-a .deck-title').textContent;dom.window.dispatchEvent(new dom.window.Event('pagehide'));assert.equal(localStorage.getItem(SESSION_KEY),checkpoint);}finally{ctx.release();await restoring;}
+ const saved=JSON.parse(localStorage.getItem(SESSION_KEY));assert.equal(saved.decks[0].trackId,'demo-1');assert.equal(attempted,false);assert.equal(afterTitle,'After the last train');assert.equal(saved.decks[0].position,2.5);assert.equal(saved.decks[0].rate,1.04);assert.equal(saved.decks[0].keyLocked,true);assert.match($('#toast').textContent,/Restored 1 deck\(s\), paused/);
+ assert.equal(await load('demo-2'),true);dom.window.dispatchEvent(new dom.window.Event('pagehide'));assert.equal(JSON.parse(localStorage.getItem(SESSION_KEY)).decks[0].trackId,'demo-2');
+});
+test('Failed internal Key Lock restore preserves checkpoint and releases deck load reservation',{timeout:30000},async t=>{
+ const {$,dom}=await domFixture(t);dom.window.HTMLMediaElement.prototype.pause=()=>{};const ctx=deferredSilentContext(t),checkpoint=guardedCheckpoint();localStorage.setItem(SESSION_KEY,checkpoint);await import(`../public/app.js?restore-guard-fail=${crypto.randomUUID()}`);
+ const restoring=$('#restore-session').onclick();await ctx.pending;ctx.reject(Error('synthetic worklet failure'));await restoring;assert.match($('#toast').textContent,/1 track\(s\) unavailable/);dom.window.dispatchEvent(new dom.window.Event('pagehide'));assert.equal(localStorage.getItem(SESSION_KEY),checkpoint);assert.equal($('#restore-session').disabled,false);
+ assert.equal(await $('#tracks [data-track="demo-2"] [data-deck="0"]').onclick(),true);dom.window.dispatchEvent(new dom.window.Event('pagehide'));assert.equal(JSON.parse(localStorage.getItem(SESSION_KEY)).decks[0].trackId,'demo-2');
+});
