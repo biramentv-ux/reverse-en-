@@ -373,7 +373,9 @@ function updatePads(d) { $$('.pad', d.root).forEach((pad, i) => { const point = 
 function refreshMemory(d) {
   renderMemory($(".memory-points",d.root),d.track,engine.decks[decks.indexOf(d)],()=>{d.loops=0;notify("Memory point recalled. Press Play to start.");},async()=>{await persist(d.track);decks.filter(other=>other.track===d.track).forEach(refreshMemory);},fail);
 }
-async function loadTrack(track, index,{scratchBank=false}={}) {
+async function loadTrack(track, index,{scratchBank=false,sessionRestore=false}={}) {
+  // Reserve deck replacement through all awaited restore steps, not just decode.
+  if(restoringSession&&!sessionRestore){notify('Wait for the saved set to finish restoring before loading a track.');return false;}
   if (!track.seed && !track.blob) { notify('Link the matching audio in Library Exchange before loading this track.'); return false; }
   const d = decks[index];
   if (d.loading) return false;
@@ -837,11 +839,12 @@ restoreSessionButton.onclick=action(async()=>{
       const track=tracks.find(t=>t.id===saved.trackId);
       if(!track||( !track.seed&&!track.blob)){unavailable++;continue;}
       try {
-        await loadTrack(track,i);
-        if(decks[i].track!==track)throw new Error('Track could not be loaded');
+        if(!await loadTrack(track,i,{sessionRestore:true})||decks[i].track!==track)throw new Error('Track could not be loaded');
+        const generation=decks[i].loadGeneration;
         const audio=engine.decks[i],root=decks[i].root,controls=saved.controls;
         // Key lock is changed only while paused and before tempo is applied.
         if(audio.keyLocked!==saved.keyLocked)await audio.setKeyLock(saved.keyLocked);
+        if(decks[i].loading||decks[i].loadGeneration!==generation||decks[i].track!==track)throw new Error('Track changed during session restore');
         $('.key-lock',root).classList.toggle('active',audio.keyLocked);
         $('.key-lock',root).setAttribute('aria-pressed',String(audio.keyLocked));
         setTempo(i,(saved.rate-1)*100);
