@@ -116,3 +116,36 @@ test('Disconnect during open and reconnect preserve only the newest MIDI handler
   a.onmidimessage({data:[0x90,60,127]});assert.equal(messageCount,1);
   await c.disconnect();assert.equal(physicalOpen,false);
 });
+
+test('A replacement MIDI input with the same ID revokes the stale handler and reconnects only the live port',async()=>{
+  const access={inputs:new Map(),onstatechange:null},old=fakePort('a',access),replacement=fakePort('a',access);
+  access.inputs.set('a',old);
+  const messages=[],resets=[],c=new MidiConnection({requestAccess:async()=>access,onMessage:(input,data)=>messages.push([input.id,data]),onReset:id=>resets.push(id)});
+  await c.connect();const stale=old.onmidimessage;
+  // The access map is authoritative when a port object is replaced.
+  access.inputs.set('a',replacement);
+  stale({data:[0x90,60,127]});
+  assert.equal(messages.length,0);
+  access.onstatechange({port:replacement});
+  await c.portOperations;await Promise.resolve();
+  assert.equal(old.onmidimessage,null);assert.equal(old.closes,1);
+  assert.deepEqual(resets,['a']);assert.equal(c.port,replacement);assert.equal(replacement.opens,1);
+  stale({data:[0x90,60,127]});
+  replacement.onmidimessage({data:[0x90,61,127]});assert.equal(messages.length,1);
+  await c.disconnect();
+});
+
+test('A MIDI input replaced while open is pending cannot install a stale handler',async()=>{
+  const access={inputs:new Map(),onstatechange:null},old=fakePort('a',access),replacement=fakePort('a',access),other=fakePort('b',access);
+  access.inputs.set('a',old);access.inputs.set('b',other);
+  let release,started;const opening=new Promise(resolve=>{started=resolve;});
+  old.open=async function(){this.opens++;started();await new Promise(resolve=>{release=resolve;});};
+  let messages=0;const c=new MidiConnection({requestAccess:async()=>access,onMessage:()=>messages++});
+  await c.connect();const first=c.select('a');await opening;
+  access.inputs.set('a',replacement);access.onstatechange({port:replacement});
+  release();await first;await c.portOperations;await Promise.resolve();
+  assert.equal(old.onmidimessage,null);assert.equal(old.closes,1);
+  assert.equal(c.port,replacement);assert.equal(replacement.opens,1);
+  replacement.onmidimessage({data:[0x90,60,127]});assert.equal(messages,1);
+  assert.equal(other.opens,0);await c.disconnect();
+});
