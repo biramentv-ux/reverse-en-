@@ -54,7 +54,7 @@ export function mountLibraryImport({document:doc,onFiles,onError}){
 }
 
 // Fills missing or estimated BPM and missing keys; locked grids are never touched.
-export function mountBatchAnalysis({document:doc,getTracks,decode,estimateBpm,estimateKey,hasKey,save,onDone,onError}){
+export function mountBatchAnalysis({document:doc,getTracks,decode,estimateBpm,estimateKey,hasKey,capture=()=>null,save,onDone,onError}){
   const actions=doc.querySelector('.library-actions');
   const button=doc.createElement('button');button.type='button';button.id='analyze-library';button.className='quiet';button.textContent='ANALYZE LIST';
   button.title='Analyzes BPM and key for the tracks currently listed. Estimates: verify before relying on them.';
@@ -68,10 +68,11 @@ export function mountBatchAnalysis({document:doc,getTracks,decode,estimateBpm,es
         if(stop)break;
         button.textContent=`STOP · ${done+failed+1}/${queue.length}`;
         try{
+          const snapshot=capture(track);
           const buffer=await decode(track),changes={analyzed:true};
           if(!track.gridLock&&(!track.bpm||track.estimated)){const bpm=await estimateBpm(buffer);if(bpm){changes.bpm=bpm;changes.estimated=true;}}
           if(!hasKey(track)){const key=await estimateKey(buffer);if(key)changes.musicalKey=key.key;}
-          await save(track,changes);done++;
+          await save(track,changes,snapshot);done++;
         }catch(error){failed++;console.warn('Analysis skipped',track.title,error.message);}
       }
       onDone(`Analyzed ${done} track${done===1?'':'s'}${failed?` · ${failed} failed`:''}${stop?' · stopped':''}.`);

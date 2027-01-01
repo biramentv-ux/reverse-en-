@@ -154,13 +154,15 @@ function dbTask(mode, execute) {
 }
 function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], cueNames:track.cueNames||[], mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'',art:track.art||'',...(Array.isArray(track.id3EditedFields)?{id3EditedFields:[...track.id3EditedFields]}:{}) }; }
 const recordVersions=new Map(),writeQueues=new Map();
-function writeTrack(track,record=metadata(track)) {
+function writeTrack(track,record=metadata(track),updateOnly=null) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
   const task=previous.catch(()=>{}).then(()=>new Promise((resolve,reject)=>{
     if(!db){reject(new Error('Local storage unavailable'));return;}
+    if(updateOnly&&!tracks.includes(track)){reject(new Error('Track removed or replaced during analysis.'));return;}
     const tx=db.transaction('tracks','readwrite'),store=tx.objectStore('tracks'),read=store.get(id);let conflict=false,version;
     read.onsuccess=()=>{
       const current=read.result,known=recordVersions.has(id),expected=recordVersions.get(id);
+      if(updateOnly&&(!tracks.includes(track)||!known||!current||expected!==updateOnly.revision||(current.revision??null)!==updateOnly.revision)){conflict=true;tx.abort();return;}
       if((!!current)!==known||(current&&(current.revision??null)!==expected)){conflict=true;tx.abort();return;}
       version=crypto.randomUUID();store.put({...record,revision:version});
     };
@@ -1048,7 +1050,13 @@ mountRelocate();
 mountLibraryImport({document,onFiles:importFiles,onError:fail});
 mountBatchAnalysis({document,getTracks:()=>{const listed=new Set($$('#tracks tr').map(row=>row.dataset.track));return tracks.length>listed.size&&view==='all'&&!$('#search').value?tracks:tracks.filter(t=>listed.has(t.id));},
   decode:decodeTrack,estimateBpm:analyzeBpmAsync,estimateKey:estimateMusicalKey,hasKey:t=>!!musicalKey(t),
-  save:async(track,changes)=>{if(!await persist({...track,...changes}))throw new Error('Save failed.');Object.assign(track,changes);},
+  capture:track=>({known:recordVersions.has(track.id),revision:recordVersions.get(track.id)}),
+  save:async(track,changes,snapshot)=>{
+    if(!snapshot?.known||!tracks.includes(track))throw new Error('Track removed or replaced during analysis.');
+    // Analysis is an update of the exact existing record, never an import/create.
+    await writeTrack(track,metadata({...track,...changes}),{revision:snapshot.revision});
+    if(tracks.includes(track))Object.assign(track,changes);
+  },
   onDone:message=>{renderLibrary();decks.forEach(d=>{if(d.track)refreshTrackBpm(d.track);});notify(message);},onError:fail});
 mountMixerTools();
 cueBankUI=mountHotCueBanks({document,storage:localStore,getTracks:()=>tracks,getDecks:()=>DECK_IDS.map(id=>id.toUpperCase()),
