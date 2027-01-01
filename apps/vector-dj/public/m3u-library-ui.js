@@ -1,4 +1,24 @@
 import {parseM3U,matchM3U,validateM3UPlaylistName,M3U_MAX_BYTES} from './m3u-library.js';
+// A filename match does not describe the selected track's actual source.
+// Capture only matched identities, including the immutable File/Blob reference;
+// size/name/time alone cannot distinguish two different local audio files.
+function matchedIdentities(result,tracks){
+  const ids=new Set(result.trackIds),selected=new Map();
+  for(const track of tracks){
+    if(!ids.has(track?.id))continue;
+    if(selected.has(track.id))return null; // Duplicate IDs cannot resolve a unique source.
+    const path=track.location??null,blob=track.blob??null;
+    selected.set(track.id,[track.id,path,typeof path==='string'?path.normalize('NFC'):path,
+      track.filename??null,track.fileName??null,track.title??null,track.artist??null,
+      track.seed??null,blob,blob?.name??null,blob?.size??null,blob?.type??null,blob?.lastModified??null]);
+  }
+  if(selected.size!==ids.size)return null;
+  return [...ids].map(id=>selected.get(id));
+}
+function sameIdentities(previous,current){
+  return previous!==null&&current!==null&&previous.length===current.length&&
+    previous.every((fields,i)=>fields.every((field,j)=>Object.is(field,current[i][j])));
+}
 export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,onError=()=>{}}){
   if(typeof getTracks!=='function'||typeof importPlaylist!=='function')
     throw Error('M3U transfer needs a local collection and a crate importer');
@@ -15,8 +35,11 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
     '<output class="m3u-status" role="status" aria-live="polite">Select an exported local playlist; no library changes until confirmation.</output>'+
     '<ol class="m3u-preview-list"></ol>';
   anchor.before(panel);
-  const $=s=>panel.querySelector(s);let preview=null,busy=false,reading=false,generation=0;
+  const $=s=>panel.querySelector(s);let preview=null,previewEntries=null,previewSignature=null,previewIdentities=null,busy=false,reading=false,generation=0;
   function status(message){$('.m3u-status').textContent=String(message);}
+  function clearPreview(){
+    preview=null;previewEntries=null;previewSignature=null;previewIdentities=null;$('.m3u-preview-list').replaceChildren();
+  }
   function render(){
     $('.m3u-preview').disabled=busy||reading;
     $('.m3u-commit').disabled=busy||reading||!preview?.trackIds.length;
@@ -26,12 +49,14 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
   });
   async function inspect(text,token=generation){
     if(busy||token!==generation)return null;
-    busy=true;preview=null;render();
+    busy=true;clearPreview();render();
     try{
-      const entries=parseM3U(text),result=matchM3U(entries,getTracks());
+      const entries=Object.freeze(parseM3U(text).map(entry=>Object.freeze(entry))),tracks=getTracks(),result=matchM3U(entries,tracks);
+      const identities=matchedIdentities(result,tracks);
+      if(identities===null)throw Error('Local library has duplicate or missing matched track identity');
       // Ignore results when a different input was selected during file read.
       if(token!==generation)return null;
-      preview=result;
+      preview=result;previewEntries=entries;previewSignature=JSON.stringify(result);previewIdentities=identities;
       const list=$('.m3u-preview-list');list.replaceChildren();
       for(const match of result.matched.slice(0,15)){
         const item=doc.createElement('li');item.textContent=match.title+' · '+match.method;
@@ -44,12 +69,12 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
     }finally{busy=false;render();}
   }
   $('.m3u-file').onchange=()=>{
-    generation++;reading=false;preview=null;$('.m3u-preview-list').replaceChildren();
+    generation++;reading=false;clearPreview();
     status('Playlist selection changed. Preview the current file before importing.');render();
   };
   $('.m3u-preview').onclick=safe(async()=>{
     if(busy||reading)return;
-    preview=null;$('.m3u-preview-list').replaceChildren();render();
+    clearPreview();render();
     const file=$('.m3u-file').files?.[0];
     if(!file)throw Error('Choose a local .m3u or .m3u8 file');
     if(file.size>M3U_MAX_BYTES)throw Error('M3U file exceeds 1 MiB');
@@ -69,19 +94,21 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
   });
   async function commit(){
     if(busy||reading||!preview?.trackIds.length)return false;
-    const approved=preview,token=generation;
+    const token=generation;
     busy=true;render();
     try{
       const name=validateM3UPlaylistName($('.m3u-name').value);
       // If the local library changed since preview, regenerate matches before
       // applying. Never create a misleading crate with stale track IDs.
-      const known=new Set(getTracks().map(x=>x.id));
-      if(approved.trackIds.some(id=>!known.has(id)))
+      const tracks=getTracks(),approved=matchM3U(previewEntries,tracks);
+      if(JSON.stringify(approved)!==previewSignature||!sameIdentities(previewIdentities,matchedIdentities(approved,tracks))){
+        clearPreview();
         throw Error('Local library changed since preview; preview M3U again');
+      }
       await importPlaylist({name,trackIds:approved.trackIds.slice()});
       const message='Created VECTOR crate "'+name+'" with '+approved.trackIds.length+
         ' matched entries. Original M3U and audio were not modified.';
-      if(token===generation){status(message);preview=null;}
+      if(token===generation){status(message);clearPreview();}
       else if(panel.isConnected)status(message+' Playlist selection changed; preview the current file before importing.');
       return true;
     }finally{busy=false;render();}
@@ -89,5 +116,5 @@ export function mountM3ULibrary({document:doc=document,getTracks,importPlaylist,
   $('.m3u-commit').onclick=safe(commit);
   render();
   return {element:panel,inspect,commit,getPreview:()=>preview,
-    destroy:()=>{generation++;preview=null;panel.remove();}};
+    destroy:()=>{generation++;clearPreview();panel.remove();}};
 }

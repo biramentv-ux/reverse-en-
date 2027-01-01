@@ -32,3 +32,63 @@ test('M3U selection change during async crate creation cannot turn successful im
   await $('.m3u-preview').onclick();
   assert.deepEqual(ui.getPreview().trackIds,['b']);
 });
+
+test('M3U commit refuses a same-ID track whose matching metadata changed after preview',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  let collection=[{id:'a',location:'/music/a.mp3',title:'A'}];const imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>collection,importPlaylist:p=>imports.push(p)});
+  await ui.inspect(a);assert.deepEqual(ui.getPreview().trackIds,['a']);
+  collection=[{id:'a',location:'/music/relinked.mp3',title:'Replacement'}];
+  await assert.rejects(ui.commit(),/library changed since preview/i);
+  assert.equal(imports.length,0);assert.equal($('.m3u-commit').disabled,true);
+  assert.equal(ui.getPreview(),null);
+  ui.destroy();
+});
+
+test('M3U commit refuses a newly ambiguous filename and permits unchanged matches after a fresh preview',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  let collection=[{id:'a',location:'/music/a.mp3',title:'A'}];const imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>collection,importPlaylist:p=>imports.push(p)});
+  await ui.inspect(a);collection=[...collection,{id:'other',location:'/other/a.mp3',title:'Other'}];
+  await assert.rejects(ui.commit(),/library changed since preview/i);
+  assert.equal(imports.length,0);assert.equal($('.m3u-commit').disabled,true);
+  collection=[collection[0]];await ui.inspect(a);
+  collection=[...collection,{id:'unrelated',location:'/other/unrelated.mp3',title:'Unrelated'}];
+  assert.equal(await ui.commit(),true);assert.deepEqual(imports[0].trackIds,['a']);
+  ui.destroy();
+});
+test('M3U commit refuses relink to another directory with unchanged ID/title/basename',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  const track={id:'a',location:'/music/a.mp3',title:'A'};const imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>[track],importPlaylist:p=>imports.push(p)});
+  await ui.inspect(a);track.location='/replacement/a.mp3';
+  await assert.rejects(ui.commit(),/library changed since preview/i);
+  assert.equal(imports.length,0);assert.equal($('.m3u-commit').disabled,true);
+});
+
+test('M3U commit refuses a distinct relinked File even with identical name, size, type and timestamp',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  const file=content=>new File([content],'a.mp3',{type:'audio/mpeg',lastModified:1});
+  let track={id:'a',location:'/music/a.mp3',title:'A',blob:file('abc')};const imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>[track],importPlaylist:p=>imports.push(p)});
+  await ui.inspect(a);track={...track,blob:file('xyz')};
+  await assert.rejects(ui.commit(),/library changed since preview/i);
+  assert.equal(imports.length,0);assert.equal($('.m3u-commit').disabled,true);
+});
+
+test('M3U commit accepts unrelated metadata changes and same matched blob reference',async t=>{
+  const {document}=await domFixture(t,'<div class="library"></div>');
+  let collection=[{id:'a',location:'/music/a.mp3',title:'A',blob:new File(['abc'],'a.mp3'),favorite:false},{id:'b',location:'/music/b.mp3',title:'B'}];const imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>collection,importPlaylist:p=>imports.push(p)});
+  await ui.inspect(a);collection=[{...collection[0],favorite:true,cues:[1],rating:4},{...collection[1],location:'/replacement/b.mp3',title:'New B',blob:new File(['xyz'],'b.mp3')}];
+  assert.equal(await ui.commit(),true);assert.deepEqual(imports[0].trackIds,['a']);
+});
+
+test('M3U commit rejects a duplicate matched ID even when only one file matches',async t=>{
+  const {$,document}=await domFixture(t,'<div class="library"></div>');
+  let collection=[{id:'a',location:'/music/a.mp3',title:'A'}];const imports=[];
+  const ui=mountM3ULibrary({document,getTracks:()=>collection,importPlaylist:p=>imports.push(p)});
+  await ui.inspect(a);collection=[...collection,{id:'a',location:'/music/replacement.mp3',title:'Replacement'}];
+  await assert.rejects(ui.commit(),/library changed since preview/i);
+  assert.equal(imports.length,0);assert.equal($('.m3u-commit').disabled,true);
+});
