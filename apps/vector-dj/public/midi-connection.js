@@ -13,9 +13,15 @@ export class MidiConnection{
       this.access=access;this.pending=false;
       access.onstatechange=event=>{
         if(access!==this.access)return;
-        if(this.port?.state==='disconnected'){const id=this.port.id;this.port.onmidimessage=null;this.port=null;this.selectionEpoch++;this.onReset(id);}
+        const stale=this.port&&(this.port.state==='disconnected'||access.inputs.get(this.port.id)!==this.port)?this.port:null;
+        if(stale){
+          stale.onmidimessage=null;this.port=null;this.selectionEpoch++;this.onReset(stale.id);
+          // A replacement may have the same ID while the old object still
+          // reports connected. Close only that revoked object before reopening.
+          if(stale.state==='connected')this.queuePortOperation(()=>stale.close()).catch(this.onError);
+        }
         this.change();
-        if(event.port?.id===this.selectedId&&event.port.state==='connected'&&!this.port&&!this.selecting)this.select(this.selectedId).catch(this.onError);
+        if((stale||event.port?.id===this.selectedId)&&access.inputs.get(this.selectedId)?.state==='connected'&&!this.port&&!this.selecting)this.select(this.selectedId).catch(this.onError);
       };
       this.change();const available=this.inputs();if(available.length===1)await this.select(available[0].id);
     }catch(error){if(epoch!==this.epoch)return;this.pending=false;this.change();throw error;}
@@ -28,18 +34,27 @@ export class MidiConnection{
     return queued;
   }
   async select(id){
-    if(!this.access)throw new Error('Connect MIDI first.');const candidate=this.access.inputs.get(id);if(!candidate||candidate.state!=='connected')throw new Error('This MIDI input is unavailable.');
+    const access=this.access;if(!access)throw new Error('Connect MIDI first.');const candidate=access.inputs.get(id);if(!candidate||candidate.state!=='connected')throw new Error('This MIDI input is unavailable.');
     const epoch=++this.selectionEpoch,old=this.port;this.port=null;this.selectedId=id;this.selecting=true;this.change();
+    const isCurrent=()=>epoch===this.selectionEpoch&&this.access===access&&access.inputs.get(id)===candidate&&candidate.state==='connected';
     if(old){old.onmidimessage=null;this.onReset(old.id);}
     try{
       await this.queuePortOperation(async()=>{
         if(old)await old.close();
-        if(epoch!==this.selectionEpoch||!this.access||candidate.state!=='connected')return;
+        if(!isCurrent())return;
         await candidate.open();
-        if(epoch!==this.selectionEpoch||!this.access||candidate.state!=='connected'){await candidate.close();return;}
-        this.port=candidate;candidate.onmidimessage=event=>{if(epoch===this.selectionEpoch&&this.port===candidate&&candidate.state==='connected'){const info=this.inputs().find(p=>p.id===candidate.id)||{id:candidate.id,name:candidate.name||candidate.id};this.onMessage(info,event.data);}};
+        if(!isCurrent()){await candidate.close();return;}
+        this.port=candidate;candidate.onmidimessage=event=>{if(isCurrent()&&this.port===candidate){const info=this.inputs().find(p=>p.id===candidate.id)||{id:candidate.id,name:candidate.name||candidate.id};this.onMessage(info,event.data);}};
       });
-    }finally{if(epoch===this.selectionEpoch)this.selecting=false;this.change();}
+    }finally{
+      if(epoch===this.selectionEpoch)this.selecting=false;
+      this.change();
+      // A replacement can arrive while open() is pending, when the
+      // statechange callback cannot start another selection. Recover only the
+      // still-selected, currently connected replacement from this access map.
+      const replacement=this.access===access&&access.inputs.get(id);
+      if(epoch===this.selectionEpoch&&!this.port&&!this.selecting&&this.selectedId===id&&replacement&&replacement!==candidate&&replacement.state==='connected')this.select(id).catch(this.onError);
+    }
   }
   async disconnect(){
     this.epoch++;this.selectionEpoch++;this.pending=false;this.selecting=false;if(this.access)this.access.onstatechange=null;
