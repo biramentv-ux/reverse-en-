@@ -8,15 +8,15 @@ export const dayOf=date=>[date.getFullYear(),date.getMonth()+1,date.getDate()].m
 
 export class HistoryLog{
   constructor(storage,now=()=>new Date()){
-    this.storage=storage;this.now=now;
+    this.storage=storage;this.now=now;this.instances=new WeakSet();
     this.days=readList(storage,HISTORY_KEY,d=>d&&typeof d.date==='string'&&Array.isArray(d.plays));
   }
-  // Pausing and resuming the same track must not list it again.
-  add(track){
-    if(!track?.id)return false;
+  // One committed playback instance, not one track ID or one audio source.
+  add(track,instance){
+    if(!track?.id||!instance||typeof instance!=='object'||this.instances.has(instance))return false;
+    this.instances.add(instance);
     const now=this.now(),date=dayOf(now);
     let day=this.days.find(d=>d.date===date);if(!day){day={date,plays:[]};this.days.unshift(day);this.days.length=Math.min(this.days.length,90);}
-    if(day.plays.slice(-2).some(p=>p.id===track.id))return false;
     day.plays.push({id:track.id,title:String(track.title||''),artist:String(track.artist||''),at:now.toTimeString().slice(0,5)});
     day.plays=day.plays.slice(-500);writeList(this.storage,HISTORY_KEY,this.days);return true;
   }

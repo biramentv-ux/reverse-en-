@@ -58,7 +58,7 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const engine = new AudioEngine();
 engine.onError=error=>fail(error);
 engine.onTempoFollowStopped=(link,changed)=>{const follower=DECK_IDS[engine.decks.indexOf(link.follower)].toUpperCase(),source=DECK_IDS[engine.decks.indexOf(changed)].toUpperCase();notify(`Deck ${follower} tempo follow stopped: deck ${source} transport changed.`);};
-const decks = DECK_IDS.map(id=>({id,track:null,loading:false,loadGeneration:0,taps:[],loops:0}));
+const decks = DECK_IDS.map(id=>({id,track:null,loading:false,loadGeneration:0,playbackInstance:null,taps:[],loops:0}));
 const {drawWave,drawDetail}=createWaveformPainter({document,engine});
 renderMixerLayout(document,DECK_IDS);
 mountGlobalFxUnits({document,engine,notify,onError:fail});
@@ -71,7 +71,9 @@ $('#sync-all').onclick=action(async()=>{
   const followers=decks.flatMap((deck,index)=>
     index!==leaderIndex&&deck.track?.bpm&&!deck.loading?[{index,grid:deck.track}]:[]);
   if(!followers.length)throw new Error('Load at least one other deck before SYNC ALL.');
+  const generations=[leaderIndex,...followers.map(f=>f.index)].map(i=>[i,decks[i].loadGeneration,decks[i].track]);
   await engine.init();
+  if(generations.some(([i,g,track])=>decks[i].loading||decks[i].loadGeneration!==g||decks[i].track!==track))return;
   const result=engine.syncBatch(followers,leader.track,leaderIndex);
   let following=0,limited=0;
   for(const plan of result.plans){
@@ -83,7 +85,7 @@ $('#sync-all').onclick=action(async()=>{
       engine.startTempoFollow(plan.index,entry.track,leader.track,leaderIndex);
       following++;
     }catch{limited++;}
-    notePlayed(entry.track.id);
+    notePlayed(plan.index);
   }
   if(view==='history')renderLibrary();
   notify(result.plans.length+' deck(s) aligned on one audio clock. '+following+
@@ -119,10 +121,11 @@ window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false, historyDate = '';
 const localStore=(()=>{try{return localStorage;}catch{return null;}})();
 const playLog=new HistoryLog(localStore),prepare=new PrepareList(localStore);
-function notePlayed(id){
-  const first=!history.has(id);history.add(id);const track=tracks.find(t=>t.id===id);if(!track)return;
-  // playLog.add is false for pause/resume of the same track, so one play is counted once.
-  if(!playLog.add(track)){if(first)renderLibrary();return;}
+function notePlayed(index){
+  const d=decks[index],track=d?.track,deck=engine.decks[index];
+  if(!track||d.loading||!deck?.playing||!tracks.includes(track)||!d.playbackInstance)return;
+  const first=!history.has(track.id);history.add(track.id);
+  if(!playLog.add(track,d.playbackInstance)){if(first)renderLibrary();return;}
   track.playCount=nextPlayCount(track);renderLibrary();persist(track).catch(fail);
 }
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null,cueBankUI=null;
@@ -255,10 +258,12 @@ function renderDecks() {
       const masterIndex=decks.findIndex(deck=>deck.id===$('#sync-master').value),other=decks[masterIndex];
       if(masterIndex===index){notify('Choose a different sync leader for this deck.');return;}
       if (!other.track?.bpm || !d.track.bpm || d.loading || other.loading) { notify('Load both decks and set their BPM first.'); return; }
+      const generation=d.loadGeneration,masterGeneration=other.loadGeneration,track=d.track,masterTrack=other.track;
       await engine.init();
+      if(d.loading||other.loading||d.loadGeneration!==generation||other.loadGeneration!==masterGeneration||d.track!==track||other.track!==masterTrack)return;
       const plan=engine.syncTo(index,d.track,other.track,masterIndex),percent=(plan.rate-1)*100;
       $('.tempo',root).value=percent;$('.tempo-reset',root).textContent=`${percent>=0?'+':''}${percent.toFixed(2)}%`;
-      notePlayed(d.track.id);if(view==='history')renderLibrary();
+      notePlayed(index);if(view==='history')renderLibrary();
       notify(`Deck ${letter} beats aligned to ${other.id.toUpperCase()}. One-shot sync: realign after tempo changes, grid markers, seeking or loop wraps.`);
     });
     $('.tempo-follow',root).onclick=action(async()=>{
@@ -318,7 +323,7 @@ function renderDecks() {
       pad.onkeydown=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();if(e.repeat)return;try{if(!e.shiftKey&&momentaryPads()&&beginHotCueGate(i,'keyboard'))return;pad.onclick({shiftKey:!!e.shiftKey});}catch(error){fail(error);}};
       pad.onkeyup=e=>{if(e.key!==' '&&e.key!=='Enter')return;e.preventDefault();e.stopPropagation();releaseHotCueGate('keyboard');};pad.onblur=()=>releaseHotCueGate('keyboard');
       pad.addEventListener('hotcue-start',e=>{try{if(momentaryPads()&&beginHotCueGate(i,`midi:${e.detail}`))return;pad.click();}catch(error){fail(error);}});pad.addEventListener('hotcue-end',e=>releaseHotCueGate(`midi:${e.detail}`));
-      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;if(d.track.cueColors)d.track.cueColors[i]=null;d.track.cueNames??=[];d.track.cueNames[i]='';}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i,deck.loop);notePlayed(d.track.id);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
+      pad.onclick=e=>{if(suppressPointerClick){suppressPointerClick=false;return;}return action(async()=>{const deck=engine.decks[index];if(!d.track||d.loading)return;d.track.hotLoops??=Array(16).fill(null);if(e.shiftKey){d.track.cues[i]=null;d.track.hotLoops[i]=null;if(d.track.cueColors)d.track.cueColors[i]=null;d.track.cueNames??=[];d.track.cueNames[i]='';}else if(d.track.cues[i]==null){const loop=deck.loop?{...deck.loop}:null;d.track.hotLoops[i]=loop;d.track.cues[i]=loop?loop.start:(d.track.quantize?quantizeTrackPosition(d.track,deck.position(),d.track.duration):deck.position());}else{recallHotCue(deck,d.track,i);flipUI[index]?.captureCue(d.track,i,deck.loop);notePlayed(index);if(view==='history')renderLibrary();return;}decks.filter(x=>x.track===d.track).forEach(updatePads);await persist(d.track);})();};
     });
     $('.hot-cue-mode',root).onchange=()=>releaseHotCueGate();
     $$('.beat-jump',root).forEach(button=>button.onclick=()=>{try{const deck=engine.decks[index],beats=button.dataset.jumpDir?Number(button.dataset.jumpDir)*Number($('.jump-size',root).value):Number(button.dataset.jumpBeats);if(deck.loop){const target=beatJumpLoop(d.track,deck.loop,deck.position(),beats,deck.buffer.duration);if(!deck.setLoopRegion(target.region,{position:target.position}))throw new Error('Could not move the loop.');d.loops=0;}else deck.seek(beatJumpPosition(d.track,deck.position(),beats,deck.buffer.duration));}catch(error){fail(error);}});
@@ -387,7 +392,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     if (!track.peaks || (buffer.numberOfChannels>1&&track.waveformVersion!==2)) { track.peaks = await waveformBufferAsync(buffer);track.waveformVersion=2;await persist(track); }
     const detailPeaks=await waveformBufferAsync(buffer,Math.max(1,Math.min(600000,Math.ceil(buffer.duration*100))));
     fluxUI[index]?.reset();
-    engine.decks[index].load(buffer); engine.decks[index].setCue(false); d.detailPeaks=detailPeaks;d.track = track;
+    engine.decks[index].load(buffer); engine.decks[index].setCue(false); d.detailPeaks=detailPeaks;d.track = track;d.playbackInstance={};
     flipUI[index]?.reset(); d.loops = 0; d.cuePoint=0;d.cueHold=null;d.taps = [];d.manualLoop.reset();
     $('.pfl', d.root).classList.remove('active'); $('.pfl', d.root).setAttribute('aria-pressed', 'false');
     $('.key-lock',d.root).classList.toggle('active',engine.decks[index].keyLocked);$('.key-lock',d.root).setAttribute('aria-pressed',String(engine.decks[index].keyLocked));
@@ -423,8 +428,8 @@ async function toggle(index) {
   // Resume can yield to a replacement or same-track reload; never play a superseded deck.
   if(d.loading||d.loadGeneration!==generation||!d.track)return;
   const deck = engine.decks[index];
-  if(d.cueHold&&d.cueHold.track===d.track&&deck.playing&&deck.source===d.cueHold.source){d.cueHold=null;notePlayed(d.track.id);if(view==='history')renderLibrary();return;}
-  if (deck.playing) deck.pause(); else { deck.play(); notePlayed(d.track.id); if (view === 'history') renderLibrary(); }
+  if(d.cueHold&&d.cueHold.track===d.track&&deck.playing&&deck.source===d.cueHold.source){d.cueHold=null;notePlayed(index);if(view==='history')renderLibrary();return;}
+  if (deck.playing) deck.pause(); else { deck.play(); notePlayed(index); if (view === 'history') renderLibrary(); }
 }
 // Large collections are drawn a page at a time; filtering and sorting still cover every track.
 const ROW_PAGE=200;
@@ -1112,7 +1117,12 @@ scratchBanksUI=mountScratchBanks({document,getTracks:()=>tracks,
   loadTrack,ensureAudio:()=>engine.init(),onError:fail});
 engine.onDeckEnded=audioDeck=>{
   const index=engine.decks.indexOf(audioDeck);
-  if(index>=0)scratchBanksUI?.onDeckEnded(index);
+  if(index>=0){
+    const d=decks[index],ended=audioDeck.endedSource;
+    // Momentary CUE audition ending is not a new committed playback.
+    if(d.track&&ended&&d.cueHold?.source!==ended&&d.hotCueGate?.source!==ended)d.playbackInstance={};
+    scratchBanksUI?.onDeckEnded(index);
+  }
 };
 // Cross-engine guard: stop ALL Web Audio sources before WASAPI starts.
 // Registered only after source controllers are constructed (no TDZ risk).
