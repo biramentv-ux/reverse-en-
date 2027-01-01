@@ -74,3 +74,31 @@ test('Smart Playlist filtering disables occurrence edits that would target hidde
   assert.ok(document.querySelector('#tracks [data-crate-edit="remove"]:not([disabled])'),
     'Clearing the Smart filter restores normal crate occurrence editing');
 });
+
+
+test('An initialized legacy catalog propagates to an already-open empty peer on storage event',async t=>{
+ const {$,dom}=await domFixture(t);await import(`../public/app.js?legacy-crates=${crypto.randomUUID()}`);
+ const value={format:'vector-crates',version:1,crates:[{id:'legacy',name:'Legacy',trackIds:Array(2000).fill('x'.repeat(995))}]};
+ let delta=2000000-JSON.stringify(value).length;for(let i=0;delta>0;i++){const extra=Math.min(delta,29);value.crates[0].trackIds[i]+='x'.repeat(extra);delta-=extra;}
+ const raw=JSON.stringify(value);assert.equal(raw.length,2000000);const other=new CrateStore(localStorage);other.importText(raw);
+ dom.window.dispatchEvent(new dom.window.StorageEvent('storage',{key:'vector-crates-v1'}));await tick();
+ assert.ok([...$('#crate-view').options].some(o=>o.value==='crate:legacy'&&o.textContent.includes('Legacy')));
+ $('#crate-backup').click();$('#crate-json').value=raw;await $('#crate-import').onclick();assert.match($('#crate-backup-feedback').textContent,/too large/i);assert.equal(localStorage.getItem('vector-crates-v1'),raw);
+});
+
+for(const action of ['remove','move'])test(`Queued legacy ${action} rejects same-revision storage replacement even after UI refresh`,async t=>{
+ const {$,dom,document}=await domFixture(t);await import(`../public/app.js?queued-legacy=${action}-${crypto.randomUUID()}`);
+ const ids=[...document.querySelectorAll('#tracks tr')].slice(0,3).map(row=>row.dataset.track);assert.equal(ids.length,3);
+ const value={format:'vector-crates',version:1,crates:[{id:'legacy',name:'Legacy',trackIds:[ids[0],ids[1],...Array(2000).fill('x'.repeat(995))]}]};
+ let delta=2000000-JSON.stringify(value).length;for(let i=2;delta>0;i++){const extra=Math.min(delta,29);value.crates[0].trackIds[i]+='x'.repeat(extra);delta-=extra;}
+ const raw=JSON.stringify(value);assert.equal(raw.length,2000000);localStorage.setItem('vector-crates-v1',raw);
+ dom.window.dispatchEvent(new dom.window.StorageEvent('storage',{key:'vector-crates-v1'}));await tick();$('#crate-view').value='crate:legacy';$('#crate-view').onchange({target:$('#crate-view')});
+ const control=()=>$('#tracks tr:first-child '+(action==='remove'?'[data-crate-edit="remove"]':'[data-crate-move="1"]'));assert.ok(control()&&!control().disabled);
+ let release,pending;Object.defineProperty(navigator,'locks',{configurable:true,value:{request(key,fn){assert.equal(key,'vector-crates-v1');pending=new Promise(resolve=>{release=resolve;}).then(fn);return pending;}}});
+ control().click();assert.ok(release);
+ value.crates[0].trackIds[1]=ids[2];value.crates[0].trackIds[2]=value.crates[0].trackIds[2].slice(64);const replacement=JSON.stringify(value);assert.ok(replacement.length<1999980);localStorage.setItem('vector-crates-v1',replacement);
+ dom.window.dispatchEvent(new dom.window.StorageEvent('storage',{key:'vector-crates-v1'}));await tick();assert.equal(document.querySelectorAll('#tracks tr')[1].dataset.track,ids[2]);
+ let writes=0;const nativeSet=dom.window.Storage.prototype.setItem;dom.window.Storage.prototype.setItem=function(key,value){if(key==='vector-crates-v1')writes++;return nativeSet.call(this,key,value);};
+ release();await pending.catch(()=>{});await tick();assert.equal(writes,0);assert.equal(localStorage.getItem('vector-crates-v1'),replacement);assert.match($('#crate-error').textContent,/changed in another session/);
+ Object.defineProperty(navigator,'locks',{configurable:true,value:{request(key,fn){return Promise.resolve().then(fn);}}});control().click();await tick();assert.equal(writes,1);const after=JSON.parse(localStorage.getItem('vector-crates-v1'));assert.equal(after.revision,1);assert.equal(after.crates[0].trackIds[0],ids[2]);if(action==='move')assert.equal(after.crates[0].trackIds[1],ids[0]);
+});

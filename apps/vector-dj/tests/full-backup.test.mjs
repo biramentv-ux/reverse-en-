@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {IDBFactory} from 'fake-indexeddb';
 import {createFullBackup,restoreFullBackup,BACKUP_KEYS} from '../public/full-backup.js';
-import {CRATE_KEY} from '../public/crate-store.js';
+import {CRATE_KEY,CrateStore} from '../public/crate-store.js';
 import {GLOBAL_FX_STORAGE_KEY,defaultGlobalFxState} from '../public/global-fx-matrix.js';
 import {SCRATCH_BANKS_KEY,defaultScratchBanks} from '../public/serato-scratch-banks.js';
 import {VECTOR_FLIPS_KEY} from '../public/serato-cue-edits.js';
@@ -135,4 +135,14 @@ test('Backup rejects malformed global FX settings instead of serializing unsafe 
  const destination=await database(),restored=new Storage();
  await restoreFullBackup(destination,restored,archive.file,opts);
  assert.deepEqual(JSON.parse(restored.getItem(GLOBAL_FX_STORAGE_KEY)),valid);
+});
+
+
+test('Full backup restores exact-limit legacy crates and preserves a recoverable crate-only export',async()=>{
+ const source=await database(),target=await database(),oldStore=new Storage(),newStore=new Storage();
+ const value={format:'vector-crates',version:1,crates:[{id:'legacy',name:'Legacy',trackIds:Array(2000).fill('x'.repeat(995))}]};
+ let delta=2000000-JSON.stringify(value).length;for(let i=0;delta>0;i++){const extra=Math.min(delta,29);value.crates[0].trackIds[i]+='x'.repeat(extra);delta-=extra;}
+ const raw=JSON.stringify(value);assert.equal(raw.length,2000000);oldStore.setItem(CRATE_KEY,raw);await addRecord(source,track());
+ const {file}=await createFullBackup(source,oldStore,opts);await restoreFullBackup(target,newStore,file,opts);assert.equal(newStore.getItem(CRATE_KEY),raw);
+ const restored=new CrateStore(newStore),backup=restored.exportText();assert.equal(backup,raw);const fresh=new CrateStore(new Storage());fresh.importText(backup);assert.deepEqual(fresh.snapshot(),restored.snapshot());
 });
