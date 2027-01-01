@@ -1,4 +1,4 @@
-import {playCountOf,today} from './smart-playlists.js';
+import {playCountOf,nextPlayCount,today} from './smart-playlists.js';
 import {renderMemory,adjacentMemoryMark,recallMemory} from './memory-cues.js';
 import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
@@ -123,7 +123,7 @@ function notePlayed(id){
   const first=!history.has(id);history.add(id);const track=tracks.find(t=>t.id===id);if(!track)return;
   // playLog.add is false for pause/resume of the same track, so one play is counted once.
   if(!playLog.add(track)){if(first)renderLibrary();return;}
-  track.playCount=playCountOf(track)+1;renderLibrary();persist(track).catch(fail);
+  track.playCount=nextPlayCount(track);renderLibrary();persist(track).catch(fail);
 }
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null,cueBankUI=null;
 let fluxUI=[],flipUI=[];
