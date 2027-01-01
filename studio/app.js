@@ -784,9 +784,9 @@ function mountLoopRecorder(){
     if(!entry?.track?.bpm||!audio?.playing)throw new Error('Play a SYNC LEADER with a BPM before loop recording.');
     const grid=trackGrid(entry.track,audio.position()),rate=audio.rateAtTime(engine.ctx.currentTime),bpm=grid.bpm*rate,bar=240/grid.bpm;
     const into=((audio.position()-grid.anchor)%bar+bar)%bar,downbeatTime=engine.ctx.currentTime-into/rate;
-    const pad=Number($('#sample-target').value),beats=4*Number(panel.querySelector('#loop-rec-bars').value);
+    const pad=samplerUI.bank()*4+Number($('#sample-target').value),beats=4*Number(panel.querySelector('#loop-rec-bars').value);
     button.disabled=true;button.textContent='RECORDING…';
-    try{const buffer=await recordMasterLoop(engine,{beats,bpm,downbeatTime});samplerUI.addRecording(pad,buffer,`Loop rec ${beats/4} bar`);notify(`Loop recorded into pad ${pad+1}.`);}
+    try{const buffer=await recordMasterLoop(engine,{beats,bpm,downbeatTime});samplerUI.addRecording(pad,buffer,`Loop rec ${beats/4} bar`);notify(`Loop recorded into pad ${samplerUI.padName(pad)}.`);}
     finally{button.disabled=false;button.textContent='LOOP REC';}
   });
 }

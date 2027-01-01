@@ -45,13 +45,13 @@ export function mountTrackTools({document,window,engine,decks,getTracks,getSampl
       tools.querySelector('.capture').onclick=action(async()=>{
         const deck=engine.decks?.[index];if(!d.track||!deck?.buffer){notify('Load a track first.');return;}
         const region=captureRegion({loop:deck.loop,position:deck.position(),bpm:d.track.bpm,duration:deck.buffer.duration});
-        const pad=engine.sampler.slots.findIndex(slot=>!slot.buffer);
+        const pad=getSampler().freePad();
         if(!region){notify('Nothing left to capture at the end of the track.');return;}
         if(pad<0){notify('All sampler pads are full; clear one first.');return;}
         const from=Math.round(region.start*deck.buffer.sampleRate),length=Math.round(region.duration*deck.buffer.sampleRate);
         const cut=engine.ctx.createBuffer(deck.buffer.numberOfChannels,length,deck.buffer.sampleRate);
         for(let c=0;c<cut.numberOfChannels;c++)cut.copyToChannel(deck.buffer.getChannelData(c).subarray(from,from+length),c);
-        getSampler().addRecording(pad,cut,`${d.track.title}`.slice(0,40));notify(`Captured into sampler pad ${pad+1}.`);
+        getSampler().addRecording(pad,cut,`${d.track.title}`.slice(0,40));notify(`Captured into sampler pad ${getSampler().padName(pad)}.`);
       });
       d.merge=new MergeFx({getDeck:()=>engine.decks?.[index],
         startRoll:beats=>{const deck=engine.decks[index],region=d.track&&beatLoopForTrack(d.track,deck.position(),beats,deck.buffer.duration,{quantize:!!d.track.quantize});return !!region&&!!getFlux(index)?.controller.beginRoll(region,'merge');},
