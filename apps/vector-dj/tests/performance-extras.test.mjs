@@ -6,9 +6,10 @@ const storage=()=>{const data=new Map();return {getItem:k=>data.get(k)??null,set
 test('History is grouped by date, survives reload and ignores resume',()=>{
   const store=storage();let now=new Date(2026,11,27,21,5);
   const log=new HistoryLog(store,()=>now);
-  assert.equal(log.add({id:'a',title:'One',artist:'X'}),true);
-  assert.equal(log.add({id:'a',title:'One'}),false);
-  now=new Date(2026,11,28,1,0);log.add({id:'b',title:'Two'});
+  const instance={};
+  assert.equal(log.add({id:'a',title:'One',artist:'X'},instance),true);
+  assert.equal(log.add({id:'a',title:'One'},instance),false);
+  now=new Date(2026,11,28,1,0);log.add({id:'b',title:'Two'},{});
   const again=new HistoryLog(store);
   assert.deepEqual(again.dates(),['2026-12-28','2026-12-27']);
   assert.equal(again.text('2026-12-27'),'1. 21:05 X - One');

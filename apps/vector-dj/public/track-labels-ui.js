@@ -59,14 +59,15 @@ export function mountTrackTools({document,window,engine,decks,getTracks,getSampl
       const lever=tools.querySelector('.merge-level');
       lever.oninput=()=>{lever.value=d.merge.setLevel(lever.value);};
       tools.querySelector('.merge-drop').onclick=action(async()=>{
+        if(d.loading)return;
         lever.value=0;if(!d.merge.drop()){notify('Raise MERGE FX first.');return;}
         // The drop also starts the other deck if it is loaded, paused and can be beat matched.
         const other=index^1,next=decks[other],audio=engine.decks[other];
-        if(!next?.track||!audio?.buffer||audio.playing)return;
+        if(!next?.track||next.loading||!audio?.buffer||audio.playing)return;
         if(next.track.mixPoint!=null)audio.seek(next.track.mixPoint);
         if(d.track?.bpm&&next.track.bpm)try{engine.syncTo(other,next.track,d.track,index);}catch(error){notify(error.message);}
         if(!audio.playing)audio.play();
-        notePlayed(next.track.id);
+        if(audio.playing)notePlayed(other);
       });
       panel.querySelector('.instant-double').onclick=action(async()=>{
         const master=decks.findIndex(deck=>deck.id===$('#sync-master').value);
@@ -146,15 +147,15 @@ export function mountTrackTools({document,window,engine,decks,getTracks,getSampl
       const leaderIndex=decks.findIndex(deck=>deck.id===$('#sync-master').value),leader=decks[leaderIndex];
       const audio=engine.decks[leaderIndex],deck=engine.decks[index],point=leader?.track?.mixPoint;
       if(leaderIndex===index||point==null||d.track?.mixPoint==null||!deck?.buffer||deck.playing){armMixLink(d,false);return;}
-      if(!audio.playing){d.linkLast=null;return;}
-      const position=audio.position(),last=d.linkLast;d.linkLast={track:leader.track,position};
-      if(last?.track!==leader.track||!(last.position<point&&position>=point&&position-last.position<2))return;
+      if(d.loading||leader.loading||!audio?.playing){d.linkLast=null;return;}
+      const position=audio.position(),last=d.linkLast;d.linkLast={track:leader.track,generation:leader.loadGeneration,instance:leader.playbackInstance,position};
+      if(last?.track!==leader.track||last.generation!==leader.loadGeneration||last.instance!==leader.playbackInstance||!(last.position<point&&position>=point&&position-last.position<2))return;
       armMixLink(d,false);
       try{
         deck.seek(d.track.mixPoint);
         if(d.track.bpm&&leader.track.bpm)engine.syncTo(index,d.track,leader.track,leaderIndex);
         if(!deck.playing)deck.play();
-        notePlayed(d.track.id);notify('Mix Point Link started the deck.');
+        if(deck.playing){notePlayed(index);notify('Mix Point Link started the deck.');}
       }catch(error){fail(error);}
     });
   }
