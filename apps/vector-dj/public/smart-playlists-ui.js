@@ -1,4 +1,4 @@
-import {SMART_FIELDS,SMART_OPERATORS,SmartPlaylistStore,validateSmartRule,smartPlaylistTracks} from './smart-playlists.js';
+import {SMART_FIELDS,SMART_OPERATORS,SmartPlaylistStore,validateSmartRule,smartPlaylistTracks,operatorsFor} from './smart-playlists.js';
 // Browser-only editor. Never interpolates untrusted names into innerHTML.
 export function mountSmartPlaylists({document:doc=document,getTracks,onChange,onError=()=>{}}){
   if(!getTracks||!onChange)throw Error('Smart Playlists need a music collection');
@@ -10,7 +10,7 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
   let activeId=null,editingId=null;
   const root=doc.createElement('details');root.className='smart-playlists';root.id='smart-playlists';
   root.innerHTML='<summary>SMART PLAYLISTS · AUTO-REFRESH RULES</summary>'+
-    '<p class="smart-note">Live collection rules: BPM, key, genre, rating, year, keywords, favorite and available audio. No cloud sync or database migration. Saved in this browser.</p>'+
+    '<p class="smart-note">Live collection rules: BPM, key, genre, rating, year, keywords, My Tags, color, date added, play count, favorite and available audio. No cloud sync or database migration. Saved in this browser.</p>'+
     '<div class="smart-toolbar"><label>SELECT <select id="smart-active" aria-label="Active smart playlist"></select></label>'+
     '<button type="button" id="smart-new">＋ NEW</button>'+
     '<button type="button" id="smart-delete" disabled>DELETE</button>'+
@@ -45,12 +45,12 @@ export function mountSmartPlaylists({document:doc=document,getTracks,onChange,on
     input.maxLength=160;
     options(field,SMART_FIELDS,value.field);
     const update=()=>{
-      const numerical=['bpm','duration','rating','year'].includes(field.value);
+      const numerical=['bpm','duration','rating','year','playCount'].includes(field.value);
       const flag=['favorite','hasAudio'].includes(field.value);
-      const allowed=flag?['isTrue','isFalse']:numerical?['equals','notEquals','gte','lte','between']:['contains','equals','notEquals'];
+      const allowed=operatorsFor(field.value);
       const old=op.value;
       options(op,allowed,allowed.includes(old)?old:allowed[0]);
-      input.disabled=flag;input.placeholder=numerical?'120 or 120:145':'Text to match';
+      input.disabled=flag;input.placeholder=field.value==='dateAdded'?'2027-01-01, start:end or days':field.value==='color'?'red, blue, green…':numerical?'120 or 120:145':'Text to match';
       if(flag)input.value='';
     };
     row.append(field,op,input,remove);

@@ -1,3 +1,4 @@
+import {playCountOf,today} from './smart-playlists.js';
 import {renderMemory,adjacentMemoryMark,recallMemory} from './memory-cues.js';
 import {mountManualLoop} from './manual-loops.js';
 import {mountRekordbox} from './rekordbox-ui.js';
@@ -20,7 +21,7 @@ import {mountMidi} from './midi-ui.js';
 import {DECK_IDS} from './mixer-routing.js';
 import {renderMixerLayout} from './mixer-layout.js';
 import {mountCrates} from './crates-ui.js';
-import {parseMusicalKey,isKeyMatch,transposeKey,keySyncShift} from './harmonic-key.js';
+import {parseMusicalKey,isKeyMatch,transposeKey,keySyncShift,formatKey,setKeyNotation,KEY_NOTATIONS} from './harmonic-key.js';
 import {estimateMusicalKey} from './key-analysis.js';
 import {sortTracks,nextSort,SORT_COLUMNS,mountLibraryImport,mountBatchAnalysis} from './library-tools.js';
 import {mountAudioOutputs} from './audio-outputs.js';
@@ -118,7 +119,12 @@ window.addEventListener('pagehide',()=>autoSync.stop());
 let tracks = [], view = 'all', sort = 'default', history = new Set(), db = null, harmonicFilter = false, historyDate = '';
 const localStore=(()=>{try{return localStorage;}catch{return null;}})();
 const playLog=new HistoryLog(localStore),prepare=new PrepareList(localStore);
-function notePlayed(id){history.add(id);const track=tracks.find(t=>t.id===id);if(track)playLog.add(track);}
+function notePlayed(id){
+  const first=!history.has(id);history.add(id);const track=tracks.find(t=>t.id===id);if(!track)return;
+  // playLog.add is false for pause/resume of the same track, so one play is counted once.
+  if(!playLog.add(track)){if(first)renderLibrary();return;}
+  track.playCount=playCountOf(track)+1;renderLibrary();persist(track).catch(fail);
+}
 let samplerUI=null,patternUI=null,previewUI=null,smartUI=null,suggestionsUI=null,remixUI=null,scratchBanksUI=null,m3uUI=null,dvsLabUI=null,mixerModelsUI=null,masterMaxUI=null,crateUI=null,rekordboxUI=null,rbxMetadataUI=null,cueBankUI=null;
 let fluxUI=[],flipUI=[];
 let toastTimer, importing = false, faderCurve = 'linear';
@@ -152,7 +158,7 @@ function dbTask(mode, execute) {
     tx.oncomplete = () => resolve(request.result); tx.onerror = event => reject(event.target?.error || tx.error || new Error('Library transaction failed.')); tx.onabort = () => reject(tx.error || new Error('Library transaction was aborted.'));
   });
 }
-function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], cueNames:track.cueNames||[], mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'',art:track.art||'',...(Array.isArray(track.id3EditedFields)?{id3EditedFields:[...track.id3EditedFields]}:{}) }; }
+function metadata(track) { return { id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, duration: track.duration, seed: track.seed, favorite: !!track.favorite, cues: [...track.cues], hotLoops:track.hotLoops||Array(16).fill(null), managedHotLoops:track.managedHotLoops||Array(8).fill(false), gridAnchor:track.gridAnchor || 0, gridBeat:track.gridBeat||1, gridOverride:!!track.gridOverride, flexGrid:track.flexGrid||null, quantize:!!track.quantize, gridLock:!!track.gridLock, censor:track.censor||[], peaks: track.peaks || null, waveformVersion:track.waveformVersion||1, musicalKey:track.musicalKey, loadCue:track.loadCue??null, fadeIn:track.fadeIn??null, tags:track.tags||[], color:track.color||'', matches:track.matches||[], cueColors:track.cueColors||[], cueNames:track.cueNames||[], playCount:track.playCount??null, addedAt:track.addedAt||'', mixPoint:track.mixPoint??null, vocals:track.vocals||null, activeLoop:track.activeLoop||null, fadeOut:track.fadeOut??null, estimated: !!track.estimated, blob: track.blob || null, location:track.location||null, rekordbox:track.rekordbox||null,album:track.album||'',genre:track.genre||'',label:track.label||'',year:track.year??null,rating:track.rating??null,comments:track.comments||'',art:track.art||'',...(Array.isArray(track.id3EditedFields)?{id3EditedFields:[...track.id3EditedFields]}:{}) }; }
 const recordVersions=new Map(),writeQueues=new Map();
 function writeTrack(track,record=metadata(track),updateOnly=null) {
   const id=track.id,previous=writeQueues.get(id)||Promise.resolve();
@@ -226,8 +232,8 @@ function renderDecks() {
     $('.waveform', root).onclick = e => { if (d.track && !d.loading) { const rect = e.target.getBoundingClientRect(); engine.decks[index].seek((e.clientX - rect.left) / rect.width * d.track.duration); d.loops = engine.decks[index].loop ? d.loops : 0; } };
     function setGridBpm(bpm){const position=engine.decks[index].position();if(d.track.flexGrid){d.track.flexGrid=updateFlexMarker(d.track,position,{bpm});d.track.estimated=false;disableLoopsForTrack(d.track);return;}const current=trackGrid(d.track,position);d.track.gridAnchor=current.anchor;d.track.gridBeat=gridBeatInBar(d.track,position);d.track.bpm=bpm;d.track.gridOverride=true;d.track.estimated=false;disableLoopsForTrack(d.track);}
     const clearKeySuggestion=()=>{d.keySuggestion=null;$('.key-suggestion',root).textContent='';$('.key-apply',root).hidden=true;};
-    async function setMusicalKey(value){d.track.musicalKey=value;decks.filter(other=>other.track===d.track).forEach(other=>{$('.musical-key',other.root).value=value;other.keySuggestion=null;$('.key-suggestion',other.root).textContent='';$('.key-apply',other.root).hidden=true;});renderLibrary();await persist(d.track);}
-    $('.musical-key',root).onchange=action(async e=>{const value=e.target.value.trim();if(value.length>32||/[\x00-\x1f\x7f]/.test(value)){e.target.value=musicalKey(d.track);notify('Use up to 32 printable characters for the musical key.');return;}await setMusicalKey(value);});
+    async function setMusicalKey(value){d.track.musicalKey=value;decks.filter(other=>other.track===d.track).forEach(other=>{$('.musical-key',other.root).value=formatKey(value);other.keySuggestion=null;$('.key-suggestion',other.root).textContent='';$('.key-apply',other.root).hidden=true;});renderLibrary();await persist(d.track);}
+    $('.musical-key',root).onchange=action(async e=>{const value=e.target.value.trim();if(value.length>32||/[\x00-\x1f\x7f]/.test(value)){e.target.value=formatKey(musicalKey(d.track));notify('Use up to 32 printable characters for the musical key.');return;}await setMusicalKey(value);});
     $('.key-analyze',root).onclick=action(async()=>{const track=d.track,deck=engine.decks[index],buffer=deck.buffer,button=$('.key-analyze',root);if(!track||!buffer||d.keyAnalyzing)return;clearKeySuggestion();d.keyAnalyzing=true;button.disabled=true;$('.key-suggestion',root).textContent='Analyzing…';
       try{const result=await estimateMusicalKey(buffer);if(d.track!==track||deck.buffer!==buffer)return;if(!result){$('.key-suggestion',root).textContent='No suggestion · enter key manually';return;}d.keySuggestion={track,buffer,key:result.key};$('.key-suggestion',root).textContent=`Experimental guess ${result.key} · verify independently`;$('.key-apply',root).hidden=false;}
       finally{d.keyAnalyzing=false;button.disabled=!d.track||d.loading;}});
@@ -385,7 +391,7 @@ async function loadTrack(track, index,{scratchBank=false}={}) {
     flipUI[index]?.reset(); d.loops = 0; d.cuePoint=0;d.cueHold=null;d.taps = [];d.manualLoop.reset();
     $('.pfl', d.root).classList.remove('active'); $('.pfl', d.root).setAttribute('aria-pressed', 'false');
     $('.key-lock',d.root).classList.toggle('active',engine.decks[index].keyLocked);$('.key-lock',d.root).setAttribute('aria-pressed',String(engine.decks[index].keyLocked));
-    d.keySuggestion=null;$('.key-suggestion',d.root).textContent='';$('.key-apply',d.root).hidden=true;$('.musical-key',d.root).value=musicalKey(track);
+    d.keySuggestion=null;$('.key-suggestion',d.root).textContent='';$('.key-apply',d.root).hidden=true;$('.musical-key',d.root).value=formatKey(musicalKey(track));
     $('.deck-title', d.root).textContent = track.title; $('.track-meta', d.root).textContent = track.artist;
     $('.waveform-empty', d.root).hidden = true;
     $('.seek', d.root).max = buffer.duration; $('.seek', d.root).value = 0;
@@ -442,7 +448,7 @@ function scheduleTrackPanels(){
 }
 function renderLibrary() {
   const crate=crateUI?.current();if(view.startsWith('crate:')&&!crate)view='all';
-  let filtered = (crate?crateUI.ordered(crate):tracks.filter(t => view === 'all' || view === 'favorites' && t.favorite || view === 'demo' && t.seed || view === 'history' && playLog.plays(historyDate||playLog.dates()[0]).some(p=>p.id===t.id) || view === 'prepare' && prepare.has(t.id))).filter(t=>`${t.title} ${t.artist} ${musicalKey(t)} ${t.genre||''} ${t.album||''} ${t.label||''} ${(t.tags||[]).join(' ')} ${t.color||''}`.toLowerCase().includes($('#search').value.toLowerCase()));
+  let filtered = (crate?crateUI.ordered(crate):tracks.filter(t => view === 'all' || view === 'favorites' && t.favorite || view === 'demo' && t.seed || view === 'history' && playLog.plays(historyDate||playLog.dates()[0]).some(p=>p.id===t.id) || view === 'prepare' && prepare.has(t.id))).filter(t=>`${t.title} ${t.artist} ${musicalKey(t)} ${formatKey(musicalKey(t))} ${t.genre||''} ${t.album||''} ${t.label||''} ${(t.tags||[]).join(' ')} ${t.color||''}`.toLowerCase().includes($('#search').value.toLowerCase()));
   const leader=decks.find(deck=>deck.id===$('#sync-master').value),leaderKey=leader?.track?musicalKey(leader.track):'';
   if(harmonicFilter&&!parseMusicalKey(leaderKey)){harmonicFilter=false;notify('Set a recognized musical key on the sync leader to filter matches.');}
   if(harmonicFilter)filtered=filtered.filter(track=>isKeyMatch(leaderKey,musicalKey(track)));
@@ -462,7 +468,7 @@ function renderLibrary() {
   const query=JSON.stringify([view,sort,$('#search').value,harmonicFilter,harmonicFilter?leaderKey:'',view==='history'?historyDate:'',smartUI?.active()||null]);
   if(query!==rowQuery){rowQuery=query;rowLimit=ROW_PAGE;}
   const shown=filtered.slice(0,rowLimit),byId=new Map(tracks.map(t=>[t.id,t]));
-  $('#tracks').innerHTML = shown.map((t,i) => `<tr data-track="${escape(t.id)}"><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button>${t.seed?'':`<button class="delete-button" aria-label="Delete from collection: ${escape(t.title)}">✕</button>`}</td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">${ART_PATTERN.test(t.art||'')?`<img src="${t.art}" alt="">`:'◉'}</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(musicalKey(t))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
+  $('#tracks').innerHTML = shown.map((t,i) => `<tr data-track="${escape(t.id)}"${history.has(t.id)?' class="played"':''}><td class="star-col"><button class="favorite-button ${t.favorite?'saved':''}" aria-label="${t.favorite?'Unfavorite':'Favorite'} ${escape(t.title)}" aria-pressed="${!!t.favorite}">${t.favorite?'★':'☆'}</button><button class="prepare-button ${prepare.has(t.id)?'saved':''}" aria-label="${prepare.has(t.id)?'Remove from':'Add to'} preparation list: ${escape(t.title)}" aria-pressed="${prepare.has(t.id)}">${prepare.has(t.id)?'✓P':'+P'}</button>${t.seed?'':`<button class="delete-button" aria-label="Delete from collection: ${escape(t.title)}">✕</button>`}</td><td class="number-col">${String(i+1).padStart(2,'0')}</td>${crateUI?.rowControls(t,i)||''}<td><div class="track-cell"><div class="artwork" data-art="${t.seed || 2}">${ART_PATTERN.test(t.art||'')?`<img src="${t.art}" alt="">`:'◉'}</div><div><b>${TRACK_COLORS[t.color]?`<i class="track-color" title="${t.color}">${TRACK_COLORS[t.color]}</i> `:''}${leaderMatches.includes(t.id)?'<i title="Matched with the sync leader">⇄</i> ':''}${escape(t.title)}</b><small>${history.has(t.id)?'<span class="played-mark">✓ PLAYED</span> · ':''}${playCountOf(t)?`▶ ${playCountOf(t)} · `:''}${escape(t.artist)}${t.tags?.length?' · '+escape(t.tags.join(', ')):''}</small></div></div></td><td><span class="source-tag">${t.seed?'ORIGINAL':!t.blob?'MISSING AUDIO':'LOCAL FILE'}</span></td><td class="track-genre">${escape(t.genre||t.rekordbox?.attributes?.Genre||'—')}</td><td class="track-album">${escape(t.album||t.rekordbox?.attributes?.Album||'—')}</td><td class="track-rating">${escape(t.rating??t.rekordbox?.attributes?.Rating??'—')}</td><td>${t.estimated?'~ ':''}${t.bpm || '—'}<small class="track-key">${musicalKey(t)?`KEY ${escape(formatKey(musicalKey(t)))}`:''}</small></td><td>${time(t.duration)}</td><td>${decks.map((deck,index)=>`<button class="load-button" data-deck="${index}" aria-label="Load ${escape(t.title)} into deck ${deck.id.toUpperCase()}">${deck.id.toUpperCase()}</button>`).join("")}</td></tr>`).join('');
   $('#empty-state').hidden = filtered.length !== 0;
   $('#empty-state').textContent=crate?'No matching songs in this crate. Select songs in All tracks, then use Add selected.':'No tracks here yet. Import music or try another search.';
   $('#track-count').textContent = String(tracks.length).padStart(2,'0'); $('#all-count').textContent = tracks.length;
@@ -500,7 +506,7 @@ async function importFiles(files) {
         }
         if(duplicate){failed++;continue;}
         const buffer = await decodeAudio(engine.ctx,bytes);
-        const track = { id, title: file.name.replace(/\.[^.]+$/, ''), artist: 'Your local collection', bpm: await analyzeBpmAsync(buffer), estimated: true, duration: buffer.duration, blob: file, art:await coverFromAudio(await file.arrayBuffer()), cues: Array(16).fill(null), favorite:false, peaks:await waveformBufferAsync(buffer),waveformVersion:2 };
+        const track = { id, title: file.name.replace(/\.[^.]+$/, ''), artist: 'Your local collection', bpm: await analyzeBpmAsync(buffer), estimated: true, duration: buffer.duration, blob: file, art:await coverFromAudio(await file.arrayBuffer()), cues: Array(16).fill(null), favorite:false, peaks:await waveformBufferAsync(buffer),waveformVersion:2, addedAt:today() };
         tracks.push(track); if(!await persist(track))sessionOnly++; imported++; renderLibrary();
       } catch (error) { failed++; notify(error.message.includes('decode') ? `${file.name}: unsupported or damaged audio file.` : error.message); console.warn('Import skipped', file.name, error.message); }
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -529,6 +535,11 @@ function mountMixerTools(){
   if(FADER_CURVES.includes(savedFader))fader.value=faderCurve=savedFader;
   fader.onchange=()=>{faderCurve=fader.value;decks.forEach(d=>$(`#volume-${d.id}`).dispatchEvent(new window.Event('input')));try{localStore?.setItem('vector-fader-curve',faderCurve);}catch{}};
   select.after(fader);
+  const keys=document.createElement('select');keys.id='key-notation';keys.setAttribute('aria-label','Musical key notation');
+  for(const [value,label] of [['original','KEY AS TAGGED'],['camelot','KEY CAMELOT'],['openkey','KEY OPEN KEY'],['classic','KEY CLASSIC']]){const option=document.createElement('option');option.value=value;option.textContent=label;keys.append(option);}
+  keys.value=setKeyNotation(localStore?.getItem('vector-key-notation'));
+  keys.onchange=()=>{setKeyNotation(keys.value);try{localStore?.setItem('vector-key-notation',keys.value);}catch{}for(const d of decks)if(d.track)$('.musical-key',d.root).value=formatKey(musicalKey(d.track));renderLibrary();};
+  $('.library-toolbar').append(keys);
 }
 // Removes the library record only; the audio file on disk is never touched.
 async function deleteTrack(track){
@@ -582,7 +593,7 @@ function renderListTools(){
   for(const el of bar.querySelectorAll('.history-only'))el.hidden=view!=='history';
   for(const el of bar.querySelectorAll('.prepare-only'))el.hidden=view!=='prepare';
   const select=$('#history-date'),dates=playLog.dates();
-  select.replaceChildren(...dates.map(date=>new Option(`${date} (${playLog.plays(date).length})`,date)));
+  select.replaceChildren(...dates.map(date=>Object.assign(document.createElement('option'),{value:date,textContent:`${date} (${playLog.plays(date).length})`})));
   select.value=dates.includes(historyDate)?historyDate:dates[0]||'';
 }
 const meterData = new Uint8Array(256);
@@ -998,6 +1009,7 @@ rekordboxUI=mountRekordbox({getTracks:()=>tracks,getPlaylists:()=>crateUI.snapsh
   try {
     const added=library.tracks.filter(t=>!tracks.some(existing=>existing.id===t.id));
     if(tracks.length+added.length>5003)throw new Error('Library limit is 5000 imported tracks.');
+    for(const t of added)t.addedAt??=t.rekordbox?.attributes?.DateAdded||today();
     // Another tab may have created the same track since this session loaded.
     // add() aborts the whole transaction on conflict instead of overwriting it.
     try {await dbTask('readwrite',store=>{let request;for(const t of added)request=store.add(metadata(t));return request||store.count();});}

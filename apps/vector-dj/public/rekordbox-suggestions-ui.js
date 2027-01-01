@@ -1,3 +1,4 @@
+import {formatKey} from './harmonic-key.js';
 import {SUGGESTION_MODES,MatchingStore,rankCollectionTracks} from './rekordbox-suggestions.js';
 
 // A self-contained local recommendation subpanel, wired to the REAL collection,
@@ -129,7 +130,7 @@ export function mountRekordboxSuggestions({
         primary.textContent=(index+1)+'. '+(track.title||'Untitled')+' · '+(track.artist||'Unknown');
         const details=doc.createElement('small');
         details.textContent=score+'% metadata similarity · '+(Number(track.bpm)||'—')+
-          ' BPM · '+(track.musicalKey||track.rekordbox?.attributes?.Tonality||'unknown key')+
+          ' BPM · '+(formatKey(track.musicalKey||track.rekordbox?.attributes?.Tonality)||'unknown key')+
           (reasons.length?' · '+reasons.join(', '):'');
         label.append(primary,details);
         const actions=doc.createElement('div');actions.className='rbx-suggest-actions';

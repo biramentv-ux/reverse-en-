@@ -1,9 +1,18 @@
 // Original local-first Smart Playlists rule engine.
 // Explicit allowlisted fields/operators; no eval, user scripts, regex or network.
 export const SMART_STORAGE_KEY='vector-dj.smart-playlists.v1';
-export const SMART_FIELDS=Object.freeze(['title','artist','genre','album','label','comments','musicalKey','bpm','duration','rating','year','favorite','hasAudio']);
-export const SMART_OPERATORS=Object.freeze(['contains','equals','notEquals','gte','lte','between','isTrue','isFalse']);
-const NUMBERS=new Set(['bpm','duration','rating','year']);
+export const SMART_FIELDS=Object.freeze(['title','artist','genre','album','label','comments','musicalKey','bpm','duration','rating','year','favorite','hasAudio','tags','color','dateAdded','playCount']);
+export const SMART_OPERATORS=Object.freeze(['contains','equals','notEquals','gte','lte','between','isTrue','isFalse','lastDays']);
+const NUMBERS=new Set(['bpm','duration','rating','year','playCount']);
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+export function today(now=new Date()){return [now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');}
+export function playCountOf(track){return Number.isInteger(track?.playCount)?track.playCount:Number(track?.rekordbox?.attributes?.PlayCount)||0;}
+export function operatorsFor(field){
+  if(FLAGS.has(field))return ['isTrue','isFalse'];
+  if(NUMBERS.has(field))return ['equals','notEquals','gte','lte','between'];
+  if(field==='dateAdded')return ['gte','lte','between','lastDays'];
+  return ['contains','equals','notEquals'];
+}
 const FLAGS=new Set(['favorite','hasAudio']);
 const LIMIT=20,CLAUSES=8;
 const own=(x,y)=>Object.prototype.hasOwnProperty.call(x,y);
@@ -11,9 +20,16 @@ export function validateSmartRule(value){
   if(!value||!SMART_FIELDS.includes(value.field)||!SMART_OPERATORS.includes(value.op))
     throw Error('Unsupported smart playlist rule');
   const numeric=NUMBERS.has(value.field),flag=FLAGS.has(value.field);
-  const allowed=flag?['isTrue','isFalse']:numeric?['equals','notEquals','gte','lte','between']:['contains','equals','notEquals'];
+  const allowed=operatorsFor(value.field);
   if(!allowed.includes(value.op))throw Error('Rule operator is not valid for the selected field');
   if(flag)return {field:value.field,op:value.op,value:''};
+  if(value.field==='dateAdded'){
+    const text=String(value.value??'').trim();
+    if(value.op==='lastDays'){if(!/^\d{1,4}$/.test(text)||Number(text)<1)throw Error('Last days needs a number from 1 to 9999');return {field:value.field,op:value.op,value:text};}
+    const dates=(value.op==='between'?text.split(':'):[text]).map(piece=>piece.trim());
+    if(dates.length!==(value.op==='between'?2:1)||dates.some(d=>!DATE.test(d))||dates.length===2&&dates[0]>dates[1])throw Error('Dates are YYYY-MM-DD, between is start:end');
+    return {field:value.field,op:value.op,value:dates.join(':')};
+  }
   if(numeric){
     const text=String(value.value??'').trim();
     if(!text||text.length>40)throw Error('Smart numeric rule needs a short number');
@@ -52,11 +68,23 @@ export function readSmartCollection(storage){
   catch{}
   return {version:1,playlists:[]};
 }
-export function matchSmartRule(track,rule){
+export function matchSmartRule(track,rule,now=new Date()){
   const r=validateSmartRule(rule);
+  if(r.field==='dateAdded'){
+    const date=track?.addedAt||track?.rekordbox?.attributes?.DateAdded||'';
+    if(!DATE.test(date))return false;
+    if(r.op==='lastDays'){const from=new Date(now);from.setDate(from.getDate()-Number(r.value)+1);return date>=today(from);}
+    const [a,b]=r.value.split(':');
+    return r.op==='gte'?date>=a:r.op==='lte'?date<=a:date>=a&&date<=b;
+  }
+  if(r.field==='tags'){
+    const tags=(track?.tags||[]).map(tag=>String(tag).toLocaleLowerCase()),target=r.value.toLocaleLowerCase();
+    if(r.op==='contains')return tags.some(tag=>tag.includes(target));
+    return tags.includes(target)===(r.op==='equals');
+  }
   const raw=r.field==='hasAudio'?!!(track?.blob||track?.seed):
     r.field==='musicalKey'?(typeof track?.musicalKey==='string'?track.musicalKey:
-      String(track?.rekordbox?.attributes?.Tonality||'')):track?.[r.field];
+      String(track?.rekordbox?.attributes?.Tonality||'')):r.field==='playCount'?playCountOf(track):track?.[r.field];
   if(FLAGS.has(r.field))return r.op==='isTrue'?!!raw:!raw;
   if(NUMBERS.has(r.field)){
     // Unknown tags must not become zero through JavaScript coercion.

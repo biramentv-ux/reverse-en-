@@ -72,3 +72,5 @@
 body[data-deck-view="essential"] .deck :is(.track-labels,.vector-flip-panel,.deck-stems,.memory-navigation,.memory-panel,.rbx-cue-assistant,.traktor-effects,.rbx-effects,.grid-controls,.musical-key-row){display:none!important}
 body[data-deck-view="essential"] .mixer :is(.mixer-model-bar,.vector-maximizer,.mic-input,#global-fx-units,.routing-hint){display:none!important}
 .delete-button{font-size:9px;opacity:.55}.delete-button:hover{opacity:1}.eq-kill{font-size:8px;padding:1px 4px}.eq-kill[aria-pressed="true"]{background:#c0392b;color:#fff}#crossfade-curve,#fader-curve{font-size:9px}thead button[data-direction="up"]::after{content:" ▲"}thead button[data-direction="down"]::after{content:" ▼"}
+
+#tracks tr.played{opacity:.62}.played-mark{color:#6fd08c;font-weight:600}

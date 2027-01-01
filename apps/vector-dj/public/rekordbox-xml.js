@@ -231,6 +231,8 @@ export function exportRekordboxXml(tracks, playlists = []) {
     if(track.cues?.slice(8).some(point=>point!=null)||track.hotLoops?.slice(8).some(loop=>loop!=null))throw new Error(`Track ${track.title||index+1} has hot cues 9–16. XML export of these slots is not verified; no file was exported.`);
     ids.set(track.id,String(index+1));locations.add(track.location);
     const attrs={...track.rekordbox?.attributes,TrackID:String(index+1),Name:track.title,Artist:track.artist||'',Location:track.location,TotalTime:String(Math.floor(track.duration)),AverageBpm:String(track.bpm||0),Album:track.album??track.rekordbox?.attributes?.Album??'',Genre:track.genre??track.rekordbox?.attributes?.Genre??'',Label:track.label??track.rekordbox?.attributes?.Label??'',Comments:track.comments??track.rekordbox?.attributes?.Comments??'',Year:String(track.year??track.rekordbox?.attributes?.Year??''),Rating:String(track.rating!=null?Math.round(track.rating*51):track.rekordbox?.attributes?.Rating??'')};
+    if(Number.isInteger(track.playCount))attrs.PlayCount=String(track.playCount);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(track.addedAt||''))attrs.DateAdded=track.addedAt;
     if(typeof track.musicalKey==='string'){if(track.musicalKey.length>32||/[\x00-\x1f\x7f]/.test(track.musicalKey))throw new Error('Invalid musical key.');attrs.Tonality=track.musicalKey;}
     const sourceTempos=track.flexGrid?.length?track.flexGrid:track.rekordbox?.tempos||[];
     const tempos=sourceTempos.map(t=>({...t}));

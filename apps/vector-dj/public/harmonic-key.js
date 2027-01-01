@@ -5,6 +5,7 @@ const NOTES={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 export function parseMusicalKey(value){
  if(typeof value!=='string')return null;const text=value.trim().replaceAll('♭','b').replaceAll('♯','#');
  const code=/^(1[0-2]|[1-9])\s*([ab])$/i.exec(text);if(code)return {number:Number(code[1]),mode:code[2].toUpperCase()};
+ const open=/^(1[0-2]|[1-9])\s*([md])$/i.exec(text);if(open)return {number:(Number(open[1])+6)%12+1,mode:open[2].toLowerCase()==='m'?'A':'B'};
  const note=/^([A-Ga-g])([#b]?)(?:\s*(m|min|minor|maj|major))?$/i.exec(text);if(!note)return null;
  const pitch=(NOTES[note[1].toUpperCase()]+(note[2]==='#'?1:note[2].toLowerCase()==='b'?-1:0)+12)%12;
  const suffix=note[3]||'',mode=(suffix==='m'||/^(min|minor)$/i.test(suffix))?'A':'B',number=(mode==='A'?MINOR:MAJOR).indexOf(pitch)+1;return number?{number,mode}:null;
@@ -37,4 +38,16 @@ export function toggleMatch(a,b){
   track.matches=linked?rest:[...rest,other.id].slice(-50);
  }
  return !linked;
+}
+
+export const KEY_NOTATIONS=Object.freeze(['original','camelot','openkey','classic']);
+const NAMES=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+let notation='original';
+export function setKeyNotation(value){notation=KEY_NOTATIONS.includes(value)?value:'original';return notation;}
+// Display only: the stored key is never rewritten. Unrecognised text is shown as it is.
+export function formatKey(value,style=notation){
+ const key=style==='original'?null:parseMusicalKey(value);if(!key)return String(value??'');
+ if(style==='camelot')return key.number+key.mode;
+ if(style==='openkey')return ((key.number+4)%12+1)+(key.mode==='A'?'m':'d');
+ return NAMES[(key.mode==='A'?MINOR:MAJOR)[key.number-1]]+(key.mode==='A'?'m':'');
 }
