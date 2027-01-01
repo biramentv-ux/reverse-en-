@@ -19,3 +19,36 @@ test('Headphone mix is adjustable through MIDI and reports the blend',async t=>{
  const {$,document}=await domFixture(t);await import(`../public/app.js?cueMix=${crypto.randomUUID()}`);const {midiTargets}=await import('../public/midi-targets.js'),{MidiRouter}=await import('../public/midi-router.js'),router=new MidiRouter(midiTargets(document)),device={id:'cue-test'};
  router.setMappings([{deviceId:device.id,type:'cc',channel:0,number:21,target:'mix.cueMix',mode:'absolute',pickup:false,invert:false}]);assert.equal(router.handle(device,[0xb0,21,127]).kind,'applied');assert.equal($('#cue-mix-value').textContent,'MASTER');assert.equal(router.handle(device,[0xb0,21,0]).kind,'applied');assert.equal($('#cue-mix-value').textContent,'PFL');
 });
+
+test('An idle devicechange invalidates stale output choices until refreshed',async t=>{
+ const {$,dom}=await domFixture(t),devices=new dom.window.EventTarget();
+ let listed=[{kind:'audiooutput',deviceId:'old-master',label:'Old master'},{kind:'audiooutput',deviceId:'old-cue',label:'Old cue'}];
+ devices.enumerateDevices=async()=>listed;
+ Object.defineProperty(navigator,'mediaDevices',{value:devices,configurable:true});
+ await import(`../public/app.js?outputRefresh=${crypto.randomUUID()}`);
+ const root=$('#audio-settings'),select=root.querySelector('.audio-master'),apply=root.querySelector('.audio-apply');
+ await root.querySelector('.audio-refresh').onclick();
+ assert.equal(apply.disabled,false);assert.equal(select.value,'old-master');
+ listed=[{kind:'audiooutput',deviceId:'new-master',label:'New master'},{kind:'audiooutput',deviceId:'new-cue',label:'New cue'}];
+ devices.dispatchEvent(new dom.window.Event('devicechange'));await tick();await tick();
+ assert.equal(apply.disabled,true);assert.equal(select.options.length,0);assert.match(root.querySelector('.audio-device-status').textContent,/refresh/i);
+ await root.querySelector('.audio-refresh').onclick();
+ assert.equal(apply.disabled,false);assert.equal(select.value,'new-master');
+ assert.equal(root.querySelector('.audio-headphones').value,'new-cue');
+});
+
+test('A pending enumeration cannot restore choices invalidated by devicechange',async t=>{
+ const {$,dom}=await domFixture(t),devices=new dom.window.EventTarget();let release;
+ devices.enumerateDevices=()=>new Promise(resolve=>{release=resolve;});
+ Object.defineProperty(navigator,'mediaDevices',{value:devices,configurable:true});
+ await import(`../public/app.js?outputEnumRace=${crypto.randomUUID()}`);
+ const root=$('#audio-settings'),refresh=root.querySelector('.audio-refresh');
+ const refreshing=refresh.onclick();for(let i=0;i<20&&!release;i++)await tick();assert.equal(typeof release,'function');
+ devices.dispatchEvent(new dom.window.Event('devicechange'));
+ release([{kind:'audiooutput',deviceId:'old-master',label:'Old master'},{kind:'audiooutput',deviceId:'old-cue',label:'Old cue'}]);await refreshing;await tick();
+ assert.equal(root.querySelector('.audio-apply').disabled,true);
+ assert.equal(root.querySelector('.audio-master').options.length,0);
+ assert.match(root.querySelector('.audio-device-status').textContent,/refresh/i);
+ devices.enumerateDevices=async()=>[{kind:'audiooutput',deviceId:'new-master'},{kind:'audiooutput',deviceId:'new-cue'}];await refresh.onclick();
+ assert.equal(root.querySelector('.audio-apply').disabled,false);assert.equal(root.querySelector('.audio-master').value,'new-master');
+});
