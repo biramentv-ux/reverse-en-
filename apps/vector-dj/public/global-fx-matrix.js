@@ -200,7 +200,7 @@ export class GlobalFxMatrix {
       throw Error('Unknown FX deck');
     const deck=this.engine.decks[deckIndex],bpm=deck.bpm*deck.rateAtTime(this.ctx.currentTime);
     if(!Number.isFinite(bpm)||bpm<=0)return;
-    this.paths.forEach((paths)=>paths[deckIndex].rack.setTempo(bpm));
+    this.paths.forEach((paths)=>paths[deckIndex].rack.setTempo(Math.min(400,Math.max(40,bpm))));
   }
   export(){return copy(this.state);}
 }

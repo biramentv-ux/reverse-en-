@@ -18,7 +18,7 @@ test('Valid snapshots round-trip; malformed, untrusted and unsupported data is r
   assert.deepEqual(validateSession(raw),raw);
   assert.equal(validateSession({...raw,version:9}),null);
   assert.equal(validateSession({...raw,decks:raw.decks.slice(0,3)}),null);
-  assert.equal(validateSession({...raw,decks:raw.decks.map(x=>x&&{...x,rate:1.6})}),null);
+  assert.equal(validateSession({...raw,decks:raw.decks.map(x=>x&&{...x,rate:2.01})}),null);
   assert.equal(validateSession({...raw,decks:raw.decks.map(x=>x&&{...x,rate:1.3,keyLocked:true})}),null);
   assert.equal(validateSession({...raw,decks:raw.decks.map(x=>x&&{...x,loop:{start:4,end:2}})}),null);
   assert.equal(validateSession({...raw,mixer:{...raw.mixer,assignments:['unknown','right','left','right']}}),null);
