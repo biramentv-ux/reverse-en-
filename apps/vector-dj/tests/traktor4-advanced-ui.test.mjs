@@ -98,7 +98,7 @@ test('Deck pad tabs show one mode at a time and release a held pad',async t=>{
   const ui=mountFluxReverse({root:$('.deck'),letter:'A',getDeck:()=>deck,getCues:()=>[.25]});
   const pages=[...document.querySelectorAll('.pad-page')];
   const shown=()=>pages.filter(p=>!p.hidden).map(p=>p.dataset.page);
-  assert.deepEqual(pages.map(p=>p.dataset.page),['cue','roll','slicer','keyboard','fx']);
+  assert.deepEqual(pages.map(p=>p.dataset.page),['cue','roll','slicer','keyboard','fx','padfx']);
   assert.deepEqual(shown(),['cue']);
   $('.flux-enable').click();
   $('.flux-hold').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));

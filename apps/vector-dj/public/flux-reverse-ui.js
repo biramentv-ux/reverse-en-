@@ -4,7 +4,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
   const doc=root.ownerDocument,controller=new FluxReverseController(getDeck);
   const panel=doc.createElement('div');panel.className='flux-transport';
   // Pad modes, like on hardware decks. Gain, key and status stay visible in every mode.
-  const modes=[['cue','HOT CUE'],['roll','ROLL'],['slicer','SLICER'],['keyboard','KEYBOARD'],['fx','FX']];
+  const modes=[['cue','HOT CUE'],['roll','ROLL'],['slicer','SLICER'],['keyboard','KEYBOARD'],['fx','FX'],['padfx','PAD FX']];
   const id=mode=>'pads-'+letter+'-'+mode;
   const page=(mode,html)=>'<div class="pad-page" role="tabpanel" id="'+id(mode)+'" data-page="'+mode+'" aria-labelledby="'+id(mode)+'-tab"'+(mode==='cue'?'':' hidden')+'>'+html+'</div>';
   panel.innerHTML='<div class="deck-strip">'+
@@ -35,6 +35,7 @@ export function mountFluxReverse({root,letter,getDeck,getCues,getRoll=()=>null,o
     page('fx',
     '<button type="button" class="reverse-hold" title="Hold for actual reversed audio; release to resume">HOLD REVERSE</button>'+
     '<span class="release-row">RELEASE FX <button type="button" class="release-fx" data-fx="brake">VINYL BRAKE</button><button type="button" class="release-fx" data-fx="echo">ECHO OUT</button><button type="button" class="release-fx" data-fx="backspin">BACKSPIN</button></span>')+
+    page('padfx','<div class="padfx-slot"></div>')+
     '<output class="flux-status" role="status" aria-live="polite">Load and play a track first.</output>';
   const parent=root.querySelector('.transport');if(!parent)throw Error('Deck transport is missing');
   parent.after(panel);

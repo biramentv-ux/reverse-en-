@@ -10,14 +10,16 @@ export function quantizedSampleStart(now,bpm,downbeatTime,beats){
 }
 // Key-locked loops stay inside the stretch range that the deck key lock was measured for.
 export const syncRate=(leaderBpm,sourceBpm)=>{const rate=leaderBpm/sourceBpm;return Number.isFinite(rate)&&rate>=.84-1e-9&&rate<=1.16+1e-9?rate:null;};
+export const PADS_PER_BANK=4,SAMPLER_BANKS=4,SEQ_STEPS=16;
 export class Sampler{
   constructor(engine){
     this.engine=engine;this.context=engine.ctx;const c=this.context;
     this.level=c.createGain();this.level.gain.value=.6;this.masterSend=c.createGain();this.cueSend=c.createGain();this.cueSend.gain.value=0;
     this.level.connect(this.masterSend);this.masterSend.connect(engine.master);this.level.connect(this.cueSend);this.cueSend.connect(engine.cueBus);
-    this.route='master';this.slots=Array.from({length:4},()=>({buffer:null,name:'Empty pad',voice:null,voices:new Set()}));
+    this.route='master';this.slots=Array.from({length:PADS_PER_BANK*SAMPLER_BANKS},()=>{const bus=c.createGain();bus.connect(this.level);return {buffer:null,name:'Empty pad',voice:null,voices:new Set(),bus};});
   }
   setVolume(value){if(!Number.isFinite(value)||value<0||value>1)throw new Error('Invalid sampler volume.');this.level.gain.setTargetAtTime(value,this.context.currentTime,.012);}
+  setPadLevel(index,value){const slot=this.slots[index];if(!slot||!Number.isFinite(value)||value<0||value>1)throw new Error('Invalid pad level.');slot.bus.gain.setTargetAtTime(value,this.context.currentTime,.012);}
   setRoute(route){if(!['master','headphones'].includes(route))throw new Error('Invalid sampler route.');this.route=route;this.masterSend.gain.setTargetAtTime(route==='master'?1:0,this.context.currentTime,.012);this.cueSend.gain.setTargetAtTime(route==='headphones'?1:0,this.context.currentTime,.012);}
   assign(index,buffer,{start=0,duration=Math.min(30,buffer.duration),name='Sample'}={}){
     const slot=this.slots[index];if(!slot)throw new Error('Unknown sampler pad.');const region=sampleRegion(buffer.duration,start,duration);
@@ -30,10 +32,24 @@ export class Sampler{
   trigger(index,when=this.context.currentTime,{loop=false}={}){
     const slot=this.slots[index];if(!slot?.buffer)throw new Error('Load a sample into this pad first.');when=Math.max(when,this.context.currentTime);this.stop(index,when);
     if(loop&&!slot.loopBuffer){const original=slot.buffer,copy=this.context.createBuffer(original.numberOfChannels,original.length,original.sampleRate),fade=Math.max(2,Math.min(Math.round(original.sampleRate*.005),Math.floor(original.length/2)));for(let ch=0;ch<original.numberOfChannels;ch++){copy.copyToChannel(original.getChannelData(ch),ch);const data=copy.getChannelData(ch);for(let i=0;i<fade;i++){const scale=i/(fade-1);data[i]*=scale;data[data.length-1-i]*=scale;}}slot.loopBuffer=copy;}
-    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=loop?slot.loopBuffer:slot.buffer;source.connect(gain);gain.connect(this.level);
+    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=loop?slot.loopBuffer:slot.buffer;source.connect(gain);gain.connect(slot.bus);
     const end=loop?Infinity:when+slot.buffer.duration,fade=Math.min(.006,slot.buffer.duration/4);
     source.loop=!!loop;gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(1,when+fade);if(!loop){gain.gain.setValueAtTime(1,end-fade);gain.gain.linearRampToValueAtTime(0,end);}
     const voice={source,gain,when,end,loop:!!loop};slot.voice=voice;slot.voices.add(voice);
+    source.onended=()=>{source.disconnect();gain.disconnect();slot.voices.delete(voice);if(slot.voice===voice)slot.voice=null;};source.start(when);return voice;
+  }
+  // One sequencer step. Unlike trigger(), earlier steps that are scheduled but not yet sounding keep
+  // playing; they are choked at `when`.
+  hit(index,when){
+    const slot=this.slots[index];if(!slot?.buffer)return null;when=Math.max(when,this.context.currentTime);
+    for(const old of slot.voices){
+      if(old.end<=when)continue;const gain=old.gain.gain;
+      gain.cancelScheduledValues(when);gain.setValueAtTime(1,when);gain.linearRampToValueAtTime(0,when+.006);old.source.stop(when+.008);old.end=when+.008;
+    }
+    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=slot.buffer;source.connect(gain);gain.connect(slot.bus);
+    const end=when+slot.buffer.duration,fade=Math.min(.006,slot.buffer.duration/4);
+    gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(1,when+fade);gain.gain.setValueAtTime(1,end-fade);gain.gain.linearRampToValueAtTime(0,end);
+    const voice={source,gain,when,end,loop:false};slot.voice=voice;slot.voices.add(voice);
     source.onended=()=>{source.disconnect();gain.disconnect();slot.voices.delete(voice);if(slot.voice===voice)slot.voice=null;};source.start(when);return voice;
   }
   // Loops a whole number of source beats so that it stays on the leader's grid. registerPitch() must have resolved.
@@ -49,7 +65,7 @@ export class Sampler{
     when=Math.max(when,this.context.currentTime+PITCH_PREROLL);this.stop(index,when);
     const processor=pitchNode(this.context,rate),source=this.context.createBufferSource(),gain=this.context.createGain();
     source.buffer=paddedPitchBuffer(this.context,cut);source.playbackRate.value=rate;source.loop=true;source.loopStart=PITCH_PREFIX;source.loopEnd=PITCH_PREFIX+length/sr;
-    source.connect(processor);processor.connect(gain);gain.connect(this.level);
+    source.connect(processor);processor.connect(gain);gain.connect(slot.bus);
     gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(1,when+.006);
     const voice={source,gain,processor,when,end:Infinity,loop:true,sourceBpm,rate};slot.voice=voice;slot.voices.add(voice);
     source.onended=()=>{source.disconnect();processor.disconnect();processor.port.close();gain.disconnect();slot.voices.delete(voice);if(slot.voice===voice)slot.voice=null;};

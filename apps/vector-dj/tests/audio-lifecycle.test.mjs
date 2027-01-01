@@ -38,7 +38,7 @@ test('Sync rejects unavailable leaders and excessive tempo differences, then ali
 });
 test('Sampler copies the requested audio region and retires retriggered voices independently',()=>{
   const {engine,buffer,ctx}=setup(),s=engine.sampler;buffer.getChannelData(0)[48000]=.5;
-  assert.throws(()=>s.trigger(0));assert.throws(()=>s.assign(9,buffer));assert.throws(()=>s.setVolume(2));assert.throws(()=>s.setRoute('invalid'));
+  assert.throws(()=>s.trigger(0));assert.throws(()=>s.assign(16,buffer));assert.throws(()=>s.setVolume(2));assert.throws(()=>s.setRoute('invalid'));
   assert.deepEqual(s.assign(0,buffer,{start:1,duration:2,name:'Cut'}),{start:1,duration:2});assert.equal(s.slots[0].buffer.getChannelData(0)[0],.5);
   s.setVolume(.3);s.setRoute('headphones');assert.equal(s.masterSend.gain.value,0);assert.equal(s.cueSend.gain.value,1);s.setRoute('master');
   const old=s.trigger(0),current=s.trigger(0,1);old.source.onended();assert.equal(s.slots[0].voice,current);ctx.currentTime=2;s.stopAll();current.source.onended();assert.equal(s.slots[0].voices.size,0);s.clear(0);assert.equal(s.slots[0].buffer,null);s.stop(99);

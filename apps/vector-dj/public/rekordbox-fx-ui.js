@@ -91,13 +91,16 @@ export function mountRekordboxFxPanel({root,letter,ensureAudio,getRack,notify=()
     const preset=getRack()?.getPad(bank,i)||PAD_PRESETS[i];
     return preset.name;
   };
+  // The pads live on the deck's PAD FX tab when it exists; the preset editor stays in this panel.
+  const bankButtons=$$('.rbx-bank'),padButtons=$$('.rbx-pad'),stopButton=$('.rbx-stop-pad'),slot=root.querySelector('.padfx-slot');
+  if(slot)slot.append($('.rbx-pads-heading'),$('.rbx-pads'));
   function refreshPads(){
-    $$('.rbx-bank').forEach(button=>{
+    bankButtons.forEach(button=>{
       const active=Number(button.dataset.bank)===bank;
       button.classList.toggle('active',active);
       button.setAttribute('aria-pressed',String(active));
     });
-    $$('.rbx-pad').forEach((button,i)=>button.querySelector('small').textContent=labelPad(i));
+    padButtons.forEach((button,i)=>button.querySelector('small').textContent=labelPad(i));
   }
   function release(owner=null){
     if(!held||owner!==null&&held.owner!==owner)return false;
@@ -118,7 +121,9 @@ export function mountRekordboxFxPanel({root,letter,ensureAudio,getRack,notify=()
       report('Deck '+letter+' Pad FX '+labelPad(index)+' active while held.');
     });
   };
-  for(const button of $$('.rbx-pad')){
+  for(const button of padButtons){
+    button.addEventListener('padfx-trigger',event=>start(button,'midi:'+event.detail));
+    button.addEventListener('padfx-release',event=>release('midi:'+event.detail));
     button.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
       event.preventDefault();
@@ -139,10 +144,10 @@ export function mountRekordboxFxPanel({root,letter,ensureAudio,getRack,notify=()
     button.addEventListener('blur',()=>release('keyboard'));
     button.addEventListener('click',event=>event.preventDefault());
   }
-  $$('.rbx-bank').forEach(button=>button.addEventListener('click',()=>{
+  bankButtons.forEach(button=>button.addEventListener('click',()=>{
     release();bank=Number(button.dataset.bank);refreshPads();chooseEditablePad();
   }));
-  $('.rbx-stop-pad').onclick=()=>release();
+  stopButton.onclick=()=>release();
   function chooseEditablePad(){
     const item=getRack()?.getPad(bank,Number($('.rbx-edit-pad').value))||
       PAD_PRESETS[Number($('.rbx-edit-pad').value)];
